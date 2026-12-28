@@ -13,11 +13,9 @@ local REACH = 9                              -- px from a dot its name shows
 local Window = ns.Window
 local layer = CreateFrame("Frame", nil, Window.canvas)
 layer:SetAllPoints(Window.canvas)
-layer:SetFrameLevel(ns.Layers.top + 1)
+layer:SetFrameLevel(ns.Layers.top + 6)          -- (over the quests' icons)
 local arrow = layer:CreateTexture(nil, "OVERLAY")
 arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
-arrow:SetWidth(ARROW)
-arrow:SetHeight(ARROW)
 arrow:Hide()
 Units.arrow = arrow
 
@@ -44,15 +42,22 @@ local function Put(tex, x, y)
 end
 
 local function Place()
-	if px then
+	if px and ns.Get("playerArrow") then
+		arrow:SetWidth(ARROW * ns.Get("arrowSize"))
+		arrow:SetHeight(ARROW * ns.Get("arrowSize"))
 		Put(arrow, px, py)
 		Turn(facing)
 	else
 		arrow:Hide()
 	end
-	for _, dot in pairs(dots) do Put(dot, dot.x, dot.y) end
+	for _, dot in pairs(dots) do
+		dot:SetWidth(DOT * ns.Get("iconSize"))
+		dot:SetHeight(DOT * ns.Get("iconSize"))
+		Put(dot, dot.x, dot.y)
+	end
 end
 Window.OnDraw(Place)
+for _, key in ipairs({ "playerArrow", "arrowSize", "iconSize" }) do ns.OnSetting(key, Place) end
 
 local function Drop(unit)
 	dots[unit]:Hide()
@@ -73,14 +78,14 @@ local function ReadGroup(far)
 			dot = layer:CreateTexture(nil, "ARTWORK")
 			dot:SetTexture("Interface\\Minimap\\PartyRaidBlips")
 			dot:SetTexCoord(0.125, 0.25, 0.25, 0.5)      -- (the white one)
-			dot:SetWidth(DOT)
-			dot:SetHeight(DOT)
 		end
 		dots[unit] = dot
 		local _, class = UnitClass(unit)
 		local colour = RAID_CLASS_COLORS[class or ""] or { r = 1, g = 1, b = 1 }
 		dot.x, dot.y, dot.name, dot.colour = at[1], at[2], UnitName(unit), colour
 		dot:SetVertexColor(colour.r, colour.g, colour.b)
+		dot:SetWidth(DOT * ns.Get("iconSize"))
+		dot:SetHeight(DOT * ns.Get("iconSize"))
 		Put(dot, dot.x, dot.y)
 	end
 end
@@ -146,7 +151,10 @@ Window.OnTick(function(dt)
 			end
 		end
 	end
-	if sinceGroup >= GROUP_EVERY then
+	if not ns.Get("group") then
+		for unit in pairs(dots) do Drop(unit) end
+		sinceFar = FAR_EVERY
+	elseif sinceGroup >= GROUP_EVERY then
 		sinceGroup = 0
 		local far = sinceFar >= FAR_EVERY
 		if far then sinceFar = 0 end

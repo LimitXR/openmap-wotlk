@@ -8,15 +8,17 @@ local Terrain = {}
 ns.Terrain = Terrain
 
 local IMAGES = "Textures\\Minimap\\"
-local FROM, HALF, DEEP = 20, 34, 48          -- the scales where it begins, is mixed in, and has taken over
+-- where it begins, is mixed in, and has taken over, in times the whole map's view: from the 10th turn of the wheel,
+-- at the 11th and the 12th. Upstream's is at 20, 34 and 48; there the images are blown up well past their own size
+local FROM, HALF, DEEP = 8.5, 11, 14
 local MIX, MOST = 0.45, 0.85
 local GREY = 0.35                            -- how much of its colour is taken out, so it sits with the paper
 
--- how much of it shows at a scale
-function Terrain.Mix(scale)
+-- how much of it shows, that many times closer than the whole map
+function Terrain.Mix(times)
 	if not ns.Get("terrain") then return 0 end
-	if scale <= HALF then return MIX * math.max(0, scale - FROM) / (HALF - FROM) end
-	return MIX + (MOST - MIX) * math.min(1, (scale - HALF) / (DEEP - HALF))
+	if times <= HALF then return MIX * math.max(0, times - FROM) / (HALF - FROM) end
+	return MIX + (MOST - MIX) * math.min(1, (times - HALF) / (DEEP - HALF))
 end
 
 local function Tint(tex, look)
@@ -28,7 +30,7 @@ end
 -- sheets: Layers.lua's, for the grids underneath and those above, and each's in grey (this client can't take only
 -- some of a picture's colour out: a grey copy lies over it, thinly)
 function Terrain.Draw(view, under, underGrey, over, overGrey)
-	local alpha = Terrain.Mix(view.scale)
+	local alpha = Terrain.Mix(view.scale / view:MinScale())
 	if alpha <= 0 then return end
 	local x0, y0 = view:ToWorld(0, 0)
 	local x1, y1 = view:ToWorld(view.w, view.h)

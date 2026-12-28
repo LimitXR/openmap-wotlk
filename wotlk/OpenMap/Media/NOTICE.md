@@ -14,6 +14,8 @@ and `bake.py` write the images.
   the big names lettered on them, which the addon letters itself. What was under the letters is mended from the art
   round them (`lettering.py`) and, for Kalimdor and part of the Eastern Kingdoms, from OpenMap's own cleaned copies
   of Blizzard's maps (`art/edits/edited`).
+- `Names/`: the names of the continents and seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
+  in English and Spanish.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.
 - `Cities/`: the city maps, cut down to the city. `Banners/`: the zones' maps' name banners for them (`banners.py`,
   mostly with the outlines OpenMap traced).

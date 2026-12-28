@@ -75,6 +75,17 @@ def empty_paper(rgb, there, small=60):
     return bare | (size < small * F * F)[lab]
 
 
+def no_land(rgb, land, known):
+    """what of the land (bool) is only the sea's brown paper: apart from any land the zones' masks know, and no ground on it"""
+    warm = (rgb[..., 0] - rgb[..., 2]) / np.maximum(rgb[..., 0], 0.02) > 0.66
+    lab, n = ndimage.label(land)
+    ids = np.arange(n + 1)
+    ground = ndimage.sum(warm & land, lab, ids) > 0.03 * np.maximum(np.bincount(lab.ravel(), minlength=n + 1), 1)
+    ground[np.unique(lab[known & land])] = True
+    ground[0] = True
+    return ~ground[lab]
+
+
 def noise(shape, width, seed):
     """smooth noise, about -1 to 1, with bends `width` px wide"""
     n = np.random.default_rng(seed).normal(size=(int(shape[0] / width) + 4, int(shape[1] / width) + 4)).astype(np.float32)
@@ -118,6 +129,10 @@ def fields(work):
     sea = up(ndimage.gaussian_filter(np.where(own, 0, sea), 0.8), k)
     painted = (a > 0.6) & (sea < 0.3)                    # what the zones paint past their own land: mountains, beaches
     land = ndimage.binary_opening(main | all_land | painted, iterations=2) & (sea < 0.5)
+    paper = no_land(rgb, land, main | all_land)
+    land &= ~paper
+    sea = np.maximum(sea, ndimage.gaussian_filter(ndimage.binary_dilation(paper, iterations=3).astype(np.float32), 0.8))
+    print("paper taken for land: %d places" % ndimage.label(paper)[1], flush=True)
     away = crooked(ndimage.binary_fill_holes(land))
     bare = raw_map(work, "bare", bake.PX // 2)[..., :3].astype(np.float32) / 255
     same = ndimage.gaussian_filter(np.abs(rgb - bare).mean(2), 2) < 0.03       # (as it is before anyone's been there)

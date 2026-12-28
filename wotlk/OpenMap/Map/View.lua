@@ -10,9 +10,9 @@ ns.View = View
 local SPEED = 12         -- how fast a zoom closes in on its target (per second)
 
 -- bounds = { x0, y0, x1, y1 }: the map can't be moved past them. view.max is the closest scale
--- (32: two screen px per px of a baked tile)
+-- (32: two screen px per px of a baked tile), view.times the closest in times the whole map
 function View.New(w, h, bounds)
-	local view = setmetatable({ w = w, h = h, bounds = bounds, max = 32 }, View)
+	local view = setmetatable({ w = w, h = h, px = w / 2, py = h / 2, bounds = bounds, max = 32 }, View)
 	view:CenterOn((bounds[1] + bounds[3]) / 2, (bounds[2] + bounds[4]) / 2, 1)
 	return view
 end
@@ -24,7 +24,8 @@ function View:MinScale()
 end
 
 function View:ClampScale(scale)
-	return math.max(self:MinScale(), math.min(self.max, scale))
+	local least = self:MinScale()
+	return math.max(least, math.min(self.max, least * (self.times or 1e9), scale))
 end
 
 -- one axis: the view's centre kept inside, or in the middle where the view is the wider
@@ -50,38 +51,63 @@ end
 function View:CenterOn(x, y, scale)
 	self.x, self.y = x, y
 	self.scale = self:ClampScale(scale)
-	self.target = self.scale
+	self.target, self.goal = self.scale, nil
 	self:Clamp()
+end
+
+-- moves there bit by bit: about the one spot of the window that shows the same place before and after, or
+-- straight there where the zoom hardly changes
+function View:GlideTo(x, y, scale)
+	local b = self.bounds
+	scale = self:ClampScale(scale)
+	x, y = Inside(x, self.w / 2 / scale, b[1], b[3]), Inside(y, self.h / 2 / scale, b[2], b[4])
+	self.target, self.goal = scale, { x, y, straight = math.abs(scale / self.scale - 1) < 0.05 }
+	if not self.goal.straight then
+		local k = 1 / self.scale - 1 / scale
+		self.px, self.py = self.w / 2 + (x - self.x) / k, self.h / 2 + (y - self.y) / k
+	end
 end
 
 -- starts a zoom that keeps what's under (px, py) there; more of them add up
 function View:ZoomAt(factor, px, py)
 	self.target = self:ClampScale(self.target * factor)
-	self.px, self.py = px, py
+	self.px, self.py, self.goal = px, py, nil
 end
 
 -- moves a zoom on; false once there's nothing left to move
 function View:Step(dt)
-	if self.scale == self.target then return false end
+	local goal = self.goal
+	if self.scale == self.target and not goal then return false end
+	local left = math.exp(-SPEED * dt)
 	local x, y = self:ToWorld(self.px, self.py)
-	self.scale = self.target * (self.scale / self.target) ^ math.exp(-SPEED * dt)
+	self.scale = self.target * (self.scale / self.target) ^ left
 	if math.abs(self.scale / self.target - 1) < 0.001 then self.scale = self.target end
-	self.x = x - (self.px - self.w / 2) / self.scale
-	self.y = y - (self.py - self.h / 2) / self.scale
+	local near = self.scale == self.target
+	if goal and goal.straight then
+		self.x, self.y = goal[1] + (self.x - goal[1]) * left, goal[2] + (self.y - goal[2]) * left
+		near = near and math.max(math.abs(self.x - goal[1]), math.abs(self.y - goal[2])) * self.scale < 0.5
+	else
+		self.x = x - (self.px - self.w / 2) / self.scale
+		self.y = y - (self.py - self.h / 2) / self.scale
+	end
+	if goal and near then self.x, self.y, self.goal = goal[1], goal[2], nil end
 	self:Clamp()
 	return true
 end
 
 -- drags the map by screen px; a zoom under way goes on about the same spot of the map
 function View:Pan(dx, dy)
+	if self.goal then
+		if self.goal.straight then self.target = self.scale end
+		self.goal = nil
+	end
 	self.x, self.y = self.x - dx / self.scale, self.y - dy / self.scale
-	if self.px then self.px, self.py = self.px + dx, self.py + dy end
+	self.px, self.py = self.px + dx, self.py + dy
 	self:Clamp()
 end
 
 function View:Resize(w, h)
 	self.w, self.h = w, h
 	self.scale, self.target = self:ClampScale(self.scale), self:ClampScale(self.target)
-	if not self.px then self.px, self.py = w / 2, h / 2 end
 	self:Clamp()
 end

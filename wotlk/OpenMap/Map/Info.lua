@@ -1,34 +1,157 @@
--- The line at the bottom: the zone under the cursor, its levels and the place on its own map; the player's
--- when the cursor is elsewhere.
+-- What the map says of itself (upstream's Map/Extras.lua): the zone under the cursor with its levels, large at the
+-- top; the player's place and the cursor's in the bottom right corner; and over the map, the path to what's in
+-- view, World > continent > zone, each a button.
 
 local _, ns = ...
+local L = ns.L
 
 local Info = {}
 ns.Info = Info
 
-local text = ns.Window.foot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-text:SetPoint("RIGHT", ns.Window.foot, "RIGHT", -18, 0)
-Info.text = text
+local Window, Look = ns.Window, ns.Look
+local EVERY = 0.05
+local NUMBERS = 74                           -- px: the numbers' own box, wide enough for "100.0, 100.0"
 
-function Info.Line(x, y)
-	local zone = x and ns.Geometry.ZoneAt(x, y)
-	if not zone then return "" end
-	local line, levels = ns.Geometry.Name(zone), ns.Levels[zone]
-	if levels and ns.Get("showLevels") then line = line .. (" (%d-%d)"):format(levels[1], levels[2]) end
-	if ns.Get("showCoords") then
-		local mx, my = ns.Geometry.ToZone(zone, x, y)
-		line = line .. ("  %.1f %.1f"):format(mx * 100, my * 100)
-	end
-	return line
+local over = CreateFrame("Frame", nil, Window.area)
+over:SetAllPoints(Window.area)
+over:SetFrameLevel(ns.Layers.top + 8)
+local title = over:CreateFontString(nil, "OVERLAY")
+title:SetFont(Look.FONT, 26, "OUTLINE")
+title:SetTextColor(1, 0.93, 0.76)            -- (the colour of the game's own map's)
+title:SetShadowColor(0, 0, 0, 1)
+title:SetShadowOffset(1, -1)
+title:SetPoint("TOP", over, "TOP", 0, -14)
+Info.title = title
+
+-- a zone's levels in the colour a quest of them would have for the player: above them red or orange, below
+-- them green or grey; "" without any
+function Info.Levels(zone)
+	local levels = ns.Levels[zone]
+	if not levels then return "" end
+	local lo, hi, level = levels[1], levels[2], UnitLevel("player") or 1
+	local c = level < lo and GetQuestDifficultyColor(lo) or level > hi and GetQuestDifficultyColor(hi - 2) or { r = 1, g = 0.5, b = 0.25 }
+	return (" |cff%02x%02x%02x(%s)|r"):format(c.r * 255, c.g * 255, c.b * 255, lo == hi and hi or lo .. "-" .. hi)
 end
 
-local shown
-ns.Window.OnTick(function()
-	local x, y = ns.Window.CursorOnMap()
-	if not x then x, y = ns.Units.PlayerPlace() end
-	local line = Info.Line(x, y)
-	if line ~= shown then
-		shown = line
-		text:SetText(line)
+local function Coord(x, y)
+	if not x or x < 0 or x > 1 or y < 0 or y > 1 then return "|cff808080--|r" end
+	return ("%.1f, %.1f"):format(x * 100, y * 100)
+end
+
+-- a label: black with a thin bronze edge, a name in gold and its numbers in a box of their own (moving the mouse
+-- changes the numbers, never its size)
+local bar = CreateFrame("Frame", nil, over)
+bar:SetAllPoints(over)
+Info.bar = bar
+local function Pill(label)
+	local pill = CreateFrame("Frame", nil, bar)
+	pill:SetHeight(22)
+	pill:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	pill:SetBackdropColor(0, 0, 0, 0.78)
+	pill:SetBackdropBorderColor(0.55, 0.42, 0.25, 0.8)
+	local fs = Look.Text(pill, "GameFontNormalSmall")
+	fs:SetPoint("LEFT", pill, "LEFT", 9, 0)
+	fs.at = Look.Text(pill, "GameFontHighlightSmall")
+	fs.at:SetJustifyH("RIGHT")
+	fs.at:SetWidth(NUMBERS)
+	fs.at:SetPoint("RIGHT", pill, "RIGHT", -9, 0)
+	function fs:Label(text)
+		if text == self.said then return end
+		self.said = text
+		self:SetText(text)
+		pill:SetWidth(math.floor(self:GetStringWidth() + NUMBERS + 28))
+	end
+	fs:Label(label)
+	fs.pill = pill
+	return fs
+end
+Info.player, Info.cursor = Pill(PLAYER), Pill("")
+Info.player.pill:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -8, 8)
+Info.cursor.pill:SetPoint("RIGHT", Info.player.pill, "LEFT", -6, 0)
+
+--------------------------------------------------------------------------------
+-- the path
+--------------------------------------------------------------------------------
+local CONTINENTS = { "Kalimdor", "Azeroth" }
+local function Continent(x, y)
+	for i, name in ipairs(CONTINENTS) do
+		local x0, y0, x1, y1 = ns.Geometry.Rect(name)
+		if x0 and x >= x0 and x <= x1 and y >= y0 and y <= y1 then return name, (select(i, GetMapContinents())) end
+	end
+	-- (Northrend: its map isn't on this one yet, only its place)
+	if y < 250 and x > 380 and x < 660 then return "Northrend", (select(4, GetMapContinents())) end
+end
+
+local crumbs = {}
+Info.crumbs = crumbs
+local function Crumb(i)
+	local c = CreateFrame("Button", nil, Window.strip)
+	c:SetHeight(20)
+	c.text = Look.Text(c, "GameFontNormal")
+	c.text:SetPoint("LEFT", c, "LEFT", 4, 0)
+	c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	c:SetScript("OnClick", function() if c.go then c.go() end end)
+	if i == 1 then
+		c:SetPoint("LEFT", Window.strip, "LEFT", 48, 0)
+	else
+		local arrow = c:CreateTexture(nil, "ARTWORK")
+		arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+		Look.Size(arrow, 14)
+		arrow:SetPoint("RIGHT", c, "LEFT", -2, 0)
+		c:SetPoint("LEFT", crumbs[i - 1], "RIGHT", 18, 0)
+	end
+	return c
+end
+for i = 1, 3 do crumbs[i] = Crumb(i) end
+
+local function World() Window.GlideTo(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0) end
+local shown = {}
+local function Say(i, name, go)
+	local c = crumbs[i]
+	c.go = go
+	if shown[i] == name then return end
+	shown[i] = name
+	Look.Show(c, name)
+	if name then
+		c.text:SetText(name)
+		c:SetWidth(c.text:GetStringWidth() + 8)
+	end
+end
+
+local function Path()
+	local view = Window.view
+	local times = view.scale / view:MinScale()
+	local file, name, zone
+	if times >= 1.5 then file, name = Continent(view.x, view.y) end
+	if times >= 4.5 then zone = ns.Geometry.ZoneAt(view.x, view.y) end
+	Say(1, L["World"], World)
+	Say(2, name, file and function() Window.ShowContinent(view.x, view.y) end)
+	Say(3, name and zone and ns.Geometry.Name(zone) or nil, zone and function() Window.ShowZone(zone) end)
+end
+
+--------------------------------------------------------------------------------
+local since = EVERY
+Window.OnTick(function(dt)
+	since = since + dt
+	if since < EVERY then return end
+	since = 0
+	Path()
+	local x, y = Window.CursorOnMap()
+	local zone = x and ns.Geometry.ZoneAt(x, y)
+	local text = zone and ns.Geometry.Name(zone) .. (ns.Get("showLevels") and Info.Levels(zone) or "") or ""
+	if text ~= title.said then
+		title.said = text
+		title:SetText(text)
+	end
+	local coords = ns.Get("showCoords")
+	Look.Show(bar, coords)
+	if not coords then return end
+	local px, py = ns.Units.PlayerPlace()
+	local home = px and ns.Geometry.ZoneAt(px, py)
+	Info.player.at:SetText(Coord(ns.Geometry.ToZone(home, px, py)))
+	Look.Show(Info.cursor.pill, zone)
+	if zone then
+		Info.cursor:Label(ns.Geometry.Name(zone))
+		Info.cursor.at:SetText(Coord(ns.Geometry.ToZone(zone, x, y)))
 	end
 end)

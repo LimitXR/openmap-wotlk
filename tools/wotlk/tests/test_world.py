@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import lettering  # noqa: E402
+import names  # noqa: E402
 import world  # noqa: E402
 
 
@@ -46,6 +47,20 @@ class Sea(unittest.TestCase):
         self.assertTrue(got[400, 600])
 
 
+class Moved(unittest.TestCase):
+    def test_the_seas_waves_stay_straight_where_land_is_moved(self):
+        rgb = np.full((world.H, world.W, 3), (0.5, 0.5, 0.42), np.float32)
+        rgb[::6] *= 0.6                                                          # (waves)
+        rgb[300:360, 400:480] = (0.85, 0.5, 0.1)
+        pairs = (((440, 330), (400, 300)), ((0, 0), (0, 0)), ((1001, 0), (1001, 0)), ((0, 667), (0, 667)), ((1001, 667), (1001, 667)), ((600, 330), (600, 330)))
+        got = world.moved(rgb, pairs)
+        light = got.mean(2)
+        for x in (300, 520, 700):                                                # every row off the land is one colour
+            self.assertLess(np.abs(light[:, x * 2] - light[:, 1700]).max(), 0.02)
+        self.assertGreater(got[600, 800, 0], 0.75)                               # the land's where it was sent
+        self.assertLess(np.abs(light[640:720, 940] - light[640:720, 1700]).max(), 0.05)     # and sea where it was
+
+
 class Shores(unittest.TestCase):
     def test_a_continents_paper_takes_the_seas_colour(self):
         rgb = np.full((200, 300, 3), (0.7, 0.45, 0.1), np.float32)              # orange parchment,
@@ -67,13 +82,33 @@ class Shores(unittest.TestCase):
         self.assertEqual(alpha[land].min(), 1)
 
 
-class LabelsTest(unittest.TestCase):
+class NamesTest(unittest.TestCase):
+    def test_words_keep_to_the_arts_lines(self):
+        for text, count, want in (("The Veiled Sea", 3, ["The", "Veiled", "Sea"]), ("Mar de la Bruma", 3, ["Mar", "de la", "Bruma"]),
+                                  ("Mare Magnum", 3, ["Mare", "Magnum"]), ("Reinos del Este", 2, ["Reinos", "del Este"])):
+            self.assertEqual(names.lines(text, count), want)
+
+    @unittest.skipUnless(os.environ.get("OPENMAP_WOTLK"), "needs a client")
+    def test_a_word_wider_than_its_line_isnt_cut(self):
+        with names.wow.Client(os.environ["OPENMAP_WOTLK"]) as client:
+            face = client.read("Fonts\\FRIZQT__.TTF")
+        pic, _, _ = names.letter(face, "Mare Magnum", [(10, 30, 40, 16)], "sea")
+        self.assertLess(pic[:, [0, 1, -2, -1], 3].max(), 0.2)
+
     def test_every_name_is_on_the_map(self):
         with open(os.path.join(world.bake.DATA, "Labels.lua"), encoding="utf-8") as f:
-            lines = [tuple(map(float, m)) for m in re.findall(r"\{ (-?[\d.]+), (-?[\d.]+), ([\d.]+), ([\d.]+) \}", f.read())]
-        self.assertEqual(len(lines), 13)
-        for left, right, foot, cap in lines:
-            self.assertTrue(0 < left < right < world.bake.WIDTH and cap < foot < world.bake.HEIGHT, (left, right))
+            text = f.read()
+        size = float(re.search(r"size = ([\d.]+)", text).group(1))
+        found = re.findall(r'\{ "(\w+)", "\w+", (-?[\d.]+), (-?[\d.]+), (\d+), (\d+) \}', text)
+        self.assertEqual(len(found), 12)
+        for name, left, top, cols, _ in found:
+            for i in range(int(cols)):
+                pic = np.asarray(world.Image.open(os.path.join(world.bake.MEDIA, "Names", "%s_%d_0.blp" % (name, i))).convert("RGBA"))
+                xs = np.flatnonzero((pic[..., 3] > 200).any(0))
+                if len(xs):
+                    at = float(left) + i * size + (xs[[0, -1]] - 1) / names.PX
+                    self.assertTrue(0 < at[0] < at[1] < world.bake.WIDTH, (name, at))
+            self.assertTrue(-names.PAD < float(top) < world.bake.HEIGHT, name)
 
 
 if __name__ == "__main__":

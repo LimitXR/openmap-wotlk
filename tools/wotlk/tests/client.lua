@@ -15,27 +15,73 @@ Widget.__index = function(_, k)
 	if m == nil and type(k) == "string" and k:match("^%u") then error("no such widget method: " .. k, 2) end
 	return m
 end
-for name in ([[SetFrameStrata SetToplevel SetMovable SetResizable SetMinResize SetMaxResize SetUserPlaced
+for name in ([[SetToplevel SetMovable SetResizable SetMinResize SetMaxResize SetUserPlaced
 	SetClampedToScreen EnableMouse EnableMouseWheel RegisterForDrag StartMoving StartSizing StopMovingOrSizing
-	SetBackdropColor SetBackdropBorderColor SetScrollChild SetAutoFocus SetHighlightTexture SetNormalTexture
-	SetCheckedTexture SetBlendMode SetJustifyH]]):gmatch("%S+") do
+	SetAutoFocus SetPushedTexture SetDisabledCheckedTexture SetJustifyV RegisterForClicks SetHitRectInsets SetValueStep
+	SetOrientation HighlightText SetNonSpaceWrap]]):gmatch("%S+") do
 	Widget[name] = Nothing
 end
 
 local function New(kind, name, parent)
-	local w = setmetatable({ kind = kind, parent = parent, scripts = {}, events = {}, points = {}, shown = true, w = 0, h = 0,
+	local w = setmetatable({ kind = kind, parent = parent, scripts = {}, events = {}, points = {}, kids = {}, shown = true, w = 0, h = 0,
 		scale = 1, alpha = 1, level = parent and (parent.level or 0) + 1 or 0, enabled = true }, Widget)
 	if name then _G[name] = w end
 	T.frames[#T.frames + 1] = w
+	w.serial = #T.frames
+	if parent then parent.kids[#parent.kids + 1] = w end
 	return w
 end
 function CreateFrame(kind, name, parent, template)
 	assert(not template or template == "UIPanelCloseButton" or template == "UIPanelButtonTemplate" or template == "InputBoxTemplate", template)
 	assert(template ~= "InputBoxTemplate" or name, "InputBoxTemplate needs a name")
-	return New(kind, name, parent)
+	local w = New(kind, name, parent)
+	w.template = template
+	if template == "UIPanelCloseButton" then w.w, w.h = 32, 32 end
+	return w
 end
-function Widget:CreateTexture() return New("Texture", nil, self) end
-function Widget:CreateFontString(_, layer) local fs = New("FontString", nil, self); fs.layer = layer; return fs end
+function Widget:CreateTexture(_, layer) local t = New("Texture", nil, self); t.layer = layer; return t end
+-- the game's own fonts: their size and colour
+local FONTS = { GameFontNormal = { 12, 1, 0.82, 0 }, GameFontNormalSmall = { 10, 1, 0.82, 0 }, GameFontHighlight = { 12, 1, 1, 1 },
+	GameFontHighlightSmall = { 10, 1, 1, 1 }, GameFontDisable = { 12, 0.5, 0.5, 0.5 }, GameFontDisableSmall = { 10, 0.5, 0.5, 0.5 },
+	GameFontNormalLarge = { 16, 1, 0.82, 0 } }
+function Widget:CreateFontString(_, layer, font)
+	local fs = New("FontString", nil, self)
+	local f = font and assert(FONTS[font], font) or { 12, 1, 1, 1 }
+	fs.layer, fs.font, fs.ink = layer, { "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
+	return fs
+end
+function Widget:SetJustifyH(v) self.justify = v end
+function Widget:SetThumbTexture(file) self.thumb = file end
+function Widget:SetMinMaxValues(lo, hi) self.lo, self.hi = lo, hi end
+function Widget:SetValue(v)
+	v = math.max(self.lo or v, math.min(self.hi or v, v))
+	local was = self.value
+	self.value = v
+	if v ~= was and self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end
+end
+function Widget:GetValue() return self.value or 0 end
+function Widget:SetVerticalScroll(v) self.scroll = v end
+function Widget:GetVerticalScroll() return self.scroll or 0 end
+function Widget:SetScrollChild(c) self.child, c.scrolled = c, self end
+function Widget:SetNormalTexture(file) self.normal = file end
+function Widget:SetHighlightTexture(file) self.highlight = file end
+function Widget:SetCheckedTexture(file) self.tick = file end
+function Widget:SetBackdropColor(...) self.fill = { ... } end
+function Widget:SetBackdropBorderColor(...) self.edge = { ... } end
+function Widget:SetFrameStrata(v) self.strata = v end
+function Widget:SetBlendMode(v) self.blend = v end
+function Widget:SetGradientAlpha(way, ...) self.gradient = { way, ... } end
+function Widget:GetScript(name) return self.scripts[name] end
+function Widget:GetTexture() return self.file end
+function Widget:Click(button)
+	if self.kind == "CheckButton" then self.checked = not self.checked end
+	if self.enabled and self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end
+end
+function Widget:GetStringHeight()
+	local size = self.font[2]
+	local lines = self.w > 0 and math.max(1, math.ceil(self:GetStringWidth() / self.w)) or 1
+	return lines * size * 1.15
+end
 function Widget:SetScript(event, fn) self.scripts[event] = fn end
 function Widget:HookScript(event, fn)
 	local old = self.scripts[event]
@@ -52,9 +98,14 @@ function Widget:SetScale(v) self.scale = v end
 function Widget:GetScale() return self.scale end
 function Widget:GetEffectiveScale() return self.scale * (self.parent and self.parent:GetEffectiveScale() or 1) end
 function Widget:SetParent(p) self.parent = p end
-function Widget:GetFrameStrata() return "HIGH" end
+function Widget:GetFrameStrata() return self.strata or self.parent and self.parent:GetFrameStrata() or "MEDIUM" end
 function Widget:GetParent() return self.parent end
-function Widget:SetFrameLevel(v) assert(v >= 0); self.level = v end
+-- (what's in a frame goes up and down with it)
+function Widget:SetFrameLevel(v)
+	assert(v >= 0)
+	for _, kid in ipairs(self.kids) do kid:SetFrameLevel(math.max(0, kid.level + v - self.level)) end
+	self.level = v
+end
 function Widget:GetFrameLevel() return self.level end
 function Widget:SetAllPoints(over) self.points = { { "ALL" } }; self.over = over end
 function Widget:ClearAllPoints() self.points = {} end
@@ -76,17 +127,24 @@ function Widget:SetFont(file, size) self.font = { file, size }; return 1 end
 function Widget:SetTextColor(r, g, b, a) self.ink = { r, g, b, a or 1 } end
 function Widget:SetShadowColor(r, g, b, a) self.shade = { r, g, b, a or 1 } end
 function Widget:SetShadowOffset(x, y) self.shadeAt = { x, y } end
-function Widget:GetStringWidth() return 0.6 * (self.font and self.font[2] or 12) * select(2, self:GetText():gsub("[^\128-\191]", "")) end
+-- (T.measure: the game's own font, where it's at hand)
+function Widget:GetStringWidth()
+	if T.measure then return T.measure(self:GetText(), self.font[2]) end
+	return 0.6 * (self.font and self.font[2] or 12) * select(2, self:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[^\128-\191]", ""))
+end
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 -- (the real client repeats a backdrop's picture across only: down, its last row is smeared. The addon's own never use it)
-function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize } end
+function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize, edgeFile = b.edgeFile, edgeSize = b.edgeSize } end
 function Widget:SetText(text)
 	self.text_ = text
 	if self.kind == "EditBox" and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
 end
 function Widget:GetText() return self.text_ or "" end
 -- (about what the game's small font takes, accents counted once)
-function Widget:GetTextWidth() return 6.2 * select(2, self:GetText():gsub("[^\128-\191]", "")) end
+function Widget:GetTextWidth()
+	if T.measure then return T.measure(self:GetText(), 12) end
+	return 6.2 * select(2, self:GetText():gsub("[^\128-\191]", ""))
+end
 function Widget:SetFocus() self.focus = true; if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end end
 function Widget:ClearFocus()
 	local had = self.focus
@@ -116,6 +174,7 @@ function Widget:SetTexture(file, ...)
 	return 1
 end
 function Widget:SetTexCoord(...) self.coord = { ... } end
+function Widget:GetTexCoord() return unpack(self.coord or { 0, 0, 0, 1, 1, 0, 1, 1 }) end
 function Widget:SetOwner() T.tooltip = {} end
 function Widget:AddLine(text) T.tooltip[#T.tooltip + 1] = text end
 
@@ -133,6 +192,42 @@ tinsert = table.insert
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) T.chat[#T.chat + 1] = text end }
 function GetCursorPosition() return T.cursor[1], T.cursor[2] end
 function IsMouseButtonDown() return T.down end
+function IsShiftKeyDown() return T.shift end
+OKAY = "Okay"
+function PlaySound(name) T.sound = name end
+WORLD_MAP, PLAYER, QUEST_LOG, COMPLETE = "World Map", "Player", "Quest Log", "Complete"
+QuestLogFrame = New("Frame")
+QuestLogFrame.shown = false
+function ShowUIPanel(f) f:Show() end
+function UnitLevel() return T.level or 12 end
+function GetQuestDifficultyColor(level)
+	local d = level - (T.level or 12)
+	if d >= 5 then return { r = 1, g = 0.1, b = 0.1 } elseif d >= -2 then return { r = 1, g = 1, b = 0 } end
+	return { r = 0.25, g = 0.75, b = 0.25 }
+end
+-- the quest log: { title, level = } or { title, header = true, collapsed = }
+T.quests, T.watched = {}, {}
+local function Log()
+	local out, hidden = {}, false
+	for _, q in ipairs(T.quests) do
+		if q.header then hidden = q.collapsed end
+		if q.header or not hidden then out[#out + 1] = q end
+	end
+	return out
+end
+function GetNumQuestLogEntries() return #Log(), 0 end
+function GetQuestLogTitle(i)
+	local q = Log()[i]
+	if not q then return nil end
+	return q[1], q.level or 0, q.tag, 0, q.header and 1 or nil, q.collapsed and 1 or nil, q.complete, nil, q.id
+end
+function GetNumQuestLeaderBoards(i) return #(Log()[i].goals or {}) end
+function GetQuestLogLeaderBoard(j, i) local g = Log()[i].goals[j]; return g[1], "monster", g[2] end
+function ExpandQuestHeader(i) Log()[i].collapsed = nil; T.Fire("QUEST_LOG_UPDATE") end
+function CollapseQuestHeader(i) Log()[i].collapsed = true; T.Fire("QUEST_LOG_UPDATE") end
+function IsQuestWatched(i) return T.watched[Log()[i].id] end
+function AddQuestWatch(i) T.watched[Log()[i].id] = 1 end
+function RemoveQuestWatch(i) T.watched[Log()[i].id] = nil end
 function GetFramerate() return 60 end
 function GetTime() return T.time end
 function GetLocale() return T.locale end

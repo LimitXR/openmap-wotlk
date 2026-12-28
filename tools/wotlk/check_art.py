@@ -38,7 +38,7 @@ def image_fault(path):
 def check(addon=bake.ADDON, listed=None):
     listed, wrong = listed or extract.listed(), []
     media, tables = os.path.join(addon, "Media"), {}
-    for name in ("Zones", "Tiles", "Fog", "Cities"):
+    for name in ("Zones", "Tiles", "Fog", "Cities", "Labels"):
         with open(os.path.join(addon, "Data", name + ".lua"), encoding="utf-8") as f:
             tables[name] = f.read()
 
@@ -56,6 +56,8 @@ def check(addon=bake.ADDON, listed=None):
     wrong += ["%s: no border shade in Fog.lua" % n for n in re.findall(r"^\t(\w+) = ", tables["Fog"], re.M) if n not in shaded]
     want |= {"Cities/%s_%d.blp" % (c, n) for c in re.findall(r"^\t(\w+) = ", tables["Cities"], re.M) for n in range(1, 13)}
     want |= {"Banners/%s.blp" % c for c in re.findall(r"^\t(\w+) = \{[^}]*?\n\t\tbanner = ", tables["Cities"], re.M)}
+    for n, cols, rows in re.findall(r'\{ "(\w+)", "\w+", [\d.-]+, [\d.-]+, (\d+), (\d+) \}', tables["Labels"]):
+        want |= {"Names/%s_%d_%d.blp" % (n, i, j) for i in range(int(cols)) for j in range(int(rows))}
     have = set()
     for folder, _, files in os.walk(media):
         have |= {os.path.relpath(os.path.join(folder, f), media).replace(os.sep, "/") for f in files if f.endswith(".blp")}

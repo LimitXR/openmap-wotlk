@@ -22,13 +22,14 @@ def modules():
 class Game(unittest.TestCase):
     """a character in Elwynn who logs in with the addon; `before` is Lua run first"""
 
-    def start(self, before="", login=True):
+    def start(self, before="", login=True, measure=None):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         with open(os.path.join(HERE, "client.lua"), encoding="utf-8") as f:
             self.lua.execute(f.read())
         self.lua.execute(before)
         self.g, self.ns = self.lua.globals(), self.lua.table()
         self.T = self.g.T
+        self.T.measure = measure
         run = self.lua.eval("function(src, name, ns) assert(loadstring(src, '@' .. name))('OpenMap', ns) end")
         for name in modules():
             run(read(*name.split("/")), name, self.ns)

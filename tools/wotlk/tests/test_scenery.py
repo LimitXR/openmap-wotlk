@@ -62,6 +62,18 @@ class Paper(unittest.TestCase):
         self.assertFalse(ground.empty_paper(rgb, there).any())
 
 
+class Islets(unittest.TestCase):
+    def test_brown_paper_in_the_sea_is_no_island(self):
+        rgb = np.full((200, 300, 3), (0.5, 0.42, 0.3), np.float32)
+        known, land = np.zeros((200, 300), bool), np.zeros((200, 300), bool)
+        known[20:180, 10:100] = True
+        land[20:180, 10:104] = land[80:100, 150:170] = land[80:100, 220:240] = True
+        rgb[88:93, 228:234] = (0.7, 0.5, 0.15)                   # (a real one, not in the masks: it has ground)
+        got = ground.no_land(rgb, land, known)
+        self.assertTrue(got[80:100, 150:170].all())
+        self.assertFalse(got[:, :110].any() or got[:, 200:].any())
+
+
 class Colours(unittest.TestCase):
     def test_a_colour_is_carried_on_past_where_its_seen(self):
         rgb, seen = np.zeros((60, 200, 3), np.float32), np.zeros((60, 200), bool)

@@ -35,7 +35,7 @@ class Drawing(wow.Game):
         self.start("OpenMapCharDB = { last = { x = 300, y = 250, scale = 60 } }")
         self.ns.Set("openAt", "last")
         self.open()
-        self.near((self.W.view.x, self.W.view.y, self.W.view.scale), (300, 250, 48))
+        self.near((self.W.view.x, self.W.view.y, self.W.view.scale), (300, 250, self.W.view.ClampScale(self.W.view, 60)))
 
     def test_opens_where_it_was_left(self):
         self.ns.Set("openAt", "last")
@@ -155,6 +155,7 @@ class Drawing(wow.Game):
 
     def test_missing_picture(self):
         self.T.missing["23_14"] = True
+        self.ns.Set("terrain", False)                                # (its shore has a picture of the same name)
         self.open()
         self.assertEqual(self.ns.Layers.failed, 1)
         self.assertNotIn("23_14", self.tiles("Tiles"))
@@ -241,7 +242,7 @@ class Cities(wow.Game):
         self.start()
         self.ns.Set("terrain", False)
         alpha = self.ns.Layers.CityAlpha
-        self.assertEqual([alpha("Stormwind", s) for s in (4, 8, 11, 14, 32)], [0, 0, 0.5, 1, 1])
+        self.assertEqual([alpha("Stormwind", s, s) for s in (4, 8, 11, 14, 32)], [0, 0, 0.5, 1, 1])
         self.open()
         self.look(*self.zone("Stormwind"), 16)
         self.assertEqual(len(self.textures("\\Cities\\Stormwind_")), 12)
@@ -272,8 +273,8 @@ class Cities(wow.Game):
 
     def test_gives_way_to_the_terrain(self):
         self.start()
-        self.assertAlmostEqual(self.ns.Layers.CityAlpha("Stormwind", 60), 0.5)
-        self.assertEqual(self.ns.Layers.CityAlpha("Undercity", 60), 1)      # (what's above it isn't the city)
+        self.assertAlmostEqual(self.ns.Layers.CityAlpha("Stormwind", 60, 20), 0.5)
+        self.assertEqual(self.ns.Layers.CityAlpha("Undercity", 60, 20), 1)      # (what's above it isn't the city)
 
 
 class Terrain(wow.Game):
@@ -283,13 +284,29 @@ class Terrain(wow.Game):
     def test_mix(self):
         self.start()
         mix = self.ns.Terrain.Mix
-        self.near([mix(s) for s in (1, 20, 27, 34, 48, 64)], [0, 0, 0.225, 0.45, 0.85, 0.85])
+        self.near([mix(s) for s in (1, 8.5, 9.75, 11, 14, 20)], [0, 0, 0.225, 0.45, 0.85, 0.85])
         self.ns.Set("terrain", False)
-        self.assertEqual(mix(64), 0)
+        self.assertEqual(mix(20), 0)
+
+    def test_eleven_turns_of_the_wheel_bring_it_in(self):
+        self.start()
+        self.open()
+        v = self.W.view
+        self.look(*self.zone("Tanaris"), v.MinScale(v))
+        for turn in range(1, 21):
+            v.ZoomAt(v, 1.25, *v.ToScreen(v, *self.zone("Tanaris")))
+            self.tick(2)
+            most = max([t.alpha for t in self.drawn()], default=0)
+            if turn == 9:
+                self.assertEqual(most, 0)
+            if turn == 11:
+                self.assertGreater(most, 0.3)
+        self.assertLess(v.scale / v.MinScale(v), 23.01)
 
     def test_the_players_own_tile_is_under_them(self):
         self.start()
         self.open()
+        self.look(*self.zone("Barrens", 0.52, 0.30), 7)
         self.assertEqual(self.drawn(), [])
         self.look(*self.zone("Barrens", 0.52, 0.30), 50)
         name = self.tile_at(*self.zone("Barrens", 0.52, 0.30))
@@ -327,7 +344,7 @@ class Terrain(wow.Game):
             self.assertTrue(shore, zone)
             self.assertLess(max(t.parent.level for t in self.drawn()), min(t.parent.level for t in shore))
             self.assertTrue(all(t.alpha == 1 for t in shore))
-        self.look(*self.zone("Westfall"), 12)
+        self.look(*self.zone("Westfall"), 7)
         self.assertEqual(self.textures("\\Media\\Shore\\"), [])
 
     def test_no_terrain_where_nobody_can_go(self):
@@ -342,7 +359,7 @@ class Terrain(wow.Game):
         self.ns.Set("terrain", False)
         self.open()
         self.look(*self.zone("Elwynn"), 60)
-        self.assertEqual(self.W.view.scale, 32)
+        self.assertLessEqual(self.W.view.scale, 32)
         self.assertEqual(self.drawn(), [])
 
     def test_unexplored_land_stays_dark_over_it(self):
@@ -356,8 +373,8 @@ class Terrain(wow.Game):
 
 
 class Names(wow.Game):
-    def words(self):
-        return {n.text for n in self.ns.Names.list.values() if n.frame and n.frame.shown}
+    def shown(self):
+        return {t.file.rsplit("\\", 1)[1]: t for t in self.textures("\\Media\\Names\\")}
 
     def zoom(self, times):
         v = self.W.view
@@ -367,46 +384,31 @@ class Names(wow.Game):
         self.start()
         self.open()
         self.zoom(1)
-        self.assertEqual(self.words(), {"Kalimdor", "Eastern Kingdoms", "Northrend", "The Veiled Sea", "The Great Sea", "The Forbidding Sea"})
+        self.assertEqual({n[:4] for n in self.shown()}, {"en_%d" % n for n in range(1, 7)})
         self.zoom(5.2)
-        self.assertEqual(self.words(), set())
+        self.assertEqual(self.shown(), {})
 
-    def test_in_the_players_language(self):
-        self.start('T.locale = "esES"')
+    def test_in_spanish(self):
+        self.start('T.locale = "esMX"')
         self.open()
         self.zoom(1)
-        self.assertLessEqual({"Kalimdor", "Reinos del Este", "Rasganorte", "Mare Magnum"}, self.words())
+        self.assertEqual({n[:4] for n in self.shown()}, {"es_%d" % n for n in range(1, 7)})
 
-
-class NameLines(wow.Game):
-    def test_words_keep_to_the_arts_lines(self):
+    def test_they_move_with_the_map_in_every_frame_of_a_zoom(self):
+        """they stay on their spot of the map, and as large as it, however fast that grows"""
         self.start()
-        lines = [(0, 40, 10, 5), (0, 80, 20, 8), (0, 40, 30, 5)]
-        table = self.lua.table(lines=self.lua.table(*[self.lua.table(*x) for x in lines]))
-        two = self.lua.table(lines=self.lua.table(*[self.lua.table(*x) for x in lines[:2]]))
-        split = lambda label, text: [(int(s[1][3]), s[2]) for s in self.ns.Names.Lines(label, text).values()]
-        self.assertEqual(split(table, "The Veiled Sea"), [(10, "The"), (20, "Veiled"), (30, "Sea")])
-        self.assertEqual(split(table, "Mar de la Bruma"), [(10, "Mar"), (20, "de la"), (30, "Bruma")])
-        self.assertEqual(split(table, "Mare Magnum"), [(20, "Mare"), (30, "Magnum")])
-        self.assertEqual(split(two, "Reinos del Este"), [(10, "Reinos"), (20, "del Este")])
-
-    def test_capitals_in_every_language(self):
-        self.start()
-        up = lambda s: "".join(self.ns.Names.Upper(c) for c in s)
-        self.assertEqual(up("königreiche"), "KÖNIGREICHE")
-        self.assertEqual(up("españa á"), "ESPAÑA Á")
-        self.assertEqual(up("калимдор ё"), "КАЛИМДОР Ё")
-
-    def test_only_a_capital_is_lettered_big(self):
-        self.start('T.locale = "esES"')
         self.open()
+        self.zoom(1)
         v = self.W.view
-        self.look(500, 330, v.MinScale(v), 2)
-        sizes = {}
-        for t in self.T.frames.values():
-            if t.kind == "FontString" and t.font and not t.shade and t.text_ in ("R", "D"):
-                sizes.setdefault(t.text_, set()).add(round(t.font[2], 1))
-        self.assertGreater(max(sizes["R"]), max(sizes["D"]))                # (Reinos, Rasganorte; del)
+        v.ZoomAt(v, 1.25 ** 4, 120, 200)
+        spots = set()
+        for _ in range(12):
+            self.tick(0.02)
+            t = self.shown()["en_1_0_0"]
+            x, y = list(t.point.values())[3:]
+            wx, wy = v.ToWorld(v, x, -y)
+            spots.add((round(wx, 3), round(wy, 3), round(t.w / v.scale, 3)))
+        self.assertEqual(len(spots), 1)
 
 
 class TheWindow(wow.Game):
@@ -439,15 +441,62 @@ class TheWindow(wow.Game):
         self.tick()
         self.assertEqual(self.W.view.x, x)
 
+    def click(self, button, x, y):
+        sx, sy = self.W.view.ToScreen(self.W.view, x, y)
+        self.T.cursor = self.lua.table(sx, 900 - sy)
+        self.script(self.W.area, "OnMouseDown", button)
+        self.script(self.W.area, "OnMouseUp", button)
+        self.tick(2)
+
+    def test_a_click_goes_into_a_zone_and_a_right_click_out(self):
+        self.open()
+        v = self.W.view
+        self.look(640, 400, v.MinScale(v) * 3)
+        self.click("LeftButton", *self.zone("Elwynn", 0.4, 0.6))
+        x0, y0, x1, y1 = self.ns.Geometry.Rect("Elwynn")
+        self.near((v.x, v.y), ((x0 + x1) / 2, (y0 + y1) / 2), 0.5)
+        near = v.scale
+        self.click("LeftButton", *self.zone("Elwynn", 0.4, 0.6))        # (already in it)
+        self.assertEqual(v.scale, near)
+        self.click("RightButton", v.x, v.y)
+        self.assertTrue(v.MinScale(v) * 1.5 < v.scale < near)
+        self.click("RightButton", v.x, v.y)
+        self.assertAlmostEqual(v.scale, v.MinScale(v), 3)
+
+    def test_the_middle_button_finds_the_player(self):
+        self.open()
+        self.look(300, 300, 9)
+        self.click("MiddleButton", 300, 300)
+        self.near((self.W.view.x, self.W.view.y, self.W.view.scale), (*self.zone("Elwynn"), 9))
+
+    def test_a_drag_is_no_click(self):
+        self.open()
+        self.look(*self.zone("Elwynn"), 6)
+        self.press()
+        self.T.cursor[1] = self.T.cursor[1] + 60
+        self.tick()
+        self.script(self.W.area, "OnMouseUp", "LeftButton")
+        self.tick(1)
+        self.assertEqual(self.W.view.scale, 6)
+
+    def test_locked(self):
+        self.open()
+        moved = []
+        self.W.frame.StartMoving = lambda *a: moved.append(1)
+        self.script(self.W.bar, "OnDragStart")
+        self.ns.Set("locked", True)
+        self.script(self.W.bar, "OnDragStart")
+        self.assertEqual(len(moved), 1)
+
     def test_wheel(self):
         self.open()
         self.T.cursor = self.lua.table(300, 700)
         v = self.W.view
         spot = v.ToWorld(v, 300, 200)
-        for _ in range(3):
+        for _ in range(2):
             self.script(self.W.area, "OnMouseWheel", 1)
         self.tick(2)
-        self.assertAlmostEqual(v.scale, 12 * 1.25 ** 3, 3)
+        self.assertAlmostEqual(v.scale, 12 * 1.25 ** 2, 3)
         self.near(v.ToWorld(v, 300, 200), spot)
 
     def test_place_and_full_screen_are_kept(self):
@@ -457,7 +506,7 @@ class TheWindow(wow.Game):
         f.SetPoint(f, "TOPLEFT", self.g.UIParent, "TOPLEFT", 40, -50)
         f.SetWidth(f, 800)
         f.SetHeight(f, 600)
-        self.assertEqual((self.W.view.w, self.W.view.h), (784, 534))
+        self.assertEqual((self.W.view.w, self.W.view.h), (784, 538))        # (too small for the quests beside it)
         self.W.Close()
         self.near([self.g.OpenMapCharDB.window[k] for k in "xywh"], (40, 50, 800, 600))
         self.W.Open()
@@ -484,63 +533,6 @@ class TheWindow(wow.Game):
 
     def test_escape_closes_it(self):
         self.assertIn("OpenMapFrame", list(self.g.UISpecialFrames.values()))
-
-
-class InBlizzardsWindow(wow.Game):
-    """/openmap test"""
-    def test_there_and_back(self):
-        self.start("OpenMapCharDB = { window = { x = 40, y = 50, w = 800, h = 600 } }")
-        run = self.g.SlashCmdList.OPENMAP
-        self.assertEqual(dict(self.T.override), {"M": "OPENMAP_TOGGLE"})
-        run("test")
-        self.assertEqual(dict(self.T.override), {})                         # (the key is the game's own)
-        self.assertTrue(self.do("return OpenMapFrame.parent == WorldMapFrame"))
-        self.T.combat = True
-        self.T.Press("M")
-        self.tick(1)
-        self.assertTrue(self.g.WorldMapFrame.shown)
-        self.assertTrue(self.W.frame.shown)
-        self.assertTrue(self.textures("\\Media\\World\\"))
-        self.assertNotIn("OpenMapFrame", list(self.g.UISpecialFrames.values()))
-        run("")                                                             # (from addon code it'd be blocked for our sake)
-        self.g.OpenMap_Toggle()
-        self.assertTrue(self.g.WorldMapFrame.shown and self.W.frame.shown)
-        self.assertIn("test is on", list(self.T.chat.values())[-1])
-        self.T.Fire("ADDON_ACTION_BLOCKED", "OpenMap", "WorldMapFrame:Show()")
-        self.T.Press("M")
-        run("test")
-        self.assertIn("out of combat", list(self.T.chat.values())[-1])
-        self.T.combat = False
-        run("test")
-        said = " ".join(self.T.chat.values())
-        self.assertIn("opened 1 times, 1 in combat, 1 actions blocked", said)
-        self.assertIn("WorldMapFrame:Show() (combat)", said)
-        self.assertTrue(self.do("return OpenMapFrame.parent == UIParent"))
-        self.assertFalse(self.W.frame.shown)
-        self.assertIn("OpenMapFrame", list(self.g.UISpecialFrames.values()))
-        self.W.Open()
-        self.assertEqual((self.W.frame.w, self.W.frame.h), (800, 600))
-        self.near([self.g.OpenMapCharDB.window[k] for k in "xywh"], (40, 50, 800, 600))
-        self.assertEqual(dict(self.T.override), {"M": "OPENMAP_TOGGLE"})
-
-
-    def test_it_keeps_the_players_view(self):
-        self.start()
-        self.open()
-        self.look(300, 300, 20)
-        self.W.Close()
-        self.g.SlashCmdList.OPENMAP("test")
-        self.g.SlashCmdList.OPENMAP("test")
-        last = self.g.OpenMapCharDB.last
-        self.near((last.x, last.y, last.scale), (300, 300, 20))
-
-    def test_it_fits_the_small_map_too(self):
-        self.start()
-        self.g.SlashCmdList.OPENMAP("test")
-        self.g.WorldMapDetailFrame.scale = 0.573
-        self.T.Press("M")
-        f = self.W.frame
-        self.near((f.w * f.GetEffectiveScale(f), f.h * f.GetEffectiveScale(f)), (1002 * 0.573, 668 * 0.573), 0.5)
 
 
 class ViewTest(wow.Game):
@@ -574,6 +566,22 @@ class ViewTest(wow.Game):
         for _ in range(5):
             self.call("Step", 1 / 60)
             self.near(self.call("ToWorld", 600, 200), (760, 452.5))
+
+    def test_a_glide_ends_where_it_was_sent(self):
+        self.call("CenterOn", 735, 465, 8)
+        for x, y, scale in ((750, 480, 14), (740, 450, 9), (740, 450, 9), (755, 470, 9)):
+            self.call("GlideTo", x, y, scale)
+            self.settle()
+            self.near((self.v.x, self.v.y, self.v.scale), (x, y, scale))
+
+    def test_a_drag_stops_a_glide(self):
+        for scale in (8, 14):
+            self.call("CenterOn", 735, 465, 8)
+            self.call("GlideTo", 760, 480, scale)
+            self.call("Step", 1 / 60)
+            self.call("Pan", 5, 0)
+            self.settle()
+            self.assertGreater(abs(self.v.x - 760), 0.1)
 
     def test_pan_stops_at_the_edge(self):
         self.call("CenterOn", 735, 465, 16)

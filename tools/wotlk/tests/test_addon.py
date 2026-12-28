@@ -33,7 +33,6 @@ class Files(unittest.TestCase):
 
     def test_every_text_is_translated(self):
         said = {t for p, text in self.sources() if not p.startswith("Locales/") and p != "Core/Locale.lua" for t in re.findall(r'\bL\["(.*?)"\]', text)}
-        said |= set(re.findall(r'text = "(.*?)"', wow.read("Data", "Labels.lua")))        # (the seas)
         spanish = dict(re.findall(r'^L\["(.*?)"\] = "(.*)"$', wow.read("Locales", "es.lua"), re.M))
         self.assertGreater(len(said), 20)
         self.assertEqual(said, set(spanish))
@@ -53,7 +52,7 @@ class Settings(wow.Game):
         self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "scale", "mapAddon")], ["show", "player", True, 1, None])
         self.do("T.units.player.x, T.units.player.y = 0, 0")
         self.open()
-        self.assertEqual((self.W.frame.w, self.W.frame.h), (1000, 700))
+        self.assertEqual((self.W.frame.w, self.W.frame.h), (1200, 700))
         self.assertFalse(self.W.IsFull())
 
     def test_saves_that_are_not_tables(self):
@@ -73,7 +72,7 @@ class Settings(wow.Game):
     def test_spanish(self):
         for locale in ("esES", "esMX"):
             self.start("T.locale = '%s'" % locale)
-            self.assertEqual(self.ns.L["Find me"], "Encuéntrame")
+            self.assertEqual(self.ns.L["Find me"], "Mi posición")
         self.start()
         self.assertEqual(self.ns.L["Find me"], "Find me")
 
@@ -450,7 +449,7 @@ class PeopleOnTheMap(wow.Game):
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.tick(2)
         self.assertFalse(self.ns.Units.arrow.shown)
-        self.assertFalse(self.ns.Search.me.enabled)
+        self.assertFalse(self.ns.Search.FindMe())
 
     def test_group(self):
         self.start("""T.units.party1 = { name = "Ana", class = "MAGE", file = "Elwynn", x = 0.52, y = 0.5, c = 2 }
@@ -478,23 +477,55 @@ class PeopleOnTheMap(wow.Game):
         self.assertEqual(set(self.ns.Units.dots), set())
         self.assertEqual(self.T.SelectedFile(), "Elwynn")
 
-    def test_info_line(self):
+    def cursor(self, x, y):
+        """over that spot of the map (the stand-in has the map's corner at the screen's)"""
+        sx, sy = self.W.view.ToScreen(self.W.view, x, y)
+        self.T.cursor = self.lua.table(sx, 900 - sy)
+        self.tick(0.1)
+
+    def test_the_zone_and_its_levels_are_at_the_top(self):
         self.start()
         self.open()
-        text = lambda: self.ns.Info.text.GetText(self.ns.Info.text)
-        x, y = self.W.view.ToScreen(self.W.view, *self.zone("Elwynn", 0.421, 0.653))
-        self.T.cursor = self.lua.table(x, 900 - y)
-        self.tick()
-        self.assertEqual(text(), "Elwynn Forest (1-10)  42.1 65.3")
-        self.T.cursor = self.lua.table(5000, 5000)                  # outside: the player's
-        self.tick()
-        self.assertEqual(text(), "Elwynn Forest (1-10)  50.0 50.0")
+        I = self.ns.Info
+        self.cursor(*self.zone("Elwynn", 0.421, 0.653))
+        self.assertRegex(I.title.GetText(I.title), r"^Elwynn Forest \|cff[0-9a-f]{6}\(1-10\)\|r$")
+        self.assertEqual((I.cursor.GetText(I.cursor), I.cursor.at.GetText(I.cursor.at)), ("Elwynn Forest", "42.1, 65.3"))
+        self.assertEqual(I.player.at.GetText(I.player.at), "50.0, 50.0")
         self.ns.Set("showLevels", False)
         self.ns.Set("showCoords", False)
-        self.tick()
-        self.assertEqual(text(), "Elwynn Forest")
-        self.assertEqual(self.ns.Info.Line(450, 330), "")
-        self.assertNotIn("(", self.ns.Info.Line(*self.zone("Stormwind")))
+        self.tick(0.1)
+        self.assertEqual(I.title.GetText(I.title), "Elwynn Forest")
+        self.assertFalse(I.bar.shown)
+        self.T.cursor = self.lua.table(5000, 5000)
+        self.tick(0.1)
+        self.assertEqual(I.title.GetText(I.title), "")
+
+    def test_a_level_range_has_its_difficultys_colour(self):
+        self.start()
+        self.T.level = 5
+        above = self.ns.Info.Levels("Barrens")
+        self.T.level = 60
+        self.assertNotEqual(above, self.ns.Info.Levels("Barrens"))
+        self.assertEqual(self.ns.Info.Levels("Stormwind"), "")
+
+    def test_the_path_at_the_top(self):
+        """World > continent > zone, as far in as the map is; each goes there"""
+        self.start()
+        self.open()
+        crumbs = lambda: [c.text.GetText(c.text) for c in self.ns.Info.crumbs.values() if c.shown]
+        v = self.W.view
+        self.look(*self.zone("Elwynn"), v.MinScale(v))
+        self.assertEqual(crumbs(), ["World"])
+        self.look(*self.zone("Elwynn"), v.MinScale(v) * 3)
+        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])
+        self.look(*self.zone("Elwynn"), v.MinScale(v) * 8)
+        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms", "Elwynn Forest"])
+        self.script(self.ns.Info.crumbs[2], "OnClick")
+        self.tick(2)
+        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])
+        self.script(self.ns.Info.crumbs[1], "OnClick")
+        self.tick(2)
+        self.assertEqual(crumbs(), ["World"])
 
 
 class Searching(wow.Game):
@@ -522,9 +553,9 @@ class Searching(wow.Game):
         box.SetText(box, "orgr")
         self.assertTrue(self.ns.Search.list.shown)
         self.script(box, "OnEnterPressed")
-        self.near((self.W.view.x, self.W.view.y), self.zone("Ogrimmar"))
         self.assertFalse(self.ns.Search.list.shown)
-        self.tick(0.1)
+        self.tick(1.5)
+        self.near((self.W.view.x, self.W.view.y), self.zone("Ogrimmar"))
         self.assertTrue(self.ns.Search.ring.shown)
         self.tick(3)
         self.assertFalse(self.ns.Search.ring.shown)
@@ -535,47 +566,361 @@ class Searching(wow.Game):
     def test_find_me(self):
         self.start()
         self.open()
-        self.assertTrue(self.ns.Search.me.enabled)
         self.look(300, 300, 3)
-        self.script(self.ns.Search.me, "OnClick")
+        self.assertTrue(self.ns.Search.FindMe())
+        self.tick(2)
         self.near((self.W.view.x, self.W.view.y, self.W.view.scale), (*self.zone("Elwynn"), 12))
 
 
-class MenuTest(wow.Game):
-    def test_every_setting_has_its_control(self):
-        self.start()
-        keys = {c.key for c in self.ns.Menu.controls.values()}
-        settings = set(re.findall(r"^\t(\w+) = ", wow.read("Core", "Settings.lua").split("local DEFAULTS = {")[1].split("\n}")[0], re.M))
-        self.assertEqual(keys, settings | {"mapAddon"})
-
-    def test_a_click_changes_it(self):
-        self.start()
+class PanelTest(wow.Game):
+    """the menu, as upstream's Map/Panel.lua"""
+    def begin(self, before=""):
+        self.start(before)
         self.open()
-        M = self.ns.Menu
-        M.Toggle()
-        self.assertTrue(M.outside.shown)
-        by = {(c.key, c.value): c for c in M.controls.values()}
-        self.assertTrue(by["unexplored", "show"].checked)
-        self.script(by["unexplored", "hide"], "OnClick")
+        self.P = self.ns.Panel
+        self.P.SetOpen(True)
+
+    def rows(self, tab):
+        self.script(next(b for b in self.P.tabs.values() if b.key == tab), "OnClick")
+        return {b.row.id: b for b in self.P.boxes.values() if b.shown}
+
+    def test_its_tabs_have_upstreams_rows(self):
+        self.begin()
+        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog"})
+        self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain"}, set(self.rows("look")))
+        self.assertTrue(self.P.sliders.shown)
+        self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))
+        self.assertFalse(self.P.sliders.shown)
+
+    def test_every_setting_is_in_it(self):
+        self.begin()
+        self.do('T.addons = { { name = "Questie-335", title = "Questie" } }')
+        ids = {i.split(".")[0] for tab in ("show", "look", "more") for i in self.rows(tab)} | {s.key for s in self.P.sliderRows.values()}
+        settings = set(re.findall(r"^\t(\w+) = ", wow.read("Core", "Settings.lua").split("local DEFAULTS = {")[1].split("\n}")[0], re.M))
+        self.assertEqual(ids, settings | {"mapAddon"})
+
+    def test_a_box_changes_its_setting(self):
+        self.begin()
+        self.rows("look")["unexplored.hide"].Click(self.rows("look")["unexplored.hide"])
         self.assertEqual(self.ns.Get("unexplored"), "hide")
-        self.assertEqual((by["unexplored", "show"].checked, by["unexplored", "hide"].checked), (False, True))
-        self.script(by["terrain", None], "OnClick")
-        self.assertFalse(self.ns.Get("terrain"))
-        self.script(by["scale", 0.8], "OnClick")
-        self.assertEqual(self.W.frame.scale, 0.8)
-        self.script(by["mapAddon", "other"], "OnClick")
+        box = self.rows("look")
+        self.assertEqual((box["unexplored.dark"].checked, box["unexplored.hide"].checked), (False, True))
+        box["unexplored.hide"].Click(box["unexplored.hide"])
+        self.assertEqual(self.ns.Get("unexplored"), "show")
+        box = self.rows("more")["mapAddon.other"]
+        box.Click(box)
         self.assertEqual(dict(self.T.override.items()), {})
-        self.script(M.outside, "OnClick")
-        self.assertFalse(M.outside.shown)
-        M.Toggle()
-        self.W.Close()                                              # (Escape hides the window)
-        self.assertFalse(M.outside.shown)
+
+    def test_sliders(self):
+        self.begin()
+        self.rows("look")
+        row = {s.key: s for s in self.P.sliderRows.values()}
+        row["scale"].slider.SetValue(row["scale"].slider, 0.8001)
+        self.assertEqual((self.ns.Get("scale"), self.W.frame.scale), (0.8, 0.8))
+        self.assertEqual(row["scale"].value.GetText(row["scale"].value), "80%")
+        self.script(self.P.defaults, "OnClick")
+        self.assertEqual((self.ns.Get("scale"), row["scale"].slider.value), (1, 1))
+
+    def test_a_star_puts_a_tab_on_the_map(self):
+        self.begin()
+        ids = lambda: [b.entry.id for b in self.P.rail.favs.values() if b.shown]
+        self.assertEqual(ids(), ["find", "questLog"])
+        self.script(self.rows("look")["showCoords"].star, "OnClick")
+        self.assertEqual(ids(), ["find", "questLog", "showCoords"])
+        tab = list(self.P.rail.favs.values())[2]
+        self.script(tab, "OnClick", "LeftButton")
+        self.assertFalse(self.ns.Get("showCoords"))
+        self.T.shift = True
+        self.script(tab, "OnClick", "RightButton")
+        self.assertEqual(ids(), ["find", "questLog"])
+        self.script(self.P.rail.arrow, "OnClick")
+        self.assertEqual(ids(), [])
+        kept = list(self.g.OpenMapDB.menu.favorites.values())
+        self.assertEqual(kept, ["find", "questLog"])
+
+    def test_the_tab_opens_it_and_it_stays_open_with_the_map(self):
+        self.begin()
+        self.W.Close()
+        self.W.Open()
+        self.assertTrue(self.P.menu.shown)
+        self.script(self.P.rail.main, "OnClick", "LeftButton")
+        self.assertFalse(self.P.menu.shown)
+        self.W.Close()
+        self.W.Open()
+        self.assertFalse(self.P.menu.shown)
+
+    def test_damaged_saves(self):
+        self.begin("OpenMapDB = { menu = { favorites = { 5, 'nothing', 'find', 'find' }, pos = { 0/0, 'x' }, tab = 7 } }")
+        self.assertEqual([b.entry.id for b in self.P.rail.favs.values() if b.shown], ["find"])
+
+    def test_find_me_follows_with_the_right_button(self):
+        self.begin()
+        find = next(t for t in self.P.tiles.values() if t.entry.id == "find")
+        self.script(find, "OnClick", "RightButton")
+        self.tick(1)
+        self.do("T.units.player.x = 0.7")
+        self.tick(0.5)
+        self.near((self.W.view.x, self.W.view.y), self.zone("Elwynn", 0.7, 0.5), 0.2)
+        self.T.down = True
+        self.script(self.W.area, "OnMouseDown", "LeftButton")
+        self.T.cursor[1] = 200
+        self.tick(0.1)
+        self.assertFalse(self.W.following)
 
     def test_texts_fit(self):
         for locale in ("enUS", "esES"):
-            self.start("T.locale = '%s'" % locale)
-            for c in self.ns.Menu.controls.values():
-                self.assertLessEqual(c.text.GetTextWidth(c.text), c.width - 20, c.text.GetText(c.text))
+            self.begin("T.locale = '%s'; T.addons = { { name = 'Questie-335', title = 'Questie' } }" % locale)
+            for t in self.P.tiles.values():
+                self.assertLessEqual(t.label.GetStringWidth(t.label), 2 * t.w, t.label.GetText(t.label))
+            for s in self.P.sliderRows.values():
+                self.assertLess(s.label.GetStringWidth(s.label), s.w - 80, s.label.GetText(s.label))
+
+
+class QuestList(wow.Game):
+    LOG = """T.quests = { { "Elwynn Forest", header = true }, { "Wolves Across the Border", level = 5, id = 33, goals = { { "Tough Wolf Meat: 3/8" }, { "Seen", 1 } } },
+        { "Report to Gryan", level = 10, id = 109, complete = 1 }, { "Westfall", header = true, collapsed = true }, { "Red Bandanas", level = 15, id = 153 } }"""
+
+    def shown(self):
+        return [r.text.GetText(r.text) for r in self.ns.Quests.rows.values() if r.shown]
+
+    def test_beside_the_map(self):
+        self.start(self.LOG)
+        self.open()
+        got = self.shown()
+        self.assertEqual(len(got), 4)
+        self.assertEqual((got[0], got[3]), ("Elwynn Forest", "Westfall"))
+        self.assertIn("[5] Wolves Across the Border", got[1])
+        self.assertIn("Complete", got[2])
+        w = self.W.view.w
+        self.ns.Set("questLog", False)
+        self.assertGreater(self.W.view.w, w + 200)
+        self.assertFalse(self.ns.Quests.panel.shown)
+
+    def test_a_quests_goals(self):
+        self.start(self.LOG)
+        self.open()
+        rows = self.ns.Quests.rows
+        self.script(rows[2], "OnClick", "LeftButton")
+        self.assertEqual([t.replace("|cff999999", "").replace("|r", "").strip("- ") for t in self.shown()[2:4]], ["Tough Wolf Meat: 3/8", "Seen"])
+        self.script(rows[2], "OnClick", "LeftButton")
+        self.assertEqual(len(self.shown()), 4)
+
+    def test_headers_fold_and_shift_tracks(self):
+        self.start(self.LOG)
+        self.open()
+        self.script(self.ns.Quests.rows[4], "OnClick", "LeftButton")
+        self.assertIn("Red Bandanas", self.shown()[-1])
+        self.T.shift = True
+        self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
+        self.assertEqual(dict(self.T.watched), {33: 1})
+        self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
+        self.assertEqual(dict(self.T.watched), {})
+
+    def test_the_list_is_as_tall_as_the_window(self):
+        self.start(self.LOG)
+        self.open()
+        self.assertGreater(self.ns.Quests.list.h, 600)
+
+    def test_details_closes_the_map_it_would_be_behind(self):
+        self.start(self.LOG)
+        self.open()
+        self.script(self.ns.Quests.log, "OnClick")
+        self.assertTrue(self.g.QuestLogFrame.shown)
+        self.assertFalse(self.W.IsOpen())
+
+    def test_a_burst_of_events_fills_it_once(self):
+        self.start(self.LOG)
+        self.open()
+        self.do("local f = GetNumQuestLogEntries; T.reads = 0; function GetNumQuestLogEntries() T.reads = T.reads + 1; return f() end")
+        for _ in range(20):
+            self.T.Fire("QUEST_LOG_UPDATE")
+        self.tick()
+        self.assertEqual(self.T.reads, 1)
+
+    def test_an_empty_log(self):
+        self.start()
+        self.open()
+        self.assertTrue(self.ns.Quests.empty.shown)
+
+    def test_a_small_window_gives_the_map_the_room(self):
+        self.start("OpenMapCharDB = { window = { x = 0, y = 0, w = 700, h = 500 } }")
+        self.open()
+        self.assertFalse(self.ns.Quests.panel.shown)
+        self.assertEqual(self.W.view.w, 684)
+
+
+class QuestieIcons(wow.Game):
+    """Questie's own list of its icons, drawn on this map; none of its frames are touched"""
+    SETUP = r"""
+        T.addons = { { name = "Questie-335", title = "Questie" } }
+        QuestieCompat = { HBDPins = { worldmapPins = {} }, SetupTooltip = function() return GameTooltip end, UiMapData = {
+            [1429] = { 3470, 2314, 1535, -7939, instance = 0 }, [1411] = { 5287, 3525, -1962, 1808, instance = 1 }, [113] = { 100, 100, 0, 0, instance = 571 },
+            [461] = { 1350, 900, -3641, 0, instance = 1 } } }
+        Questie = { db = { profile = { enabled = true, enableMapIcons = true, globalScale = 1 } } }
+        T.tips = {}
+        QuestieLoader = { ImportModule = function(_, name) return name == "MapIconTooltip" and
+            { ShowOnTooltip = function(icon, tip, owner, icons) T.tips[#T.tips + 1] = { icon, tip, owner, #icons } end } or {} end }
+        function T.Icon(map, x, y, data, more)
+            local d = QuestieCompat.UiMapData[map]
+            local f = CreateFrame("Button", nil, UIParent)
+            f.texture = f:CreateTexture()
+            f.texture.file, f.texture.r, f.texture.g, f.texture.b, f.texture.a = "Interface\\Icons\\" .. data.Type, 1, 1, 1, 1
+            f.overlayTexture = f:CreateTexture()
+            f.overlayTexture.shown = false
+            f.data = data
+            f:SetScript("OnLeave", function() T.left = f end)
+            f:SetScript("OnClick", function(_, b) T.clicked = b end)
+            for k, v in pairs(more or {}) do f[k] = v end
+            QuestieCompat.HBDPins.worldmapPins[f] = { instanceID = d.instance, uiMapID = map, x = d[3] - d[1] * x, y = d[4] - d[2] * y, worldMapShowFlag = 2 }
+            return f
+        end
+    """
+
+    def begin(self, pins, scale=12):
+        self.start(self.SETUP)
+        self.do(pins)
+        self.open()
+        self.look(*self.zone("Elwynn"), scale, 2)
+
+    def drawn(self):
+        return sorted(b.texture.file.rsplit("\\", 1)[1] for b in self.ns.Questie.pins.values() if b.shown)
+
+    def test_where_questie_says(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "available", Id = 5 })')
+        pin = next(b for b in self.ns.Questie.pins.values() if b.shown)
+        sx, sy = self.W.view.ToScreen(self.W.view, *self.zone("Elwynn", 0.4, 0.6))
+        self.near(list(pin.point.values())[3:], (sx, -sy))
+        self.assertTrue(self.do("return T.a.parent == UIParent"))
+
+    def test_only_what_questie_shows(self):
+        self.begin("""T.Icon(1429, 0.4, 0.6, { Type = "available" }); T.Icon(1429, 0.5, 0.6, { Type = "gone" }, { hidden = true })
+            T.faded = T.Icon(1429, 0.5, 0.5, { Type = "faded" }); T.faded.texture.a = 0
+            T.Icon(113, 0.5, 0.5, { Type = "northrend" }); T.Icon(1411, 0.5, 0.5, { Type = "durotar" })""")
+        self.assertEqual(self.drawn(), ["available"])
+        self.do("Questie.db.profile.enableMapIcons = false")
+        self.tick(2)
+        self.assertEqual(self.drawn(), [])
+        self.do("Questie.db.profile.enableMapIcons = true")
+        self.tick(2)
+        self.ns.Set("questie", False)
+        self.tick(0.1)
+        self.assertEqual(self.drawn(), [])
+
+    def test_none_from_far_out(self):
+        self.begin('T.Icon(1429, 0.4, 0.6, { Type = "available" })', 0)
+        self.assertEqual(self.drawn(), [])
+
+    def test_a_starting_areas_own_map(self):
+        """Questie has maps of its own for these, inside the zone's"""
+        self.begin('T.Icon(461, 0.5, 0.5, { Type = "cactus" })')
+        mx, my = (-1962 - (-3641 - 675)) / 5287, (1808 + 450) / 3525
+        self.look(*self.zone("Durotar", mx, my), 12, 2)
+        self.assertEqual(self.drawn(), ["cactus"])
+        pin = next(b for b in self.ns.Questie.pins.values() if b.shown)
+        self.near(list(pin.point.values())[3:], (self.W.view.w / 2, -self.W.view.h / 2), 0.5)
+
+    def pin(self):
+        return next(b for b in self.ns.Questie.pins.values() if b.shown)
+
+    def test_they_stay_over_a_raised_window(self):
+        self.begin('T.Icon(1429, 0.4, 0.6, { Type = "one" })')
+        self.W.frame.SetFrameLevel(self.W.frame, 60)
+        self.W.Redraw()
+        self.tick(0.1)
+        self.assertGreater(self.pin().level, max(t.parent.level for t in self.textures("\\Media\\")))
+
+    def test_a_dungeons_icon_is_its_part_of_the_sheet(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "manual", Id = 5, TexCoords = {} }); T.a.texture:SetTexCoord(0.9, 0.95, 0.04, 0.06)')
+        self.assertEqual(list(self.pin().texture.coord.values()), [0.9, 0.95, 0.04, 0.06])
+
+    def test_the_mark_of_a_quest_a_thing_starts(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "available" }); local b = T.a:CreateTexture(); b:SetTexture("quest"); T.a.texture.questBadge = b')
+        self.assertEqual((self.pin().badge.file, self.pin().badge.shown), ("quest", True))
+        self.do("T.a.texture.questBadge = nil")
+        self.W.Redraw()
+        self.tick(0.1)
+        self.assertFalse(self.pin().badge.shown)
+
+    def test_the_icon_entered_is_the_one_left(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "one" })')
+        self.script(self.pin(), "OnEnter")
+        self.do("QuestieCompat.HBDPins.worldmapPins[T.a] = nil; T.b = T.Icon(1429, 0.4, 0.6, { Type = 'two' })")
+        self.tick(2)
+        self.assertTrue(self.do("return T.left == T.a"))
+        self.do("T.left = nil")
+        self.script(self.pin(), "OnLeave")
+        self.assertIsNone(self.T.left)
+
+    def test_a_vendors_number_is_no_quests(self):
+        self.start(self.SETUP)
+        self.do('T.Icon(1411, 0.2, 0.3, { Type = "manual", Id = 33 })')
+        self.open()
+        x = self.W.view.x
+        self.ns.Questie.GoTo(33)
+        self.tick(1)
+        self.assertEqual(self.W.view.x, x)
+
+    def test_its_paths_are_no_icons(self):
+        self.begin('T.Icon(1429, 0.4, 0.6, { Type = "path" }, { type = "line" })')
+        self.assertEqual(self.drawn(), [])
+
+    def test_only_zones_if_it_or_the_icon_says_so(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "all" }); T.b = T.Icon(1429, 0.4, 0.5, { Type = "zone" }); QuestieCompat.HBDPins.worldmapPins[T.b].worldMapShowFlag = -1')
+        v = self.W.view
+        self.assertEqual(self.drawn(), ["all", "zone"])
+        self.look(*self.zone("Elwynn"), v.MinScale(v) * 4)
+        self.assertEqual(self.drawn(), ["all"])
+        self.do("Questie.db.profile.hideIconsOnContinents = true")
+        self.look(*self.zone("Elwynn"), v.MinScale(v) * 3.9)
+        self.assertEqual(self.drawn(), [])
+
+    def test_new_and_finished_ones(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "one" })')
+        self.do('T.Icon(1429, 0.5, 0.6, { Type = "two" })')
+        self.tick(2)
+        self.assertEqual(self.drawn(), ["one", "two"])
+        self.do("QuestieCompat.HBDPins.worldmapPins[T.a] = nil")
+        self.tick(2)
+        self.assertEqual(self.drawn(), ["two"])
+
+    def test_questies_own_tooltip_and_clicks(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "one", Id = 5 }); T.b = T.Icon(1429, 0.401, 0.6, { Type = "two" })')
+        pin = next(b for b in self.ns.Questie.pins.values() if b.shown)
+        self.script(pin, "OnEnter")
+        self.assertEqual(self.T.tips[1][4], 2)
+        self.assertTrue(self.do("return T.tips[1][2] == GameTooltip"))
+        self.script(pin, "OnLeave")
+        self.assertIsNotNone(self.T.left)
+        self.script(pin, "OnClick", "LeftButton")
+        self.assertEqual(self.T.clicked, "LeftButton")
+        was = self.W.view.scale
+        self.script(pin, "OnClick", "RightButton")
+        self.tick(2)
+        self.assertLess(self.W.view.scale, was)
+
+    def test_a_questie_that_changed_does_no_harm(self):
+        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "one", Name = "Marshal" }); QuestieLoader = nil')
+        pin = next(b for b in self.ns.Questie.pins.values() if b.shown)
+        self.script(pin, "OnEnter")
+        self.assertEqual(list(self.T.tooltip.values()), ["Marshal"])
+        for broken in ("QuestieCompat.HBDPins = 5", "QuestieCompat = nil", "Questie = nil"):
+            self.do(broken)
+            self.tick(2)
+            self.assertEqual(self.drawn(), [])
+
+    def test_a_quest_in_the_log_goes_to_its_icons(self):
+        self.start(self.SETUP + QuestList.LOG)
+        self.do('T.Icon(1411, 0.2, 0.3, { Type = "kill", Id = 33 })')
+        self.open()
+        self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
+        self.tick(2)
+        self.near((self.W.view.x, self.W.view.y), self.zone("Durotar", 0.2, 0.3), 0.5)
+
+    def test_without_questie(self):
+        self.start()
+        self.open()
+        self.tick(2)
+        self.assertEqual(self.drawn(), [])
 
 
 if __name__ == "__main__":

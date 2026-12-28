@@ -9,14 +9,22 @@ local DEFAULTS = {
 	terrain = true,           -- the game's terrain, zoomed in
 	showLevels = true,
 	showCoords = true,
+	playerArrow = true,
+	group = true,             -- the party's and raid's dots
+	questie = true,           -- Questie's icons
+	questLog = true,          -- the quest log beside the map
+	locked = false,           -- the window stays where it is
 	scale = 1,                -- the window's
+	closest = 23,             -- how far in it zooms, in times the whole map
+	iconSize = 1,
+	arrowSize = 1,
 }
+local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, arrowSize = { 0.5, 2 } }
 -- mapAddon: what the map key opens where another addon has a map too, "openmap" or "other"; nil: not asked yet
 local CHOICES = {
 	unexplored = { dark = true, hide = true, show = true },
 	openAt = { player = true, last = true },
 	mapAddon = { openmap = true, other = true },
-	scale = { [0.8] = true, [0.9] = true, [1] = true, [1.1] = true, [1.2] = true },
 }
 
 local listeners, loaded = {}, {}
@@ -25,6 +33,7 @@ ns.char = { explored = {} }
 
 local function Valid(key, value)
 	if CHOICES[key] then return value ~= nil and CHOICES[key][value] or false end
+	if RANGES[key] then return ns.IsNumber(value, RANGES[key][1], RANGES[key][2]) end
 	return DEFAULTS[key] ~= nil and type(value) == type(DEFAULTS[key])
 end
 
@@ -39,6 +48,9 @@ function ns.Set(key, value)
 	for _, fn in ipairs(listeners[key] or {}) do fn(value) end
 end
 
+function ns.Range(key) return RANGES[key][1], RANGES[key][2] end
+function ns.Reset(key) ns.Set(key, DEFAULTS[key]) end
+
 -- fn(value) whenever that setting changes
 function ns.OnSetting(key, fn)
 	listeners[key] = listeners[key] or {}
@@ -52,6 +64,9 @@ local function Table(t, key)
 	if type(t[key]) ~= "table" then t[key] = {} end
 	return t[key]
 end
+
+-- a table of that name kept for the account, once it's loaded
+function ns.Kept(name) return Table(db, name) end
 
 -- a number within bounds (nan never is)
 function ns.IsNumber(v, lo, hi)

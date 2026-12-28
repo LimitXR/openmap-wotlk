@@ -4,7 +4,7 @@
 ## Notes-esES: Un solo mapa continuo de Azeroth
 ## Notes-esMX: Un solo mapa continuo de Azeroth
 ## Author: LimitXR, from OpenMap by the OpenMap contributors
-## Version: 0.2.0
+## Version: 0.3.0
 ## X-Category: Map
 ## X-License: MIT (code); map art is Blizzard's
 ## X-Website: https://github.com/LimitXR/openmap-wotlk
@@ -30,11 +30,13 @@ Map\Position.lua
 Map\Explored.lua
 Map\Terrain.lua
 Map\Names.lua
+Map\Look.lua
 Map\Layers.lua
 Map\Window.lua
 Map\Units.lua
 Map\Info.lua
 Map\Search.lua
-Map\Trial.lua
+Map\Questie.lua
+Map\Quests.lua
 Map\Open.lua
-Map\Menu.lua
+Map\Panel.lua

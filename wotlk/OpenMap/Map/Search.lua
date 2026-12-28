@@ -73,10 +73,10 @@ Window.OnTick(function(dt)
 	ring:Show()
 end)
 
-local box = CreateFrame("EditBox", "OpenMapSearch", Window.bar, "InputBoxTemplate")
+local box = CreateFrame("EditBox", "OpenMapSearch", Window.strip, "InputBoxTemplate")
 box:SetWidth(170)
 box:SetHeight(20)
-box:SetPoint("LEFT", Window.bar, "LEFT", 80, 0)
+box:SetPoint("RIGHT", Window.strip, "RIGHT", -8, 0)
 box:SetAutoFocus(false)
 local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 hint:SetPoint("LEFT", box, "LEFT", 2, 0)
@@ -84,9 +84,9 @@ hint:SetText(L["Search a zone..."])
 Search.box, Search.hint = box, hint
 
 local list = CreateFrame("Frame", nil, Window.frame)
-list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -2)
+list:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
 list:SetWidth(230)
-list:SetFrameLevel(ns.Layers.top + 10)
+list:SetFrameLevel(ns.Layers.top + 20)
 list:EnableMouse(true)
 list:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
 	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -95,8 +95,7 @@ local rows, results = {}, {}
 Search.list, Search.rows = list, rows
 
 function Search.Go(result)
-	local x0, y0, x1, y1 = ns.Geometry.Rect(result.file)
-	Window.ShowRect(x0, y0, x1, y1)
+	Window.ShowZone(result.file)
 	Point(result.x, result.y)
 	box:SetText("")
 	box:ClearFocus()
@@ -150,19 +149,11 @@ Window.OnClosed(function()
 	box:ClearFocus()
 end)
 
-local me = Window.Button(Window.bar, L["Find me"], function()
+-- to the player, close up; keep: at the zoom it's at. False if they aren't on this map
+function Search.FindMe(keep)
 	local x, y = ns.Position.Player(true)
-	if not x then return end
-	Window.CenterOn(x, y, math.max(Window.view.target, 12))
+	if not x then return false end
+	Window.GlideTo(x, y, keep and Window.view.target or math.max(Window.view.target, 12))
 	Point(x, y)
-end)
-me:SetPoint("LEFT", box, "RIGHT", 8, 0)
-Search.me = me
-
-local can = true
-Window.OnTick(function()
-	local now = ns.Units.PlayerPlace() ~= nil
-	if now == can then return end
-	can = now
-	if now then me:Enable() else me:Disable() end
-end)
+	return true
+end

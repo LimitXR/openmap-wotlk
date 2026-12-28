@@ -17,6 +17,8 @@ local stale = true           -- ... which has to be looked up again
 local switched = -SWITCH_EVERY
 
 function Position.CanSelect() return not WorldMapFrame:IsShown() end
+-- the player's own zone, which tells the game's quest tracker to draw itself again
+function Position.Home() if Position.CanSelect() then SetMapToCurrentZone() end end
 
 local function Selected()
 	return { c = GetCurrentMapContinent(), z = GetCurrentMapZone(), level = GetCurrentMapDungeonLevel(), name = GetMapInfo() }

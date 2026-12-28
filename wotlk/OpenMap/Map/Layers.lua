@@ -111,7 +111,7 @@ end
 --------------------------------------------------------------------------------
 -- the layers
 --------------------------------------------------------------------------------
-local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, cities, banners
+local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, cities, banners, names
 local listed = {}
 
 function Layers.Create(canvas)
@@ -122,7 +122,7 @@ function Layers.Create(canvas)
 	shore = NewSheet(canvas, 10, 60)
 	fog, cities = NewSheet(canvas, 11), NewSheet(canvas, 12)
 	banners = NewSheet(canvas, 13)
-	ns.Names.Create(canvas, canvas:GetFrameLevel() + 14)
+	names = NewSheet(canvas, 14)
 	Layers.top = canvas:GetFrameLevel() + 15
 	for kind, t in pairs(ns.Tiles) do
 		listed[kind] = {}
@@ -269,11 +269,11 @@ local function DrawFog(view, zones, x0, y0, x1, y1)
 	end
 end
 
-function Layers.CityAlpha(name, scale)
+function Layers.CityAlpha(name, scale, times)
 	local at = ns.Cities[name].early and CITY_EARLY or CITY
 	local alpha = math.max(0, math.min(1, (scale - at[1]) / (at[2] - at[1])))
 	if BURIED[name] then return alpha end
-	return alpha * (1 - (1 - CITY_MIX) * math.min(1, ns.Terrain.Mix(scale) / 0.85))
+	return alpha * (1 - (1 - CITY_MIX) * math.min(1, ns.Terrain.Mix(times) / 0.85))
 end
 
 -- how much of its zone's banner for it shows, however far out
@@ -307,7 +307,7 @@ end
 
 local function DrawCities(view, x0, y0, x1, y1)
 	for name, c in pairs(ns.Cities) do
-		local alpha = Layers.CityAlpha(name, view.scale)
+		local alpha = Layers.CityAlpha(name, view.scale, Times(view))
 		if alpha > 0 and c[1] < x1 and c[3] > x0 and c[2] < y1 and c[4] > y0 then
 			local w, h = (c[3] - c[1]) * 256 / 1002, (c[4] - c[2]) * 256 / 668
 			for n = 0, c.cols * c.rows - 1 do
@@ -333,9 +333,10 @@ function Layers.Draw(view)
 	DrawFog(view, zones, x0, y0, x1, y1)           -- (before the finer pictures: it hides what isn't explored)
 	if zones == 1 then DrawNear(view, x0, y0, x1, y1) else stained = false end
 	ns.Terrain.Draw(view, under, underGrey, over, overGrey)
-	if ns.Terrain.Mix(view.scale) > 0 then DrawKind(view, "shore", shore, 1, x0, y0, x1, y1) end
+	if ns.Terrain.Mix(Times(view)) > 0 then DrawKind(view, "shore", shore, 1, x0, y0, x1, y1) end
 	DrawCities(view, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
+	ns.Names.Draw(view, Times(view), names)
 	for _, sheet in ipairs(sheets) do sheet:Tidy() end
-	return ns.Names.Draw(view, Times(view)) or waiting
+	return waiting
 end

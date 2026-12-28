@@ -2,13 +2,12 @@
 
     python tools/wotlk/world.py <client folder> <work folder>
 
-writes Media/World (the world map) and Media/Lands (the continents' maps on its sea), whole, at 2 px a unit,
-Data/Labels.lua (where the names lettered on them were), and
+writes Media/World (the world map) and Media/Lands (the continents' maps on its sea), whole, at 2 px a unit, and
 <work>/water.npy, the open sea's colour, which ground.py paints the closer views' sea with. As in OpenMap, the zones
 only come in once you're close; until then it's these.
 
-The world map's continents aren't quite where the plane has them: the picture is bent a little so that they are.
-The names lettered on the art go (the addon letters them itself, in the player's language).
+The world map's continents aren't quite where the plane has them: they're lifted off the sea and bent a little so that
+they are, and the sea under them stays as it's drawn. The names lettered on the art go (names.py letters them, in the player's language).
 """
 import concurrent.futures
 import io
@@ -16,7 +15,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import interpolate, ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +42,12 @@ BENT = (
 )
 NORTHREND = (337, 12, 356.7, 237.8)     # units: its map's left, top, width and height: where the world map has it, at 9/10 of its size (or it'd reach Tirisfal)
 # the seas' names: the art they're lettered on, and each word's left, right, foot and capitals' height there (px)
+PAPER = 48                               # px of its torn edge
+SHORE = 11                               # px of its shore that go with a land of the world map
+# its beasts, its ship and an islet of Northrend's (their middles, px): they stay with the sea
+DRAWN = ((103, 66), (265, 76), (595, 218), (592, 571))
+# the draenei's isles and the water between them (px): too pink to be told from the sea by colour
+ISLES = ((26, 204), (73, 197), (81, 204), (79, 234), (90, 256), (112, 258), (113, 284), (96, 294), (38, 301), (29, 288), (38, 266), (25, 236))
 SEA_IN = 8                               # units from the map's edge, at least
 SEAS = (
     ("Kalimdor", "The Veiled Sea", ((166, 211, 239, 13), (143, 235, 264, 17), (166, 213, 287, 17))),
@@ -67,7 +72,56 @@ def bend(rgb, pairs=BENT):
     grid = move(np.column_stack([xs.ravel(), ys.ravel()])).reshape(*xs.shape, 2)
     y, x = np.meshgrid((np.arange(H * PX) + 0.5) / PX, (np.arange(W * PX) + 0.5) / PX, indexing="ij")
     dx, dy = (ndimage.map_coordinates(ndimage.gaussian_filter(grid[..., c], 1.5), [y / 8, x / 8], order=1) for c in (0, 1))
-    return np.dstack([ndimage.map_coordinates(rgb[..., c], [y + dy - 0.5, x + dx - 0.5], order=3, mode="constant") for c in range(3)]).clip(0, 1)
+    return np.dstack([ndimage.map_coordinates(rgb[..., c], [y + dy - 0.5, x + dx - 0.5], order=3, mode="constant") for c in range(rgb.shape[2])]).clip(0, 1)
+
+
+def lands_of(rgb):
+    """the world map's lands and islands with the shore drawn round them (bool, 1 px a unit), without its paper's edges"""
+    blur = ndimage.gaussian_filter(rgb, (1.5, 1.5, 0))
+    warm = (blur[..., 0] - blur[..., 2]) / np.maximum(blur[..., 0], 1e-3) > 0.62
+    warm = ndimage.binary_opening(warm, iterations=2)
+    lab, n = ndimage.label(warm)
+    edge = np.unique(np.concatenate([lab[:3].ravel(), lab[-3:].ravel(), lab[:, :3].ravel(), lab[:, -3:].ravel()]))
+    size = np.bincount(lab.ravel())
+    good = (size > 60) & ~np.isin(np.arange(n + 1), edge)
+    land = ndimage.binary_dilation(ndimage.binary_fill_holes(good[lab]), iterations=SHORE)
+    lab, n = ndimage.label(land)
+    for x, y in DRAWN:
+        if 0 < lab[y, x] and (lab == lab[y, x]).sum() < 4000:
+            land[lab == lab[y, x]] = False
+    if land[270, 71]:                                    # (the art itself, not a test's)
+        isles = Image.new("1", (land.shape[1], land.shape[0]))
+        ImageDraw.Draw(isles).polygon(ISLES, fill=1)
+        land |= np.asarray(isles)
+    return land
+
+
+def without(rgb, land):
+    """the sea under the lands: each row carried on, mirrored, from its two ends (the waves run along the rows)"""
+    out, n = rgb.copy(), land.shape[1]
+    for y in np.flatnonzero(land.any(1)):
+        ends = np.flatnonzero(np.diff(np.concatenate([[0], land[y].astype(int), [0]])))
+        for a, b in zip(ends[::2], ends[1::2]):
+            x = np.arange(a, b)
+            total = weight = 0
+            for source, off in ((2 * a - 1 - x, x - a), (2 * b - x, b - 1 - x)):
+                ok = (source >= PAPER) & (source < n - PAPER)
+                ok &= ~land[y, np.clip(source, 0, n - 1)]
+                w = np.where(ok, 1.0 / (1 + off) ** 2, 1e-9)[:, None]
+                total, weight = total + rgb[y, np.clip(source, 0, n - 1)] * w, weight + w
+            out[y, a:b] = total / weight
+    return out
+
+
+def moved(rgb, pairs=BENT):
+    """the world map on the plane, PX px a unit: its lands and their shores where the plane has them, on its sea as it is"""
+    land = lands_of(rgb)
+    alpha = np.clip(ndimage.distance_transform_edt(land) / 5, 0, 1)
+    top = bend(np.dstack([rgb, alpha]), pairs)
+    y, x = np.meshgrid((np.arange(H * PX) + 0.5) / PX - 0.5, (np.arange(W * PX) + 0.5) / PX - 0.5, indexing="ij")
+    sea = without(rgb, land)
+    sea = np.dstack([ndimage.map_coordinates(sea[..., c], [y, x], order=3, mode="nearest") for c in range(3)]).clip(0, 1)
+    return sea * (1 - top[..., 3:]) + top[..., :3] * top[..., 3:]
 
 
 def placed(points, pairs=BENT):
@@ -77,27 +131,23 @@ def placed(points, pairs=BENT):
 
 
 def names(rects):
-    """Data/Labels.lua's text"""
-    def line(x0, x1, foot, cap):
-        return "{ %.1f, %.1f, %.1f, %.2f }" % (x0, x1, foot, cap)
+    """the names lettered on the maps: the text, "land" or "sea", and each line's left, right, foot and capitals' height (units)"""
     out = []
     lands = {w[0]: w for w in lettering.LETTERED["World"]}
-    for number, words in ((1, ("KALIMDOR",)), (2, ("EASTERN", "KINGDOMS")), (4, ("NORTHREND",))):
+    for text, words in (("Kalimdor", ("KALIMDOR",)), ("Eastern Kingdoms", ("EASTERN", "KINGDOMS")), ("Northrend", ("NORTHREND",))):
         lines = []
         for word in words:
             _, across, first, _, foot = lands[word]
             (x0, y), (x1, _) = placed([(across[0][0], foot), (across[-1][1], foot)])
-            lines.append(line(x0, x1, y, foot - first))
-        out.append('\t{ continent = %d, fade = "land", lines = { %s } },' % (number, ", ".join(lines)))
+            lines.append((x0, x1, y, foot - first))
+        out.append((text, "land", lines))
     for art_, text, lines in SEAS:
         l, t, r, b = rects[art_]
         kx, ky = (r - l) / 1002, (b - t) / 668
-        ends = [l + x * kx for line_ in lines for x in line_[:2]]            # (some are past the edge of this map: moved in)
+        ends = [l + x * kx for line in lines for x in line[:2]]              # (some are past the edge of this map: moved in)
         l += max(0, SEA_IN - min(ends)) - max(0, max(ends) - (bake.WIDTH - SEA_IN))
-        out.append('\t{ text = "%s", fade = "sea", lines = { %s } },' % (text, ", ".join(line(l + x0 * kx, l + x1 * kx, t + foot * ky, cap * ky) for x0, x1, foot, cap in lines)))
-    return ("-- Generated by tools/wotlk/world.py; regenerate rather than edit.\n-- The names Blizzard's world and continent maps letter, where they do: a line for each word, its left and right,\n"
-            "-- the foot of its letters and its capitals' height (units). continent: the client's own name for it is used.\n\nlocal _, ns = ...\n\n"
-            "ns.Labels = {\n" + "\n".join(out) + "\n}\n")
+        out.append((text, "sea", [(l + x0 * kx, l + x1 * kx, t + foot * ky, cap * ky) for x0, x1, foot, cap in lines]))
+    return out
 
 
 def on_plane(rgba, left, top, right, bottom):
@@ -187,7 +237,7 @@ def run(folder, work):
         north = land_on(client, "Northrend")
     with concurrent.futures.ProcessPoolExecutor(3) as pool:
         arts = dict(zip(arts, pool.map(lettering.unlettered, arts, arts.values())))
-    world = bend(arts["World"])
+    world = moved(arts["World"])
 
     lands = np.asarray(Image.fromarray(np.load(os.path.join(work, "lands.npy"))[1]).resize((W, H), Image.BOX)) > 0
     one = world.reshape(H, PX, W, PX, 3).mean((1, 3))
@@ -210,8 +260,6 @@ def run(folder, work):
     Image.fromarray(np.round(world * 255).astype(np.uint8)).save(os.path.join(work, "world.png"))
     Image.fromarray(np.round(out * 255).astype(np.uint8)).save(os.path.join(work, "continents.png"))
     Image.fromarray(np.round(np.clip(water, 0, 1) * 255).astype(np.uint8)).save(os.path.join(work, "water.png"))
-    with open(os.path.join(bake.DATA, "Labels.lua"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(names(rects))
     write("World", world)
     write("Lands", out)
 
