@@ -68,6 +68,12 @@ class UpstreamTest(unittest.TestCase):
     def test_a_changed_upstream_tool_is_noticed(self):
         with self.assertRaises(SystemExit):
             run_upstream.without_sources("nothing of what's expected")
+        with self.assertRaises(SystemExit):
+            run_upstream.by_ground("nor of this")
+
+    def test_a_zone_is_on_one_continent(self):  # (Azshara's middle is on both continents' maps)
+        with open(os.path.join(self.home, "tools", "map-preview", "render.py"), encoding="utf-8") as f:
+            self.assertIn('mine = [m for m in zones if assign[m["id"]][0]["MapID"] == assign[c["id"]][0]["MapID"]', f.read())
 
 
 if __name__ == "__main__":

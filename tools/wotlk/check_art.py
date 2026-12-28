@@ -1,0 +1,90 @@
+"""Checks the addon's baked images and tables; prints what's wrong (exit code 1 if anything is).
+
+    python tools/wotlk/check_art.py [3.3.5a client folder]
+
+With a client's folder, also that each of its open-world maps is in zones.json, placed or left out.
+"""
+import os
+import re
+import struct
+import sys
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bake  # noqa: E402
+import client as wow  # noqa: E402
+import extract  # noqa: E402
+
+LARGEST = 512
+
+
+def image_fault(path):
+    """what's wrong with a texture file, or None"""
+    with open(path, "rb") as f:
+        head, size = f.read(148), os.path.getsize(path)
+    if len(head) < 148 or head[:4] != b"BLP2":
+        return "not a BLP2"
+    w, h = struct.unpack_from("<2I", head, 12)
+    if max(w, h) > LARGEST or w & (w - 1) or h & (h - 1) or not w or not h:
+        return "%d x %d: sides must be powers of two, %d at most" % (w, h, LARGEST)
+    offsets, sizes = struct.unpack_from("<16I", head, 20), struct.unpack_from("<16I", head, 84)
+    if not sizes[0] or any(o + s > size for o, s in zip(offsets, sizes)):
+        return "cut short"
+    return None
+
+
+def check(addon=bake.ADDON, listed=None):
+    listed, wrong = listed or extract.listed(), []
+    media, tables = os.path.join(addon, "Media"), {}
+    for name in ("Zones", "Tiles", "Fog", "Cities"):
+        with open(os.path.join(addon, "Data", name + ".lua"), encoding="utf-8") as f:
+            tables[name] = f.read()
+
+    zones = {n: tuple(map(float, r.split(","))) for n, r in re.findall(r"^\t(\w+) = \{ \d+, ([\d., ]+?)(?:, city = true)? \}", tables["Zones"], re.M)}
+    wrong += ["%s: in zones.json but not in Zones.lua" % n for n in listed["placed"] if n not in zones]
+    wrong += ["%s: in Zones.lua but not in zones.json" % n for n in zones if n not in listed["placed"]]
+
+    want = {"Sea.blp"}
+    for kind, folder in (("near", "Tiles"), ("far", "Far")):
+        keys = re.search(r"%s = \{.*?list = \{([\d, ]*)\}" % kind, tables["Tiles"]).group(1)
+        want |= {"%s/%d_%d.blp" % (folder, *divmod(int(k), 256)) for k in keys.split(",") if k.strip()}
+    want |= {"Fog/%s.blp" % n for n in re.findall(r'\{ "(\w+)"', tables["Fog"])}
+    shaded = set(re.findall(r"^\t(\w+) = \{ border = ", tables["Fog"], re.M))
+    wrong += ["%s: no border shade in Fog.lua" % n for n in re.findall(r"^\t(\w+) = ", tables["Fog"], re.M) if n not in shaded]
+    want |= {"Cities/%s_%d.blp" % (c, n) for c in re.findall(r"^\t(\w+) = ", tables["Cities"], re.M) for n in range(1, 13)}
+    have = set()
+    for folder, _, files in os.walk(media):
+        have |= {os.path.relpath(os.path.join(folder, f), media).replace(os.sep, "/") for f in files if f.endswith(".blp")}
+    wrong += ["%s: missing" % n for n in sorted(want - have)] + ["%s: not listed" % n for n in sorted(have - want)]
+    faults = {n: image_fault(os.path.join(media, *n.split("/"))) for n in sorted(want & have)}
+    wrong += ["%s: %s" % f for f in faults.items() if f[1]]
+
+    for name, (x0, y0, x1, y1) in zones.items():        # no zone or city whose middle is a hole in the map
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        i, j = int(x // bake.SIZE), int(y // bake.SIZE)
+        tile = "Tiles/%d_%d.blp" % (i, j)
+        if tile in have and not faults.get(tile):
+            px, py = int((x - i * bake.SIZE) * bake.PX) + 1, int((y - j * bake.SIZE) * bake.PX) + 1
+            alpha = np.asarray(Image.open(os.path.join(media, *tile.split("/"))).convert("RGBA"))[py, px, 3]
+            if alpha > 200:
+                continue
+        wrong.append("%s: its middle is in a gap (%s)" % (name, tile))
+    return wrong
+
+
+def main(args):
+    wrong = check()
+    if args:
+        with wow.Client(args[0]) as client:
+            wrong += ["%s: not in zones.json" % n for n in extract.unlisted(client)]
+    files = [os.path.join(d, f) for d, _, names in os.walk(bake.MEDIA) for f in names if f.endswith(".blp")]
+    print("%d images, %.1f MB; %d problems" % (len(files), sum(map(os.path.getsize, files)) / 2 ** 20, len(wrong)))
+    for line in wrong:
+        print("  " + line)
+    raise SystemExit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

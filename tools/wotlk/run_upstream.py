@@ -56,6 +56,18 @@ def without_sources(text):
     return text
 
 
+def by_ground(text):
+    """render.py taking a zone for the continent whose ground it's on: the two continents' maps overlap
+    on the plane, and Azshara's middle is on both"""
+    was = 'mine = [m for m in zones if reveal.get(m["art"])'
+    if text.count(was) != 2:              # (zone_borders, terr_shared)
+        raise SystemExit("render.py: a continent's zones aren't picked as they were; look at what changed upstream")
+    return text.replace(was, 'mine = [m for m in zones if assign[m["id"]][0]["MapID"] == assign[c["id"]][0]["MapID"] and reveal.get(m["art"])')
+
+
+CHANGES = {"map-preview/gapfill.py": without_sources, "map-preview/render.py": by_ground}
+
+
 def prepare(work):
     """the tools' copy, <work>/upstream; what they read and write is <work>/data and <work>/tex"""
     home = os.path.join(work, "upstream")
@@ -67,7 +79,7 @@ def prepare(work):
         with open(os.path.join(REPO, "tools", name), encoding="utf-8") as f:
             text = f.read()
         with open(target, "w", encoding="utf-8", newline="\n") as f:
-            f.write(without_sources(text) if name.endswith("gapfill.py") else text)
+            f.write(CHANGES.get(name, str)(text))
     for name, text in (("tools/clients.py", CLIENTS), ("run.py", RUN)):
         with open(os.path.join(home, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)

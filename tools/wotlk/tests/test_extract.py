@@ -108,6 +108,9 @@ class ExtractTest(unittest.TestCase):
         for i in pieces + [i for t in tiles.values() for i in t]:
             self.assertGreater(os.path.getsize(os.path.join(self.work, "cache", i + ".blp")), 0)
 
+    def test_the_world_has_an_empty_map(self):      # (upstream's renderer looks it up)
+        self.assertIn("947", [r["UiMapID"] for r in self.rows("UiMapXMapArt")])
+
     def test_zone_table_for_the_addon(self):
         with open(os.path.join(self.data, "Zones.lua"), encoding="utf-8") as f:
             text = f.read()

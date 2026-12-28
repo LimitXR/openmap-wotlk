@@ -189,7 +189,8 @@ def run(folder, work, data=DATA):
         maps = [(z, 2) for z in lands] + [(z, 3) for z in sorted(zones, key=lambda z: z.id)]
         _csv(db2, "UiMap", ["ID", "Name_lang", "ParentUiMapID", "Type"],
              [[WORLD, "Azeroth", 946, 1]] + [[z.id, z.title, WORLD, kind] for z, kind in maps])
-        _csv(db2, "UiMapXMapArt", ["UiMapID", "UiMapArtID", "PhaseID"], [[z.id, z.id, 0] for z, _ in maps])
+        _csv(db2, "UiMapXMapArt", ["UiMapID", "UiMapArtID", "PhaseID"],
+             [[WORLD, WORLD, 0]] + [[z.id, z.id, 0] for z, _ in maps])     # (the world's has no tiles)
         _csv(db2, "UiMapArtTile", ["UiMapArtID", "LayerIndex", "RowIndex", "ColIndex", "FileDataID"],
              [[z.id, 0, i // 4, i % 4, file_id(p)] for z, _ in maps for i, p in enumerate(_base_files(z.name))])
         rows = []
