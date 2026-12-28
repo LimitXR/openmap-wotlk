@@ -31,6 +31,7 @@ function Open.Rival()
 end
 
 local function HasKey()
+	if ns.Trial.IsOn() then return false end
 	local choice = ns.Get("mapAddon")
 	if choice then return choice == "openmap" end
 	return not Open.Rival()
@@ -62,7 +63,9 @@ function Open.Blizzard()
 end
 
 function Open.Toggle()
-	if ns.Window.IsOpen() then
+	if ns.Trial.IsOn() then
+		ns.Trial.Remind()
+	elseif ns.Window.IsOpen() then
 		ns.Window.Close()
 	elseif WorldMapFrame:IsShown() then
 		Open.Blizzard()
@@ -122,7 +125,12 @@ end)
 
 SLASH_OPENMAP1 = "/openmap"
 SlashCmdList.OPENMAP = function(msg)
-	if (msg or ""):lower():match("^%s*(.-)%s*$") == "status" then
+	local word = (msg or ""):lower():match("^%s*(.-)%s*$")
+	if word == "test" then
+		ns.Trial.Toggle()
+	elseif ns.Trial.IsOn() then
+		ns.Trial.Remind()
+	elseif word == "status" then
 		UpdateAddOnMemoryUsage()
 		ns.Say(L["version %s, %d images loaded, %d failed, %.0f fps, %.1f MB of Lua"]:format(GetAddOnMetadata("OpenMap", "Version") or "?",
 			ns.Layers.made, ns.Layers.failed, GetFramerate(), GetAddOnMemoryUsage("OpenMap") / 1024))

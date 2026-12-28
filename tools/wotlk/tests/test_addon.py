@@ -33,6 +33,7 @@ class Files(unittest.TestCase):
 
     def test_every_text_is_translated(self):
         said = {t for p, text in self.sources() if not p.startswith("Locales/") and p != "Core/Locale.lua" for t in re.findall(r'\bL\["(.*?)"\]', text)}
+        said |= set(re.findall(r'text = "(.*?)"', wow.read("Data", "Labels.lua")))        # (the seas)
         spanish = dict(re.findall(r'^L\["(.*?)"\] = "(.*)"$', wow.read("Locales", "es.lua"), re.M))
         self.assertGreater(len(said), 20)
         self.assertEqual(said, set(spanish))
@@ -44,12 +45,12 @@ class Settings(wow.Game):
     def test_defaults(self):
         self.start()
         self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "showLevels", "showCoords", "scale", "mapAddon")],
-                         ["dark", "player", True, True, True, 1, None])
+                         ["show", "player", True, True, True, 1, None])
 
     def test_damaged_saves_fall_back(self):
         self.start("""OpenMapDB = { unexplored = 5, openAt = "moon", terrain = "yes", scale = 0/0, mapAddon = {}, names = 3, old = 1 }
             OpenMapCharDB = { explored = { Elwynn = 7 }, window = { x = 0/0, y = "a", w = -5 }, last = { x = 1e9 }, full = "no" }""")
-        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "scale", "mapAddon")], ["dark", "player", True, 1, None])
+        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "scale", "mapAddon")], ["show", "player", True, 1, None])
         self.do("T.units.player.x, T.units.player.y = 0, 0")
         self.open()
         self.assertEqual((self.W.frame.w, self.W.frame.h), (1000, 700))
@@ -554,10 +555,10 @@ class MenuTest(wow.Game):
         M.Toggle()
         self.assertTrue(M.outside.shown)
         by = {(c.key, c.value): c for c in M.controls.values()}
-        self.assertTrue(by["unexplored", "dark"].checked)
+        self.assertTrue(by["unexplored", "show"].checked)
         self.script(by["unexplored", "hide"], "OnClick")
         self.assertEqual(self.ns.Get("unexplored"), "hide")
-        self.assertEqual((by["unexplored", "dark"].checked, by["unexplored", "hide"].checked), (False, True))
+        self.assertEqual((by["unexplored", "show"].checked, by["unexplored", "hide"].checked), (False, True))
         self.script(by["terrain", None], "OnClick")
         self.assertFalse(self.ns.Get("terrain"))
         self.script(by["scale", 0.8], "OnClick")

@@ -67,6 +67,17 @@ class TableTest(unittest.TestCase):
         for zone in ("EversongWoods", "Ghostlands", "Sunwell", "AzuremystIsle", "BloodmystIsle"):
             self.assertTrue(any(self.grids[i][3] for i, _ in self.cells(zone, 0.5, 0.5)), zone)
 
+    def test_every_tile_has_its_tint(self):
+        with open(os.path.join(extract.DATA, "Minimap.lua"), encoding="utf-8") as f:
+            names = re.findall(r'\[\d+\] = "(\w+)"', f.read())
+        self.assertGreater(len(names), 500)
+        self.assertEqual([n for n in names if not re.fullmatch(r"[0-9a-f]{38}", n)], [])
+
+    def test_a_tint_leans_to_the_zones_colour(self):
+        green, plain = minimap.tint((60, 120, 40)), minimap.tint((255, 255, 255))
+        self.assertGreater(green[1] / green[0], plain[1] / plain[0])
+        self.assertTrue((green <= 1).all() and (green > 0.5).all())
+
     def test_every_zone_has_terrain_in_its_middle(self):
         self.assertEqual([z for z in self.rects if not self.cells(z, 0.5, 0.5)], [])
 

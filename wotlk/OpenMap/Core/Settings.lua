@@ -4,7 +4,7 @@
 local _, ns = ...
 
 local DEFAULTS = {
-	unexplored = "dark",      -- land not explored yet: "dark", "hide" or "show"
+	unexplored = "show",      -- land not explored yet: "show" (as upstream), "dark" or "hide"
 	openAt = "player",        -- what the map opens on: "player" or "last"
 	terrain = true,           -- the game's terrain, zoomed in
 	showLevels = true,

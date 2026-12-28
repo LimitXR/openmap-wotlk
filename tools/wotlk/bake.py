@@ -1,14 +1,21 @@
 """The addon's images of the stitched map, from what extract.py and run_upstream.py left in the work folder.
 
-    python tools/wotlk/bake.py <work folder> tiles|far|sea|fog|cities|owner|all [--only 23_14,24_14]
+    python tools/wotlk/bake.py <work folder> raw|sea|cities|fields|mountains|tiles|far|fog|owner|all [--only 23_14,24_14]
 
-    tiles    Media/Tiles/<i>_<j>.blp: the zones as upstream's render.py joins them, blank paper where land
-             has no zone; the open sea is clear. 16 px a unit, 31.875 units each (Data/Tiles.lua)
-    far      Media/Far: the same at 4 px a unit, for zoomed out views
-    sea      Media/Sea.blp: the open sea, repeating, under both
-    fog      Media/Fog/<zone>_<n>.blp: each explored-area piece's darkness (Data/Fog.lua)
-    cities   Media/Cities/<city>_<n>.blp: the city maps, round, their paper frame left out (Data/Cities.lua)
-    owner    Data/Owner.lua: whose land each 2 x 2 units is
+    raw        <work>/raw and <work>/bare: the zones as upstream's render.py joins them, nothing under them;
+               explored, and as they are before anyone's been there
+    sea        Media/Stain.blp: the open sea's mottling, repeating
+    cities     Media/Cities/<city>_<n>.blp: the city maps, cut down to the city, and Media/Banners: the zones' name
+               banners for them (banners.py, Data/Cities.lua)
+    fields     where the land is, and its colours and the sea's (ground.py). Then run world.py
+    mountains  the ranges where no zone's map goes (ground.py)
+    tiles      Media/Tiles/<i>_<j>.blp: the zones on that ground, clear out at sea. 16 px a unit, 31.875 units
+               each (Data/Tiles.lua). Media/Shore: the parts of them that go over the terrain, close up: the sea,
+               and the mountains nobody can reach
+    far        Media/Far: the same at 4 px a unit, the sea under it, for zoomed out views
+    fog        Media/Fog/<zone>_<n>.blp: each explored-area piece's darkness, and Media/Bare: the zone's own blank
+               map there (Data/Fog.lua)
+    owner      Data/Owner.lua: whose land each 2 x 2 units is
 
 --only bakes just those near tiles, over the set there is. A set is replaced once the new one is whole.
 """
@@ -45,22 +52,13 @@ SEA_FROM, SEA_BOX = "Stranglethorn Vale", (400, 580, 630, 810)  # a clean stretc
 SEA_CUT, SEA_PX = 148, 256              # how much of it repeats, and the texture's size
 SEA_STRENGTH = 0.55                     # its mottling's: any more and the repeat shows, zoomed out
 PLANE_PX = 2                            # px a unit what covers the whole map is worked out at
-UNDER_LAND = 3                          # units inside the coast from where paper lies under the zones
-PAST_LAND = 6                           # units past the land the shades follow what's painted
+FLAT_PX = 2                             # px a unit of the world's and the continents' maps (world.py)
+BARE_PX = 8                             # px a unit of the zones' blank maps
 SEA_IN_PIECES = {1957}                  # (Quel'Danas: its pieces are whole squares, sea and all)
 WORKERS = 4                             # (each keeps the art of the zones it draws: about 1 GB)
 
 
 # ---------------------------------------------------------------- pixels
-
-def over(top, under):
-    """top drawn over under (uint8 RGBA)"""
-    t, u = top.astype(np.float32) / 255, under.astype(np.float32) / 255
-    ta, ua = t[..., 3:4], u[..., 3:4] * (1 - t[..., 3:4])
-    a = ta + ua
-    rgb = (t[..., :3] * ta + u[..., :3] * ua) / np.maximum(a, 1e-6)
-    return np.round(np.dstack([np.where(a > 0, rgb, t[..., :3]), a]) * 255).astype(np.uint8)
-
 
 def far_tile(i, j, near):
     """far tile (i, j) from near(i, j) (uint8 RGBA, or None): each pixel the mean of its 4 x 4; None if clear"""
@@ -232,84 +230,114 @@ def lands(work, g=None, fresh=False):
     return both
 
 
-def paper_layer(work, g):
-    """draws the gaps' blank paper for the pixels at xs, ys (units)"""
-    land = []
-    for m in g["maps"]:
-        tiles = g["gap_tiles"](m["id"]) if m["kind"] == 2 else None
-        if tiles:
-            w, h = max(c for c, _ in tiles) + 1, max(r for _, r in tiles) + 1
-            sheet = np.zeros((h * 256, w * 256), np.float32)
-            for (c, r), a in tiles.items():
-                sheet[r * 256:r * 256 + 256, c * 256:c * 256 + 256] = a
-            land.append((m["rect"][0] * WIDTH, m["rect"][2] * HEIGHT, sheet))
-    # and under the zones too, well inside the coast: their art is a touch see-through where their edges meet
-    inland = np.clip(ndimage.distance_transform_edt(lands(work)[0]) / PLANE_PX - UNDER_LAND, 0, 1).astype(np.float32)
-    paper = np.asarray(Image.open(os.path.join(g["TEXDIR"], "MapPaper.tga")).convert("RGB")).astype(np.float32)
-    scale, per = 256 / g["GAP_TILE"], 256 / g["paper_world"]()
-
-    def draw(xs, ys):
-        at = np.meshgrid(ys * PLANE_PX - 0.5, xs * PLANE_PX - 0.5, indexing="ij")
-        alpha = ndimage.map_coordinates(inland, at, order=1, mode="constant")
-        for left, top, sheet in land:
-            at = np.meshgrid((ys - top) * scale - 0.5, (xs - left) * scale - 0.5, indexing="ij")
-            alpha = np.maximum(alpha, ndimage.map_coordinates(sheet, at, order=1, mode="constant"))
-        at = np.meshgrid(ys * per - 0.5, xs * per - 0.5, indexing="ij")
-        rgb = [ndimage.map_coordinates(paper[..., c], at, order=1, mode="grid-wrap") for c in range(3)]
-        return np.round(np.dstack(rgb + [alpha * 255])).astype(np.uint8)
-    return draw
-
-
-def bake_near(work, keep, folder):
-    """one worker's near tiles: into folder as .blp, and as they are into <work>/near for the far ones"""
+def join_raw(work, keep, bare):
+    """one worker's tiles of the zones alone, saved in the work folder"""
     g, made = renderer(work), {}
+    if bare:                                             # (their maps with none of the explored areas' pieces)
+        none = np.zeros((668, 1002, 4), np.float32)
+        g["over"] = lambda m: none
     catch = types.ModuleType("blp")                      # (bake_tiles hands its tiles here, not to files)
     catch.write = lambda path, rgba: made.__setitem__(os.path.basename(path)[:-4], rgba)
     sys.modules["blp"] = catch
-    scratch = os.path.join(work, "near", "scratch_%d" % os.getpid())
+    folder = os.path.join(work, "bare" if bare else "raw")
+    scratch = os.path.join(folder, "scratch_%d" % os.getpid())
     with open(os.devnull, "w") as null, contextlib.redirect_stdout(null):
-        g["bake_tiles"](PX, scratch, {tuple(k) for k in keep})
+        g["bake_tiles"](BARE_PX if bare else PX, scratch, {tuple(k) for k in keep})
     os.rmdir(scratch)
-    paper, done = paper_layer(work, g), []
+    for name, rgba in made.items():
+        Image.fromarray(rgba).save(os.path.join(folder, name + ".png"), compress_level=1)
+    return len(made)
+
+
+_ground = None
+
+
+def ground_of(work):
+    """the ground (ground.py), read once a process"""
+    global _ground
+    if _ground is None:
+        import ground
+        _ground = ground.Ground(work)
+    return _ground
+
+
+def bake_near(work, i, j, tiles_out, shore_out):
+    """a near tile, and what of it goes over the terrain; as it is into <work>/near too, for the far ones"""
     at = (np.arange(TILE) + 0.5 - 1) / PX
-    for i, j in keep:
-        rgba, under = made.pop("%d_%d" % (i, j), None), paper(i * SIZE + at, j * SIZE + at)
-        rgba = under if rgba is None else over(rgba, under)
-        raw = os.path.join(work, "near", "%d_%d.png" % (i, j))
-        if not rgba[..., 3].any():
-            if os.path.exists(raw):
-                os.remove(raw)
-            continue
-        rgba = filled(rgba)
-        Image.fromarray(rgba).save(raw, compress_level=1)
-        blp.write(os.path.join(folder, "%d_%d.blp" % (i, j)), rgba)
-        done.append((i, j))
-    return done
+    name = "%d_%d" % (i, j)
+    copy = os.path.join(work, "near", name + ".png")
+    drawn, cover = ground_of(work).draw(i * SIZE + at, j * SIZE + at, reader(os.path.join(work, "raw"))(i, j))
+    rgba = np.round(drawn * 255).astype(np.uint8)
+    if not rgba[..., 3].any():
+        if os.path.exists(copy):
+            os.remove(copy)
+        return None
+    rgba = filled(rgba)
+    Image.fromarray(rgba).save(copy, compress_level=1)
+    blp.write(os.path.join(tiles_out, name + ".blp"), rgba)
+    k = 4                                                # (ground.py's fields' px a unit)
+    if cover.max() < 0.03 or not ground_of(work).show[int(j * SIZE * k):int((j + 1) * SIZE * k), int(i * SIZE * k):int((i + 1) * SIZE * k)].any():
+        return i, j, False                               # (all of it for the terrain, or none of it and none near)
+    if cover.min() > 0.97:
+        cover = np.ones_like(cover)
+    sea = ground_of(work).open_sea(i * SIZE + at, j * SIZE + at) * 255
+    a = rgba[..., 3:].astype(np.float32) / 255
+    shore = np.dstack([rgba[..., :3] * a + sea * (1 - a), cover * 255])
+    blp.write(os.path.join(shore_out, name + ".blp"), filled(shore))
+    return i, j, True
 
 
 def bake_far(work, i, j, folder):
-    tile = far_tile(i, j, reader(os.path.join(work, "near")))
+    """a far tile: the near ones made small, on the open sea. All of the map has them"""
+    at = (np.arange(TILE) + 0.5 - 1) / (PX / SHRINK)
+    xs, ys = i * SIZE * SHRINK + at, j * SIZE * SHRINK + at
+    rgb, tile = ground_of(work).far_sea(xs, ys), far_tile(i, j, reader(os.path.join(work, "near")))
     if tile is not None:
-        blp.write(os.path.join(folder, "%d_%d.blp" % (i, j)), tile)
-        Image.fromarray(tile).save(os.path.join(work, "far", "%d_%d.png" % (i, j)))
+        a = tile[..., 3:].astype(np.float32) / 255
+        rgb = rgb * (1 - a) + tile[..., :3].astype(np.float32) / 255 * a
+    rgba = np.round(np.dstack([np.clip(rgb, 0, 1), np.ones(rgb.shape[:2])]) * 255).astype(np.uint8)
+    blp.write(os.path.join(folder, "%d_%d.blp" % (i, j)), rgba)
+    Image.fromarray(rgba).save(os.path.join(work, "far", "%d_%d.png" % (i, j)))
 
 
 # ---------------------------------------------------------------- the steps
 
+def raw(work):
+    for folder in ("raw", "bare"):
+        shutil.rmtree(os.path.join(work, folder), ignore_errors=True)
+        os.makedirs(os.path.join(work, folder))
+    todo = []
+    for bare, n in ((False, 1), (True, PX // BARE_PX)):
+        some = [(i, j) for i in range(math.ceil(COLS / n)) for j in range(math.ceil(ROWS / n))]
+        size = math.ceil(len(some) / (WORKERS * 2))      # (by columns: neighbours share their zones' art)
+        todo += [(some[k:k + size], bare) for k in range(0, len(some), size)]
+    with concurrent.futures.ProcessPoolExecutor(WORKERS, max_tasks_per_child=1) as pool:
+        jobs = [pool.submit(join_raw, work, *t) for t in todo]
+        for n, job in enumerate(concurrent.futures.as_completed(jobs), 1):
+            print("raw: part %d of %d, %d drawn" % (n, len(jobs), job.result()), flush=True)
+
+
+def fields(work):
+    import ground
+    lands(work, fresh=True)
+    ground.fields(work)
+
+
+def mountains(work):
+    import ground
+    ground.mountains(work)
+
+
 def tiles(work, only=None):
     os.makedirs(os.path.join(work, "near"), exist_ok=True)
-    lands(work, fresh=not only)
-    final = os.path.join(MEDIA, "Tiles")
+    finals = [os.path.join(MEDIA, d) for d in ("Tiles", "Shore")]
     if only:
-        os.makedirs(final, exist_ok=True)
-        folder = contextlib.nullcontext(final)
+        sets = [contextlib.nullcontext(f) for f in finals]
     else:
-        only, folder = [(i, j) for i in range(COLS) for j in range(ROWS)], new_set(final)
-    size = math.ceil(len(only) / (WORKERS * 2))          # (by columns: neighbours share their zones' art)
-    with folder as out, concurrent.futures.ProcessPoolExecutor(WORKERS, max_tasks_per_child=1) as pool:
-        jobs = [pool.submit(bake_near, work, only[k:k + size], out) for k in range(0, len(only), size)]
-        for n, job in enumerate(concurrent.futures.as_completed(jobs), 1):
-            print("tiles: part %d of %d, %d drawn" % (n, len(jobs), len(job.result())), flush=True)
+        only, sets = [(i, j) for i in range(COLS) for j in range(ROWS)], [new_set(f) for f in finals]
+    with sets[0] as out, sets[1] as shore, concurrent.futures.ProcessPoolExecutor(WORKERS * 2) as pool:
+        done = [job.result() for job in [pool.submit(bake_near, work, i, j, out, shore) for i, j in only]]
+    print("tiles: %d drawn, %d with a shore" % (sum(d is not None for d in done), sum(bool(d and d[2]) for d in done)), flush=True)
 
 
 def far(work):
@@ -325,11 +353,14 @@ def far(work):
     def keys(folder):
         names = [n[:-4].split("_") for n in os.listdir(os.path.join(MEDIA, folder)) if n.endswith(".blp")]
         return ", ".join(str(k) for k in sorted(int(i) * 256 + int(j) for i, j in names))
-    write_lua("Tiles", "-- The stitched map's tiles, Media/<Tiles or Far>/<i>_<j>.blp: px a unit, the units from one to the next, and\n"
+    write_lua("Tiles", "-- The stitched map's tiles, Media/<Tiles, Far, Shore, Lands or World>/<i>_<j>.blp: px a unit, the units from one to the next, and\n"
               "-- the ones there are (i * 256 + j). Each is 512 px and shares its outermost with its neighbours: draw it\n"
               "-- from texture coordinate 1/512 to 511/512.\n\n"
-              "local _, ns = ...\n\nns.Tiles = {\n\tnear = { px = %d, size = %s, list = { %s } },\n\tfar = { px = %d, size = %s, list = { %s } },\n}\n"
-              % (PX, SIZE, keys("Tiles"), PX // SHRINK, SIZE * SHRINK, keys("Far")))
+              "local _, ns = ...\n\nns.Tiles = {\n\tnear = { px = %d, size = %s, list = { %s } },\n\tfar = { px = %d, size = %s, list = { %s } },\n"
+              "\tshore = { px = %d, size = %s, list = { %s } },\n"
+              "\tlands = { px = %d, size = %s, list = { %s } },\n\tworld = { px = %d, size = %s, list = { %s } },\n}\n"
+              % (PX, SIZE, keys("Tiles"), PX // SHRINK, SIZE * SHRINK, keys("Far"), PX, SIZE, keys("Shore"),
+                 FLAT_PX, STEP / FLAT_PX, keys("Lands"), FLAT_PX, STEP / FLAT_PX, keys("World")))
 
 
 def sea(work):
@@ -341,9 +372,13 @@ def sea(work):
     wide = Image.fromarray(np.tile(tile, (3, 3, 1))).resize((SEA_PX * 3,) * 2, Image.LANCZOS)   # (so it still repeats)
     image = np.asarray(wide)[SEA_PX:SEA_PX * 2, SEA_PX:SEA_PX * 2]
     os.makedirs(MEDIA, exist_ok=True)
-    blp.write(os.path.join(MEDIA, "Sea.blp"), image)
     Image.fromarray(image).save(os.path.join(work, "sea.png"))
-    write_lua("Sea", "-- The open sea, Media/Sea.blp: how many units it covers before it repeats.\n\n"
+    light = image[..., :3].astype(np.float32).mean(2)
+    stain = np.zeros((*light.shape, 4), np.float32)      # (its dark spots, to lie over the sea's own colours)
+    stain[..., :3] = 40, 34, 24
+    stain[..., 3] = np.clip((np.percentile(light, 85) - light) / light.mean(), 0, 1) * 255
+    blp.write(os.path.join(MEDIA, "Stain.blp"), np.round(stain).astype(np.uint8))
+    write_lua("Sea", "-- The open sea's mottling, Media/Stain.blp: how many units it covers before it repeats.\n\n"
               "local _, ns = ...\n\nns.SeaSize = %.2f\n" % (SEA_CUT * (m["rect"][1] - m["rect"][0])))
 
 
@@ -357,20 +392,26 @@ def fog(work):
     shape = land_there.shape
     coast = np.clip(1.5 - ndimage.distance_transform_edt(~land_there) / PLANE_PX / 4, 0, 1)     # (gone 6 units off it)
 
-    # the painted land a little past that (mountains along a coast) is dark too
-    painted = np.zeros((HEIGHT * PLANE_PX, WIDTH * PLANE_PX), bool)
-    side, far_px = SIZE * SHRINK, PX // SHRINK
-    for name in os.listdir(os.path.join(work, "far")):
-        i, j = map(int, name[:-4].split("_"))
-        solid = np.asarray(Image.open(os.path.join(work, "far", name)))[1:-1, 1:-1, 3] > 230
-        ys, xs = (np.arange(n) for n in painted.shape)
-        ty, tx = (((v + 0.5) / PLANE_PX - k * side) * far_px for v, k in ((ys, j), (xs, i)))
-        iy, ix = (np.flatnonzero((t >= 0) & (t < STEP)) for t in (ty, tx))
-        painted[np.ix_(iy, ix)] = solid[np.ix_(ty[iy].astype(int), tx[ix].astype(int))]
-    for m in g["zones"]:
-        if g["reveal"].get(m["art"]):
-            painted &= lay(g["zone_sea_found"](m), *units(m)) < 0.3
-    land_there = land_there | (painted & (ndimage.distance_transform_edt(~land_there) / PLANE_PX < PAST_LAND))
+    # the ground drawn past that (mountains no zone's map has, crooked coasts) is dark too
+    with np.load(os.path.join(work, "fields.npz")) as d:
+        away = d["away"][1::2, 1::2]
+    land_there = land_there | (away > 0)
+    bare = np.zeros((HEIGHT * BARE_PX, WIDTH * BARE_PX, 4), np.uint8)
+    for name in os.listdir(os.path.join(work, "bare")):
+        i, j = (int(v) * STEP for v in name[:-4].split("_"))
+        part = bare[j:j + STEP, i:i + STEP]
+        part[...] = np.asarray(Image.open(os.path.join(work, "bare", name)))[1:-1, 1:-1][:part.shape[0], :part.shape[1]]
+
+    def blank(target, piece, place):
+        """a zone's own map as it is before that piece is explored, over the piece's place"""
+        w, h = (min(256, 2 ** math.ceil(math.log2(max(16, v * BARE_PX)))) for v in (place[2] - place[0], place[3] - place[1]))
+        xs = place[0] + (np.arange(w) + 0.5) / w * (place[2] - place[0])
+        ys = place[1] + (np.arange(h) + 0.5) / h * (place[3] - place[1])
+        iy, ix = (np.clip((v * BARE_PX).astype(int), 0, n - 1) for v, n in ((ys, bare.shape[0]), (xs, bare.shape[1])))
+        rgba, _ = ground_of(work).draw(xs, ys, bare[np.ix_(iy, ix)], holes=False)
+        seen = np.clip(piece / max(piece.max(), 1e-3) * 1.6, 0, 1).astype(np.float32)       # (all of what the piece adds, hidden)
+        rgba[..., 3] *= np.asarray(Image.fromarray(seen).resize((w, h), Image.BILINEAR))
+        blp.write(target, filled(rgba * 255))
 
     def alpha(*path):
         return np.asarray(Image.open(os.path.join(work, "tex", *path)).convert("RGBA"))[..., 3].astype(np.float32) / 255
@@ -378,7 +419,7 @@ def fog(work):
     with open(os.path.join(work, "data", "Fog.lua"), encoding="utf-8") as f:
         found = sorted((int(z), body) for z, body in re.findall(r"^\t\[(\d+)\] = \{ (.*) \},", f.read(), re.M))
     through, near, reach = np.ones(shape, np.float32), {}, g["BORDER_REACH"]
-    with new_set(os.path.join(MEDIA, "Fog")) as out:
+    with new_set(os.path.join(MEDIA, "Fog")) as out, new_set(os.path.join(MEDIA, "Bare")) as bare_out:
         for zone, body in found:
             name, entries, (x0, y0, x1, y1) = names[zone], [], units(zones[zone])
             kx, ky = (x1 - x0) / 1002, (y1 - y0) / 668
@@ -397,6 +438,7 @@ def fog(work):
                 else:
                     shutil.copyfile(os.path.join(work, "tex", "MapFog", source), target)
                 entries.append('["%s"] = { "%s_%s", %.4g, %.4g }' % (key, name, n, int(w) / int(across), int(h) / int(down)))
+                blank(os.path.join(bare_out, "%s_%s.blp" % (name, n)), piece[:int(h), :int(w)], place)
                 through *= 1 - lay(piece[:int(h), :int(w)], *place)
             own = lay(alpha("MapZoneLand", "%d.tga" % zone), x0, y0, x1, y1)
             own += lay(alpha("MapZoneBorder", "%d.tga" % zone), x0 - reach, y0 - reach, x1 + reach, y1 + reach)
@@ -427,24 +469,33 @@ def fog(work):
             entries.insert(0, 'border = { "%s_border", %s }' % (name, ", ".join("%.2f" % (v / PLANE_PX) for v in (left, top, right, bottom))))
     write_lua("Fog", "-- Each explored-area piece's share of its zone's darkness: by zone and by the size and place\n"
               "-- GetMapOverlayInfo gives (\"w:h:x:y\", of 1002 x 668), its file in Media/Fog and how much of it is used,\n"
-              "-- across and down. border: the rest of a zone's darkness, round its pieces, while none of them is explored:\n"
+              "-- across and down (Media/Bare has the zone's own blank map for it, all of that file). border: the rest of a zone's darkness, round its pieces, while none of them is explored:\n"
               "-- its file, and its left, top, right and bottom on the map.\n\nlocal _, ns = ...\n\nns.Fog = {\n"
               + "\n".join("\t%s = { %s }," % (n, ", ".join(e)) for n, e in lines) + "\n}\n")
 
 
 def cities(work):
+    import banners
     g, names, lines = renderer(work), zone_names(), []
+    with new_set(os.path.join(MEDIA, "Banners")) as out:
+        placed = banners.write(g, work, out, names)
+    plans = banners.outlines()[1]
     with new_set(os.path.join(MEDIA, "Cities")) as out:
         for m in sorted((m for m in g["zones"] if not g["reveal"].get(m["art"])), key=lambda m: m["id"]):
             name, sheet = names[m["id"]], np.zeros((768, 1024, 4), np.uint8)
-            sheet[:668, :1002] = np.round(np.dstack([g["base"](m)[..., :3], g["M_ROUND"]]) * 255).astype(np.uint8)
+            sheet[:668, :1002] = np.round(np.dstack([g["base"](m)[..., :3], banners.city_cut(plans[m["name"]]) if m["name"] in plans else g["M_ROUND"]]) * 255).astype(np.uint8)
             for n in range(12):
                 y, x = n // 4 * 256, n % 4 * 256
                 blp.write(os.path.join(out, "%s_%d.blp" % (name, n + 1)), sheet[y:y + 256, x:x + 256])
             l, r, t, b = m["rect"]
-            lines.append("\t%s = { %.2f, %.2f, %.2f, %.2f, cols = 4, rows = 3 }," % (name, l * WIDTH, t * HEIGHT, r * WIDTH, b * HEIGHT))
+            zone, at = placed.get(name, (None, None))
+            more = ', early = true' if m["name"] in banners.EARLY else ""
+            if zone:
+                more += ',\n\t\tbanner = { %s, zone = "%s" }' % (", ".join("%.4g" % v for v in at), zone)
+            lines.append("\t%s = { %.2f, %.2f, %.2f, %.2f, cols = 4, rows = 3%s }," % (name, l * WIDTH, t * HEIGHT, r * WIDTH, b * HEIGHT, more))
     write_lua("Cities", "-- The city maps, Media/Cities/<city>_<n>.blp (256 px, row by row): left, top, right and bottom on the map.\n"
-              "-- The art is 1002 x 668 of their 1024 x 768.\n\nlocal _, ns = ...\n\nns.Cities = {\n" + "\n".join(lines) + "\n}\n")
+              "-- The art is 1002 x 668 of their 1024 x 768. early: it comes in sooner. banner: Media/Banners/<city>.blp, its\n"
+              "-- zone's name for it: left, top, right and bottom on the map, and how much of the file is used, across and down.\n\nlocal _, ns = ...\n\nns.Cities = {\n" + "\n".join(lines) + "\n}\n")
 
 
 def owner(work):
@@ -478,7 +529,7 @@ def owner(work):
               % (OWNER_STEP, "\n".join('\t"%s",' % r for r in pack_rows(grid))))
 
 
-STEPS = {"tiles": tiles, "far": far, "sea": sea, "fog": fog, "cities": cities, "owner": owner}
+STEPS = {"raw": raw, "sea": sea, "cities": cities, "fields": fields, "mountains": mountains, "tiles": tiles, "far": far, "fog": fog, "owner": owner}
 
 
 def main(args):
@@ -489,6 +540,8 @@ def main(args):
         tiles(work, [tuple(map(int, t.split("_"))) for t in args[args.index("--only") + 1].split(",")])
         return
     for name, run in STEPS.items():
+        if step == "all" and name == "mountains" and not os.path.exists(os.path.join(work, "water.npy")):
+            raise SystemExit("run world.py now, then the steps from mountains on")
         if step in (name, "all"):
             run(work)
             print(name, "done", flush=True)

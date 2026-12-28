@@ -2,11 +2,20 @@
 
 World of Warcraft's map art is Blizzard Entertainment's; it isn't covered by OpenMap's MIT licence. All of it
 here is cut from a World of Warcraft 3.3.5a (12340, enUS) client's own maps (`Interface\WorldMap`), by the scripts
-in `tools/wotlk/`: `extract.py` reads it, `run_upstream.py` makes the masks with OpenMap's own tools, and
-`bake.py` writes the images.
+in `tools/wotlk/`: `extract.py` reads it, `run_upstream.py` makes the masks with OpenMap's own tools, and `world.py`
+and `bake.py` write the images.
 
 - `Tiles/`, `Far/`: Kalimdor and the Eastern Kingdoms, their zone maps joined (each zone's map and its explored-area
-  pieces, colour-matched at their borders). Land no zone's map covers is the blank parchment of the Westfall map.
-- `Sea.blp`: a stretch of the open sea of the Stranglethorn Vale map, made to repeat.
-- `Cities/`: the city maps, their paper frame left out.
+  pieces, colour-matched at their borders). Where no zone's map goes there are mountains, woven by `ground.py` and
+  `scenery.py` from the ranges drawn on the Arathi Highlands, Hinterlands and Wetlands maps, in the colours of the
+  zones round them. The sea is the world map's, with the shading lines the zones' maps have along their coasts.
+- `Shore/`: the parts of the same pictures that go over the terrain, close up (the sea, those mountains).
+- `World/`, `Lands/`: the world map and the maps of Kalimdor, the Eastern Kingdoms and Northrend, on one sea, without
+  the big names lettered on them, which the addon letters itself. What was under the letters is mended from the art
+  round them (`lettering.py`) and, for Kalimdor and part of the Eastern Kingdoms, from OpenMap's own cleaned copies
+  of Blizzard's maps (`art/edits/edited`).
+- `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.
+- `Cities/`: the city maps, cut down to the city. `Banners/`: the zones' maps' name banners for them (`banners.py`,
+  mostly with the outlines OpenMap traced).
+- `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

@@ -35,17 +35,6 @@ class FarTest(unittest.TestCase):
         self.assertIsNone(bake.far_tile(0, 0, lambda i, j: None))
 
 
-class UnderTest(unittest.TestCase):
-    def test_paper_shows_only_through_what_is_clear(self):
-        top = np.zeros((1, 3, 4), np.uint8)
-        top[0, 0], top[0, 1] = (10, 20, 30, 255), (100, 100, 100, 128)
-        paper = np.full((1, 3, 4), (200, 200, 200, 255), np.uint8)
-        out = bake.over(top, paper)
-        self.assertEqual(out[0, 0].tolist(), [10, 20, 30, 255])
-        self.assertEqual(out[0, 2].tolist(), [200, 200, 200, 255])
-        self.assertAlmostEqual(int(out[0, 1, 0]), 150, delta=1)
-
-
 class OwnerTest(unittest.TestCase):
     def test_rows_go_there_and_back(self):
         grid = np.array([[0, 0, 1411, 1411, 1454], [0] * 5, [1429] * 5])

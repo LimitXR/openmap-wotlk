@@ -1,0 +1,293 @@
+"""What lies round and between the zones' maps: one sea, the coasts, and mountains where no zone's map goes.
+
+    python tools/wotlk/ground.py <work folder> fields|mountains
+
+bake.py uses it, after its `raw` step (the zones alone, as upstream's renderer joins them). `fields` works out,
+for the whole map at 4 px a unit, where the land is and what colours it and the sea have; `mountains` weaves
+the ranges that go under the zones (scenery.py). Ground.draw then paints any part of the map from them.
+
+The sea is one colour field all over: the world map's. The sea on each zone's own map keeps its waves and
+its paper but takes that colour, so no zone's shows as a square of its own (Winterspring's is violet).
+"""
+import concurrent.futures
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bake  # noqa: E402
+import scenery  # noqa: E402
+
+F = 4                                   # px a unit of the fields
+PARCHMENT = np.array((0.60, 0.43, 0.15), np.float32)    # land far from any zone
+INK = np.array((0.27, 0.16, 0.06), np.float32)          # a coast's line
+WAVES = np.array((0.36, 0.23, 0.14), np.float32)        # the hatching off it
+SHALLOWS = np.array((0.62, 0.66, 0.60), np.float32)     # the pale water along it
+NEARBY = 7                              # units from a zone over which its colour gives way to the parchment
+WOBBLE = ((3.2, 1.5), (0.9, 0.55), (0.35, 0.22))        # a coast's crookedness: how wide each bend is, and how deep (units)
+HATCH = 7.4, 4.6                        # units the wave strokes' picture covers
+HATCH_TO = 2.2, 7.5                     # units off the coast where they're strongest, and where they've gone
+QUILT = 110                             # a mountain sheet's px for "as light as what's round it"
+WAVE_FILE = os.path.join(bake.run_upstream.REPO, "OpenMap", "Media", "Textures", "Forever", "MapHatch.tga")
+
+
+def raw_map(work, folder="raw", px=bake.PX):
+    """the zones alone, the whole map at F px a unit (uint8 RGBA)"""
+    half = np.zeros((bake.HEIGHT * F * 2, bake.WIDTH * F * 2, 4), np.uint8)      # (a tile is a whole number of px at this size)
+    k = px // (F * 2)
+    side = bake.STEP // k
+    for name in os.listdir(os.path.join(work, folder)):
+        i, j = map(int, name[:-4].split("_"))
+        a = np.asarray(Image.open(os.path.join(work, folder, name)))[1:-1, 1:-1]
+        part = half[j * side:(j + 1) * side, i * side:(i + 1) * side]
+        part[...] = _smaller(a, k)[:part.shape[0], :part.shape[1]]
+    return _smaller(half, 2)
+
+
+def _smaller(rgba, k):
+    """each px the mean of its k x k, by how much of each shows"""
+    a = rgba.astype(np.float32)
+    a[..., :3] *= a[..., 3:] / 255
+    a = a.reshape(a.shape[0] // k, k, a.shape[1] // k, k, 4).mean((1, 3))
+    a[..., :3] /= np.maximum(a[..., 3:] / 255, 1e-6)
+    return np.round(np.clip(a, 0, 255)).astype(np.uint8)
+
+
+def empty_paper(rgb, there, small=60):
+    """where a zone's map is nothing but its blank parchment (bool, F px a unit): no ink, and a good stretch of it.
+    there: where the zones have land"""
+    light = rgb @ np.array((0.3, 0.59, 0.11), np.float32)
+    round_it = np.maximum(ndimage.gaussian_filter(light, 2.5), 0.02)
+    ink = 1 - light / round_it > 0.12                    # (parchment's stains are wider than a stroke, and fainter)
+    busy = ndimage.gaussian_filter(ink.astype(np.float32), 1.5 * F) > 0.14     # (blank: up to 0.10 of it; mountains: 0.21 and up)
+    bare = ndimage.binary_opening(there & ~busy, iterations=F)
+    lab, n = ndimage.label(bare)
+    size = np.bincount(lab.ravel())
+    size[0] = 0
+    bare = (size >= small * F * F)[lab]
+    lab, n = ndimage.label(ndimage.binary_opening(ndimage.binary_fill_holes(ndimage.binary_closing(bare, iterations=2 * F)) & ~bare, iterations=1))
+    # (a stain or a pond left alone in it, or nearly, goes too)
+    size = np.bincount(lab.ravel())
+    size[0] = small * F * F
+    return bare | (size < small * F * F)[lab]
+
+
+def noise(shape, width, seed):
+    """smooth noise, about -1 to 1, with bends `width` px wide"""
+    n = np.random.default_rng(seed).normal(size=(int(shape[0] / width) + 4, int(shape[1] / width) + 4)).astype(np.float32)
+    n = ndimage.gaussian_filter(n, 0.7)
+    out = np.asarray(Image.fromarray(n).resize((shape[1], shape[0]), Image.BICUBIC))
+    return out / (2 * out.std())
+
+
+def crooked(land, seed=5):
+    """units inside (+) or outside (-) a land whose smooth edge is made as crooked as Blizzard's coasts"""
+    away = (ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)) / F
+    for n, (width, depth) in enumerate(WOBBLE):
+        away += noise(land.shape, width * F, seed + n) * depth
+    land = away > 0
+    land = ndimage.binary_opening(ndimage.binary_closing(land, iterations=2), iterations=3)
+    return ((ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)) / F).astype(np.float32)
+
+
+def up(mask, k):
+    return np.asarray(Image.fromarray(mask.astype(np.float32)).resize((mask.shape[1] * k, mask.shape[0] * k), Image.BILINEAR))
+
+
+def fields(work):
+    g, raw = bake.renderer(work), raw_map(work)
+    rgb, a = raw[..., :3].astype(np.float32) / 255, raw[..., 3].astype(np.float32) / 255
+    k = F // bake.PLANE_PX
+    both = bake.lands(work, g)
+    main, all_land = (up(x, k) > 0.5 for x in both)
+    sea = np.zeros((bake.HEIGHT * bake.PLANE_PX, bake.WIDTH * bake.PLANE_PX), np.float32)      # the zones' own painted sea
+    own = np.zeros(sea.shape, bool)
+    for m in g["zones"]:
+        if g["reveal"].get(m["art"]):
+            mine = bake.lay(g["own_land"](m), *bake.units(m)) > 0.5
+            if m["id"] in bake.SEA_IN_PIECES:            # (all of its map that isn't its land)
+                whole = bake.lay(np.ones((668, 1002), np.float32), *bake.units(m)) > 0.5
+                mine = whole & both[1]
+                sea = np.maximum(sea, whole & ~ndimage.binary_dilation(mine, iterations=2))
+            else:
+                sea = np.maximum(sea, bake.lay(g["zone_sea_found"](m), *bake.units(m)))
+            own |= mine
+    sea = up(ndimage.gaussian_filter(np.where(own, 0, sea), 0.8), k)
+    painted = (a > 0.6) & (sea < 0.3)                    # what the zones paint past their own land: mountains, beaches
+    land = ndimage.binary_opening(main | all_land | painted, iterations=2) & (sea < 0.5)
+    away = crooked(ndimage.binary_fill_holes(land))
+    bare = raw_map(work, "bare", bake.PX // 2)[..., :3].astype(np.float32) / 255
+    same = ndimage.gaussian_filter(np.abs(rgb - bare).mean(2), 2) < 0.03       # (as it is before anyone's been there)
+    tone = ndimage.gaussian_filter(rgb, (6, 6, 0))
+    dry = (tone[..., 0] - tone[..., 2]) / np.maximum(tone[..., 0], 0.02) > 0.42                  # (no lake or bay)
+    empty = empty_paper(rgb, same & dry & (a > 0.5) & (sea < 0.02) & (away > 1))
+    print("blank parchment: %.0f square units" % (empty.sum() / F / F), flush=True)
+    seen = (a > 0.95) & (sea < 0.02) & ~ndimage.binary_dilation(empty, iterations=F)
+    seen &= np.load(os.path.join(work, "holes.npy"))[0] < 0.02              # (banners.py's: not a banner's colour)
+    seen &= ~scenery.ponds(rgb, F)                       # (nor a pond's)
+    colours = scenery.spread(rgb, seen & land, 2.5 * F)
+    from_zone = ndimage.distance_transform_edt(~seen) / F
+    w = np.exp(-from_zone / NEARBY)[..., None].astype(np.float32)
+    colours = colours * w + PARCHMENT * (1 - w)
+    own_sea = scenery.spread(rgb, (a > 0.3) & (sea > 0.6), 4 * F)
+    np.savez(os.path.join(work, "fields.npz"), raw=raw, away=away, empty=np.round(np.clip(ndimage.gaussian_filter(empty.astype(np.float32), 0.8 * F), 0, 1) * 255).astype(np.uint8), sea=(sea * 255).astype(np.uint8),
+             land=np.round(np.clip(colours, 0, 1) * 255).astype(np.uint8), own_sea=np.round(np.clip(own_sea, 0, 1) * 255).astype(np.uint8))
+
+
+def pieces(need):
+    """the parts of a map (bool, F px a unit) mountains are needed in, apart enough to be woven on their own: (slices, mask)"""
+    lab, n = ndimage.label(ndimage.binary_dilation(need, iterations=4 * F))
+    return [(s, lab[s] == i + 1) for i, s in enumerate(ndimage.find_objects(lab))]
+
+
+def weave(work, box, seed):
+    """one part's mountains, saved in the work folder"""
+    g = bake.renderer(work)
+    zones = {m["id"]: m for m in g["zones"]}
+    px = {i: 1002 / (bake.units(zones[i])[2] - bake.units(zones[i])[0]) for i in scenery.RANGES}
+    sources = scenery.ranges(lambda i: g["drawn_art"](zones[i]), bake.PX, px)
+    want = np.load(os.path.join(work, "want.npy"), mmap_mode="r")[box]
+    k = bake.PX // F
+    got = scenery.quilt(np.kron(want, np.ones((k, k), bool)), sources, seed)
+    y, x = box[0].start * k, box[1].start * k
+    sheet = np.lib.format.open_memmap(os.path.join(work, "mountains.npy"), mode="r+")
+    part = sheet[y:y + got.shape[0], x:x + got.shape[1]]
+    mine = np.kron(want, np.ones((k, k), bool))
+    part[mine] = np.clip(np.round(got * QUILT), 0, 255).astype(np.uint8)[mine]
+    sheet.flush()
+    return int(mine.sum())
+
+
+def mountains(work, workers=8):
+    d = np.load(os.path.join(work, "fields.npz"))
+    need = (d["away"] > -1) & ((d["raw"][..., 3] < 252) | (d["empty"] > 2) | (np.load(os.path.join(work, "holes.npy"))[1] > 0.05))
+    need = ndimage.binary_opening(need, iterations=2)
+    grown = ndimage.binary_dilation(need, iterations=F)
+    np.save(os.path.join(work, "want.npy"), grown)
+    k = bake.PX // F
+    sheet = np.lib.format.open_memmap(os.path.join(work, "mountains.npy"), mode="w+", dtype=np.uint8, shape=(grown.shape[0] * k, grown.shape[1] * k))
+    sheet[:] = QUILT
+    sheet.flush()
+    boxes = [s for s, _ in pieces(grown)]
+    boxes.sort(key=lambda s: -(s[0].stop - s[0].start) * (s[1].stop - s[1].start))
+    with concurrent.futures.ProcessPoolExecutor(workers) as pool:
+        for n, job in enumerate(concurrent.futures.as_completed([pool.submit(weave, work, b, i + 1) for i, b in enumerate(boxes)]), 1):
+            job.result()
+    print("mountains: %d parts" % len(boxes), flush=True)
+
+
+def smooth(x, lo, hi):
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def covered(away, sea, alpha, empty):
+    there = alpha / 255 * (1 - empty / 255)
+    return np.maximum(np.maximum(smooth(-away, -0.3, 0.5), sea / 255), 1 - there).astype(np.float32)
+
+
+class Ground:
+    """the map's ground and sea, painted for any grid of spots"""
+
+    def __init__(self, work):
+        d = np.load(os.path.join(work, "fields.npz"))
+        self.away, self.sea, self.land, self.empty = d["away"], d["sea"], d["land"], d["empty"]
+        self.raw_alpha = d["raw"][..., 3]
+        self.own_sea = d["own_sea"] @ np.array((0.3, 0.59, 0.11), np.float32)
+        shape = bake.HEIGHT, bake.WIDTH
+        self.high, self.lit = noise(shape, 16, 21).astype(np.float32), noise(shape, 26, 22).astype(np.float32)
+        self.water = np.load(os.path.join(work, "water.npy"))        # (world.py's: the open sea's colour, 1 px a unit)
+        self.mottle = np.asarray(Image.open(os.path.join(work, "sea.png")).convert("RGB")).astype(np.float32) / 255
+        self.mottle /= self.mottle.mean((0, 1))
+        self.show = ndimage.minimum_filter(self.covered(), size=24 * F) < 0.97        # (near ground the terrain's shown on)
+        self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
+        self.holes = np.load(os.path.join(work, "holes.npy"))[0].astype(np.float32)          # (banners.py's)
+        with np.load(os.path.join(work, "north.npz")) as d:
+            self.north, self.north_at = d["art"], d["at"]
+        self.waves = np.asarray(Image.open(WAVE_FILE).convert("RGBA"))[..., 3].astype(np.float32) / 255
+
+    def covered(self):
+        """how much of each spot isn't for the terrain (F px a unit), roughly: draw() has it exactly"""
+        return covered(self.away, self.sea, self.raw_alpha, self.empty)
+
+    @staticmethod
+    def _at(field, xs, ys, k, scale=1.0):
+        at = np.meshgrid(ys * k - 0.5, xs * k - 0.5, indexing="ij")
+        if field.ndim == 2:
+            return ndimage.map_coordinates(field, at, order=1, mode="nearest", output=np.float32) * scale
+        return np.dstack([ndimage.map_coordinates(field[..., c], at, order=1, mode="nearest", output=np.float32) for c in range(field.shape[2])]) * scale
+
+    @staticmethod
+    def _tiled(picture, xs, ys, w, h, shift=0.0):
+        """a repeating picture, w x h units a time"""
+        at = np.meshgrid((ys / h + shift * 1.6) * picture.shape[0] - 0.5, (xs / w + shift) * picture.shape[1] - 0.5, indexing="ij")
+        planes = picture[..., None] if picture.ndim == 2 else picture
+        got = np.dstack([ndimage.map_coordinates(planes[..., c], at, order=1, mode="grid-wrap", output=np.float32) for c in range(planes.shape[2])])
+        return got[..., 0] if picture.ndim == 2 else got
+
+    def open_sea(self, xs, ys):
+        paper = self._tiled(self.mottle, xs, ys, 21, 21) * self._tiled(self.mottle, xs, ys, 55, 55, 0.37)
+        return self._at(self.water, xs, ys, 1) * paper
+
+    def coast(self, xs, ys, water):
+        """the sea off a coast: pale at the edge, a thin line round that, then waves dying out"""
+        off = -self._at(self.away, xs, ys, F)
+        w = (1 - smooth(off, 0.45, 1.15))[..., None] * 0.42
+        water = water * (1 - w) + SHALLOWS * w
+        waves = self._tiled(self.waves, xs, ys, *HATCH) * smooth(off, 1.0, HATCH_TO[0]) * (1 - smooth(off, 3, HATCH_TO[1])) * 0.55
+        line = np.exp(-((off - 1.2) / 0.11) ** 2) * 0.4
+        for a in (waves, line):
+            water = water * (1 - a[..., None]) + WAVES * a[..., None]
+        return water, off
+
+    def draw(self, xs, ys, over=None, holes=True):
+        """the picture at the spots xs, ys (units), (h, w, 4) 0..1: opaque on land, and off it as far as the waves
+        go; and how much of each spot (0..1) isn't for the game's terrain to be shown on: the sea, and mountains
+        nobody can reach. over: the zones' own art there (uint8 RGBA); holes: without its cities' banners"""
+        water = self.open_sea(xs, ys)
+        near, off = self.coast(xs, ys, water)
+        ix = np.clip((xs * bake.PX).astype(int), 0, self.sheet.shape[1] - 1)
+        iy = np.clip((ys * bake.PX).astype(int), 0, self.sheet.shape[0] - 1)
+        strokes = self.sheet[iy[:, None], ix].astype(np.float32) / QUILT
+        land = self._at(self.land, xs, ys, F, 1 / 255)
+        rise = 0.85 + 0.3 * np.clip(self._at(self.high, xs, ys, 1), -1.4, 1)            # (not one even carpet: high ranges and low ones)
+        strokes = np.maximum(strokes, 0.05) ** rise * (1 + 0.07 * np.clip(self._at(self.lit, xs, ys, 1), -1.5, 1.5))
+        land = land * np.maximum(strokes, 0.05)[..., None] ** np.array((0.95, 1.05, 1.25), np.float32)
+        edge = np.exp(np.minimum(off, 0) / 0.7)[..., None] * 0.45                      # (darker toward its shore)
+        land = land * (1 - edge) + INK * edge
+        line = np.exp(-(off / 0.16) ** 2)[..., None] * 0.85
+        there = smooth(-off, -0.08, 0.08)[..., None]
+        rgb = near * (1 - there) + land * there
+        rgb = rgb * (1 - line) + INK * line
+        alpha = 1 - smooth(off, HATCH_TO[1] - 3, HATCH_TO[1])
+        cover = np.ones(off.shape, np.float32)
+        if over is not None:
+            top, a = over[..., :3].astype(np.float32) / 255, over[..., 3:].astype(np.float32) / 255
+            sea = self._at(self.sea, xs, ys, F, 1 / 255)[..., None]
+            a = a * (1 - self._at(self.empty, xs, ys, F, 1 / 255)[..., None])          # (blank parchment gives way to mountains)
+            theirs = np.maximum(self._at(self.own_sea, xs, ys, F, 1 / 255), 0.06)
+            waves = np.clip((top @ np.array((0.3, 0.59, 0.11), np.float32)) / theirs, 0.05, 1.5)[..., None]
+            top = top * (1 - sea) + waves ** np.array((0.85, 1, 1.15), np.float32) * self._at(self.water, xs, ys, 1) * sea
+            cover = np.maximum(np.maximum(smooth(off, -0.3, 0.5), sea[..., 0]), 1 - a[..., 0])
+            if holes:
+                a = a * (1 - self._at(self.holes, xs, ys, F)[..., None])
+            rgb = rgb * (1 - a) + top * a
+            alpha = np.maximum(alpha, a[..., 0])
+        return np.dstack([np.clip(rgb, 0, 1), alpha]).astype(np.float32), cover
+
+    def far_sea(self, xs, ys):
+        """the sea far from any zone, and Northrend as its own map has it (its zones aren't on this one yet)"""
+        rgb = self.open_sea(xs, ys)
+        left, top, wide, high = self.north_at
+        at = np.meshgrid((ys - top) / high * self.north.shape[0] - 0.5, (xs - left) / wide * self.north.shape[1] - 0.5, indexing="ij")
+        put = np.dstack([ndimage.map_coordinates(self.north[..., c], at, order=1, mode="constant", output=np.float32) for c in range(4)])
+        return rgb * (1 - put[..., 3:]) + put[..., :3] * put[..., 3:]
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[2] not in ("fields", "mountains"):
+        raise SystemExit(__doc__)
+    {"fields": fields, "mountains": mountains}[sys.argv[2]](os.path.abspath(sys.argv[1]))

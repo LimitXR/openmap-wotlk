@@ -18,7 +18,7 @@ end
 for name in ([[SetFrameStrata SetToplevel SetMovable SetResizable SetMinResize SetMaxResize SetUserPlaced
 	SetClampedToScreen EnableMouse EnableMouseWheel RegisterForDrag StartMoving StartSizing StopMovingOrSizing
 	SetBackdropColor SetBackdropBorderColor SetScrollChild SetAutoFocus SetHighlightTexture SetNormalTexture
-	SetCheckedTexture SetBlendMode SetTextColor SetJustifyH]]):gmatch("%S+") do
+	SetCheckedTexture SetBlendMode SetJustifyH]]):gmatch("%S+") do
 	Widget[name] = Nothing
 end
 
@@ -35,7 +35,7 @@ function CreateFrame(kind, name, parent, template)
 	return New(kind, name, parent)
 end
 function Widget:CreateTexture() return New("Texture", nil, self) end
-function Widget:CreateFontString() return New("FontString", nil, self) end
+function Widget:CreateFontString(_, layer) local fs = New("FontString", nil, self); fs.layer = layer; return fs end
 function Widget:SetScript(event, fn) self.scripts[event] = fn end
 function Widget:HookScript(event, fn)
 	local old = self.scripts[event]
@@ -50,7 +50,9 @@ function Widget:GetWidth() return self.w end
 function Widget:GetHeight() return self.h end
 function Widget:SetScale(v) self.scale = v end
 function Widget:GetScale() return self.scale end
-function Widget:GetEffectiveScale() return self.scale end
+function Widget:GetEffectiveScale() return self.scale * (self.parent and self.parent:GetEffectiveScale() or 1) end
+function Widget:SetParent(p) self.parent = p end
+function Widget:GetFrameStrata() return "HIGH" end
 function Widget:GetParent() return self.parent end
 function Widget:SetFrameLevel(v) assert(v >= 0); self.level = v end
 function Widget:GetFrameLevel() return self.level end
@@ -69,6 +71,14 @@ function Widget:GetTop()
 end
 function Widget:SetAlpha(v) self.alpha = v end
 function Widget:SetVertexColor(r, g, b, a) T.colours = (T.colours or 0) + 1; self.colour = { r, g, b }; self.alpha = a or 1 end
+function Widget:SetDesaturated(v) self.grey = v and true or false; return 1 end
+function Widget:SetFont(file, size) self.font = { file, size }; return 1 end
+function Widget:SetTextColor(r, g, b, a) self.ink = { r, g, b, a or 1 } end
+function Widget:SetShadowColor(r, g, b, a) self.shade = { r, g, b, a or 1 } end
+function Widget:SetShadowOffset(x, y) self.shadeAt = { x, y } end
+function Widget:GetStringWidth() return 0.6 * (self.font and self.font[2] or 12) * select(2, self:GetText():gsub("[^\128-\191]", "")) end
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+-- (the real client repeats a backdrop's picture across only: down, its last row is smeared. The addon's own never use it)
 function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize } end
 function Widget:SetText(text)
 	self.text_ = text
@@ -113,6 +123,8 @@ UIParent = New("Frame")
 UIParent.w, UIParent.h = T.screen[1], T.screen[2]
 WorldMapFrame = New("Frame")
 WorldMapFrame.shown = false
+WorldMapDetailFrame = New("Frame", nil, WorldMapFrame)
+WorldMapDetailFrame.w, WorldMapDetailFrame.h = 1002, 668
 GameTooltip = New("GameTooltip")
 GameTooltip.shown = false
 UISpecialFrames, SlashCmdList, StaticPopupDialogs = {}, {}, {}
@@ -153,6 +165,10 @@ function GetCurrentMapContinent() return T.sel.c or -1 end
 function GetCurrentMapZone() return T.sel.z or 0 end
 function GetCurrentMapDungeonLevel() return 0 end
 function GetPlayerFacing() return T.facing end
+function GetMapContinents()
+	if T.locale == "esES" then return "Kalimdor", "Reinos del Este", "Terrallende", "Rasganorte" end
+	return "Kalimdor", "Eastern Kingdoms", "Outland", "Northrend"
+end
 function GetMapZones(c)
 	local out = {}
 	for i, z in ipairs(T.world[c]) do out[i] = z[2] end
@@ -204,7 +220,10 @@ function SetOverrideBinding(_, _, key, action) Bindings(function() T.override[ke
 function ClearOverrideBindings() Bindings(function() T.override = {} end) end
 function ToggleFrame(frame)
 	assert(not (T.combat and T.protected), "a protected call in combat")
-	if frame:IsShown() then frame:Hide() else frame:Show() end
+	if frame:IsShown() then return frame:Hide() end
+	-- (the client's ShowUIPanel closes the windows Escape would, first)
+	for _, name in ipairs(UISpecialFrames) do if _G[name]:IsShown() then _G[name]:Hide() end end
+	frame:Show()
 end
 -- a key pressed: with Blizzard's map at its full size that map gets it (WorldMapFrame_OnKeyDown), else its action runs.
 -- (GetBindingFromClick finds override bindings first)

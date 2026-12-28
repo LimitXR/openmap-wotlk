@@ -11,9 +11,10 @@ local MIN_WIDTH, MIN_HEIGHT = 700, 400
 local EDGE, BAR, FOOT = 8, 28, 22
 local WHEEL = 1.25
 local OPEN_SCALE = 12
-local CLOSEST, CLOSEST_PAINTED = 64, 32      -- the closest scale with the terrain, and without
+local CLOSEST, CLOSEST_PAINTED = 48, 32      -- the closest scale with the terrain, and without
 
 local dirty, placed, full = false, false, false
+local hosted                                 -- what it covers inside another window (Trial.lua)
 local drags                                  -- the cursor's last place while the map is dragged
 local drawn, ticks, closed = {}, {}, {}
 
@@ -104,6 +105,7 @@ local function Fit()
 end
 
 local function Apply()
+	if hosted then return end
 	local scale = ns.Get("scale")
 	frame:SetScale(scale)
 	local w, h = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
@@ -133,12 +135,13 @@ end
 local function Keep()
 	frame:StopMovingOrSizing()
 	frame:SetUserPlaced(false)               -- (the client would keep its own idea of its place)
-	if full or not placed or not frame:GetLeft() then return end
+	if hosted or full or not placed or not frame:GetLeft() then return end
 	ns.char.window = { x = frame:GetLeft(), y = UIParent:GetHeight() / frame:GetScale() - frame:GetTop(),
 		w = frame:GetWidth(), h = frame:GetHeight() }
 end
 
 function Window.SetFull(on)
+	if hosted then return end
 	full = on and true or false
 	ns.char.full = full
 	Apply()
@@ -146,7 +149,45 @@ end
 
 function Window.IsFull() return full end
 
-bar:SetScript("OnDragStart", function() if not full then frame:StartMoving() end end)
+-- over the other window's map, whatever size that has now
+function Window.Refit()
+	if not hosted then return end
+	frame:SetScale(1)
+	local k = hosted:GetEffectiveScale() / frame:GetEffectiveScale()
+	frame:SetWidth(hosted:GetWidth() * k)
+	frame:SetHeight(hosted:GetHeight() * k)
+	Fit()
+	frame:Show()
+end
+
+-- puts the window in another one, over that part of it; nil: back on its own
+function Window.Host(parent, over)
+	frame:Hide()
+	hosted = over
+	frame:SetParent(parent or UIParent)
+	frame:ClearAllPoints()
+	-- (Escape's windows are closed as Blizzard's map opens: it can't be one of them in there)
+	for i = #UISpecialFrames, 1, -1 do
+		if UISpecialFrames[i] == "OpenMapFrame" then table.remove(UISpecialFrames, i) end
+	end
+	for _, button in ipairs({ close, fullButton, blizzard, grip }) do
+		if hosted then button:Hide() else button:Show() end
+	end
+	if hosted then
+		frame:SetFrameStrata(parent:GetFrameStrata())
+		frame:SetFrameLevel(over:GetFrameLevel() + 20)
+		frame:SetPoint("TOPLEFT", over, "TOPLEFT", 0, 0)
+		placed = true
+		Window.Refit()
+		Window.CenterOn(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0)
+	else
+		tinsert(UISpecialFrames, "OpenMapFrame")
+		frame:SetFrameStrata("HIGH")
+		placed = false                       -- (it takes its own place again when it's next opened)
+	end
+end
+
+bar:SetScript("OnDragStart", function() if not full and not hosted then frame:StartMoving() end end)
 bar:SetScript("OnDragStop", Keep)
 grip:SetScript("OnMouseDown", function() if not full then frame:StartSizing("BOTTOMRIGHT") end end)
 grip:SetScript("OnMouseUp", Keep)
@@ -217,7 +258,7 @@ end)
 frame:SetScript("OnHide", function()
 	drags = nil
 	Keep()
-	if placed then ns.char.last = { x = view.x, y = view.y, scale = view.target } end
+	if placed and not hosted then ns.char.last = { x = view.x, y = view.y, scale = view.target } end
 	for _, fn in ipairs(closed) do fn() end
 end)
 
@@ -234,7 +275,7 @@ end
 local function Last()
 	local last = ns.char.last
 	if type(last) == "table" and ns.IsNumber(last.x, 0, ns.Geometry.WIDTH) and ns.IsNumber(last.y, 0, ns.Geometry.HEIGHT)
-		and ns.IsNumber(last.scale, 0, CLOSEST) then
+		and ns.IsNumber(last.scale, 0, 1e3) then
 		return last.x, last.y, last.scale
 	end
 end

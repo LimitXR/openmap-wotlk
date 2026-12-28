@@ -1,0 +1,88 @@
+"""Mountains and coasts carried on past the zones' maps."""
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import ground  # noqa: E402
+import scenery  # noqa: E402
+
+
+class Quilting(unittest.TestCase):
+    def setUp(self):
+        rng = np.random.default_rng(3)
+        self.source = (1 + 0.3 * (rng.random((200, 260)) - 0.5)).astype(np.float32)
+
+    def test_the_seam_goes_where_two_pieces_differ_least(self):
+        cost = np.ones((6, 5))
+        for y, x in enumerate((2, 3, 3, 2, 1, 1)):
+            cost[y, x] = 0
+        self.assertEqual(list(scenery.seam(cost)), [2, 3, 3, 2, 1, 1])
+
+    def test_only_the_wanted_land_is_covered(self):
+        want = np.zeros((400, 500), bool)
+        want[:90, :90] = True
+        got = scenery.quilt(want, [self.source])
+        self.assertGreater(got[:90, :90].std(), 0.05)
+        self.assertTrue((got[200:, 200:] == 1).all())
+
+    def test_nothing_is_drawn_new(self):
+        """away from the seams every pixel is one of the source's"""
+        got = scenery.quilt(np.ones((112, 112), bool), [self.source])
+        middle = got[50:60, 50:60]
+        found = any(np.allclose(self.source[y:y + 10, x:x + 10], middle, atol=1e-5) for y in range(190) for x in range(250))
+        self.assertTrue(found)
+
+    def test_the_same_every_time(self):
+        want = np.ones((150, 150), bool)
+        np.testing.assert_array_equal(scenery.quilt(want, [self.source]), scenery.quilt(want, [self.source]))
+
+
+class Paper(unittest.TestCase):
+    def test_blank_parchment_is_told_from_drawn_land(self):
+        rgb = np.full((300, 600, 3), (0.6, 0.4, 0.15), np.float32)
+        rgb[:, 300:] = rgb[:, 300:] * np.where(np.arange(300) // 3 % 4 == 0, 0.6, 1)[None, :, None]      # (ink)
+        got = ground.empty_paper(rgb, np.ones((300, 600), bool))
+        self.assertTrue(got[100:200, 60:240].all())
+        self.assertFalse(got[:, 310:].any())
+
+    def test_a_pond_nearly_cut_off_goes_too(self):
+        there = np.ones((300, 300), bool)
+        there[130:154, 130:154] = False
+        there[140:143, :130] = False                              # (a sliver out to the blank's edge)
+        got = ground.empty_paper(np.full((300, 300, 3), (0.6, 0.4, 0.15), np.float32), there)
+        self.assertTrue(got[142, 142])
+
+    def test_a_small_clearing_among_mountains_stays(self):
+        rgb = np.full((300, 300, 3), (0.6, 0.4, 0.15), np.float32)
+        there = np.zeros((300, 300), bool)
+        there[140:160, 140:160] = True
+        self.assertFalse(ground.empty_paper(rgb, there).any())
+
+
+class Colours(unittest.TestCase):
+    def test_a_colour_is_carried_on_past_where_its_seen(self):
+        rgb, seen = np.zeros((60, 200, 3), np.float32), np.zeros((60, 200), bool)
+        rgb[:, :20], seen[:, :20] = (0.8, 0.4, 0.1), True
+        got = scenery.spread(rgb, seen, 4)
+        np.testing.assert_allclose(got[30, 190], (0.8, 0.4, 0.1), atol=0.01)
+
+    def test_a_drawing_has_no_colour(self):
+        flat = np.full((80, 80, 3), (0.6, 0.3, 0.1), np.float32)
+        np.testing.assert_allclose(scenery.drawing(flat), 1, atol=1e-4)
+
+
+class Ponds(unittest.TestCase):
+    def test_a_pond_gives_the_land_no_colour(self):
+        rgb = np.full((160, 160, 3), (0.6, 0.3, 0.2), np.float32)
+        rgb[:, 100:] = (0.75, 0.72, 0.8)                         # (snow: a whole country of it)
+        rgb[50:62, 40:52] = (0.4, 0.36, 0.6)
+        got = scenery.ponds(rgb, 4)
+        self.assertTrue(got[52:60, 42:50].all())
+        self.assertFalse(got[:30, :90].any() or got[:, 110:].any())             # (the border itself may be left out)
+
+
+if __name__ == "__main__":
+    unittest.main()

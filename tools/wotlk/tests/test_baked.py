@@ -78,6 +78,22 @@ class BakedTilesTest(unittest.TestCase):
             self.assertEqual(self.alpha(x, y), 0, (x, y))
         self.assertTrue(all(t[..., 3].any() for t in self.near.values()))
 
+    def test_where_nobody_can_go_there_are_mountains(self):
+        """Gilneas, Hyjal, south of Ahn'Qiraj, the north of the Plaguelands: drawn, and with relief (not bare paper)"""
+        for x, y in ((690, 318), (262, 262), (155, 585)):
+            i, j = int(x // bake.SIZE), int(y // bake.SIZE)
+            self.assertGreater(self.alpha(x, y), 250, (x, y))
+            px, py = int((x - i * bake.SIZE) * 16), int((y - j * bake.SIZE) * 16)
+            a = self.near[i, j][max(0, py - 60):py + 60, max(0, px - 60):px + 60, :3].astype(float).mean(2)
+            self.assertGreater(a.std(), 10, (x, y))
+
+    def test_the_far_view_has_no_gap(self):
+        far = os.path.join(bake.MEDIA, "Far")
+        names = os.listdir(far)
+        self.assertEqual(len(names), 48)
+        for n in names:
+            self.assertEqual(np.asarray(Image.open(os.path.join(far, n)).convert("RGBA"))[..., 3].min(), 255, n)
+
     def test_only_these_tiles_are_listed(self):
         keys = re.search(r"near = \{.*?list = \{([\d, ]*)\}", table("Tiles")).group(1)
         self.assertEqual({divmod(int(k), 256) for k in keys.split(",")}, set(self.near))

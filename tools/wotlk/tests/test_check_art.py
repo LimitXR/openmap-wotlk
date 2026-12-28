@@ -24,21 +24,25 @@ class CheckArtTest(unittest.TestCase):
     def setUpClass(cls):
         cls.made = tempfile.TemporaryDirectory()
         media, data = (os.path.join(cls.made.name, n) for n in ("Media", "Data"))
-        for d in ("Tiles", "Far", "Fog", "Cities"):
+        for d in ("Tiles", "Far", "Shore", "Lands", "World", "Fog", "Bare", "Cities", "Banners"):
             os.makedirs(os.path.join(media, d))
         os.makedirs(data)
         bake.blp.write(os.path.join(media, "Tiles", "0_0.blp"), solid())
-        bake.blp.write(os.path.join(media, "Far", "0_0.blp"), solid())
+        for d in ("Far", "Shore", "Lands", "World"):
+            bake.blp.write(os.path.join(media, d, "0_0.blp"), solid())
+        bake.blp.write(os.path.join(media, "Bare", "Meadow_1.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Fog", "Meadow_1.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Fog", "Meadow_border.blp"), solid(100, 64))
-        bake.blp.write(os.path.join(media, "Sea.blp"), solid())
+        bake.blp.write(os.path.join(media, "Stain.blp"), solid())
         for n in range(1, 13):
             bake.blp.write(os.path.join(media, "Cities", "Town_%d.blp" % n), solid(200, 256))
+        bake.blp.write(os.path.join(media, "Banners", "Town.blp"), solid(200, 64))
         for name, text in {
                 "Zones": "\tMeadow = { 1, 2.00, 2.00, 30.00, 30.00 },\n\tTown = { 2, 10.00, 10.00, 14.00, 14.00, city = true },\n",
-                "Tiles": "\tnear = { px = 16, size = 31.875, list = { 0 } },\n\tfar = { px = 4, size = 127.5, list = { 0 } },\n",
+                "Tiles": "".join("\t%s = { px = %d, size = %s, list = { 0 } },\n" % k for k in (
+                    ("near", 16, 31.875), ("far", 4, 127.5), ("shore", 16, 31.875), ("lands", 2, 255), ("world", 2, 255))),
                 "Fog": '\tMeadow = { border = { "Meadow_border", 1.00, 1.00, 31.00, 31.00 }, ["64:64:0:0"] = { "Meadow_1", 1, 1 } },\n',
-                "Cities": "\tTown = { 10.00, 10.00, 14.00, 14.00, cols = 4, rows = 3 },\n"}.items():
+                "Cities": "\tTown = { 10.00, 10.00, 14.00, 14.00, cols = 4, rows = 3,\n\t\tbanner = { 9, 9, 15, 11, 1, 1, zone = \"Meadow\" } },\n"}.items():
             with open(os.path.join(data, name + ".lua"), "w") as f:
                 f.write(text)
 
@@ -88,6 +92,14 @@ class CheckArtTest(unittest.TestCase):
         os.remove(self.path("Media", "Fog", "Meadow_1.blp"))
         self.wrong("Fog/Meadow_1.blp", "missing")
 
+    def test_a_piece_without_its_blank_map(self):
+        os.remove(self.path("Media", "Bare", "Meadow_1.blp"))
+        self.wrong("Bare/Meadow_1.blp", "missing")
+
+    def test_a_city_without_its_banner(self):
+        os.remove(self.path("Media", "Banners", "Town.blp"))
+        self.wrong("Banners/Town.blp", "missing")
+
     def test_a_zone_without_its_border_shade(self):
         self.edit("Fog", 'border = { "Meadow_border", 1.00, 1.00, 31.00, 31.00 }, ', "")
         os.remove(self.path("Media", "Fog", "Meadow_border.blp"))
@@ -98,18 +110,18 @@ class CheckArtTest(unittest.TestCase):
         self.wrong("Far/3_0.blp", "not listed")
 
     def test_too_large_an_image(self):
-        bake.blp.write(self.path("Media", "Sea.blp"), solid(255, 1024))
-        self.wrong("Sea.blp", "1024")
+        bake.blp.write(self.path("Media", "Stain.blp"), solid(255, 1024))
+        self.wrong("Stain.blp", "1024")
 
     def test_a_broken_image(self):
-        with open(self.path("Media", "Sea.blp"), "r+b") as f:
+        with open(self.path("Media", "Stain.blp"), "r+b") as f:
             f.write(b"PNG!")
-        self.wrong("Sea.blp", "BLP2")
+        self.wrong("Stain.blp", "BLP2")
 
     def test_a_cut_image(self):
-        with open(self.path("Media", "Sea.blp"), "r+b") as f:
+        with open(self.path("Media", "Stain.blp"), "r+b") as f:
             f.truncate(5000)
-        self.wrong("Sea.blp", "cut short")
+        self.wrong("Stain.blp", "cut short")
 
 
 if __name__ == "__main__":

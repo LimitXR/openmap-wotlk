@@ -46,14 +46,16 @@ def check(addon=bake.ADDON, listed=None):
     wrong += ["%s: in zones.json but not in Zones.lua" % n for n in listed["placed"] if n not in zones]
     wrong += ["%s: in Zones.lua but not in zones.json" % n for n in zones if n not in listed["placed"]]
 
-    want = {"Sea.blp"}
-    for kind, folder in (("near", "Tiles"), ("far", "Far")):
+    want = {"Stain.blp"}
+    for kind, folder in (("near", "Tiles"), ("far", "Far"), ("shore", "Shore"), ("lands", "Lands"), ("world", "World")):
         keys = re.search(r"%s = \{.*?list = \{([\d, ]*)\}" % kind, tables["Tiles"]).group(1)
         want |= {"%s/%d_%d.blp" % (folder, *divmod(int(k), 256)) for k in keys.split(",") if k.strip()}
     want |= {"Fog/%s.blp" % n for n in re.findall(r'\{ "(\w+)"', tables["Fog"])}
+    want |= {"Bare/%s.blp" % n for n in re.findall(r'\{ "(\w+)"', tables["Fog"]) if not n.endswith("_border")}
     shaded = set(re.findall(r"^\t(\w+) = \{ border = ", tables["Fog"], re.M))
     wrong += ["%s: no border shade in Fog.lua" % n for n in re.findall(r"^\t(\w+) = ", tables["Fog"], re.M) if n not in shaded]
     want |= {"Cities/%s_%d.blp" % (c, n) for c in re.findall(r"^\t(\w+) = ", tables["Cities"], re.M) for n in range(1, 13)}
+    want |= {"Banners/%s.blp" % c for c in re.findall(r"^\t(\w+) = \{[^}]*?\n\t\tbanner = ", tables["Cities"], re.M)}
     have = set()
     for folder, _, files in os.walk(media):
         have |= {os.path.relpath(os.path.join(folder, f), media).replace(os.sep, "/") for f in files if f.endswith(".blp")}

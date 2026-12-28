@@ -16,6 +16,12 @@ class Package(unittest.TestCase):
         self.addons = os.path.join(folder.name, "Interface", "AddOns")
         os.makedirs(os.path.join(self.addons, "Other"))
 
+        # (installing is tried with a few of the textures: there are thousands)
+        every = package.files
+        self.addCleanup(setattr, package, "files", every)
+        package.files = lambda: [f for f in every() if not f[0].endswith(".blp") or f[0].startswith(("Media/Stain", "Media/World/"))]
+        self.every = every
+
     def put(self, name, text):
         path = os.path.join(self.addons, *name.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -27,7 +33,7 @@ class Package(unittest.TestCase):
         package.install(self.addons)
         self.assertEqual(sorted(os.listdir(self.addons)), ["OpenMap", "Other"])
         self.assertEqual(os.listdir(os.path.join(self.addons, "Other")), [])
-        for name in ("OpenMap.toc", "Bindings.xml", "LICENSE", "CREDITS.md", "Media/NOTICE.md", "Media/Sea.blp", "Map/Window.lua"):
+        for name in ("OpenMap.toc", "Bindings.xml", "LICENSE", "CREDITS.md", "Media/NOTICE.md", "Media/Stain.blp", "Map/Window.lua"):
             self.assertTrue(os.path.isfile(os.path.join(self.addons, "OpenMap", *name.split("/"))), name)
 
     def test_again_over_itself(self):
@@ -36,6 +42,26 @@ class Package(unittest.TestCase):
         package.install(self.addons)
         with open(toc, encoding="utf-8") as f:
             self.assertGreater(len(f.read()), 100)
+
+    def test_what_an_older_version_had_goes(self):
+        package.install(self.addons)
+        old, other, notes = self.put("OpenMap/Media/Sea.blp", "old"), self.put("Other/Media/Sea.blp", "theirs"), self.put("OpenMap/notes.txt", "the player's")
+        package.install(self.addons)
+        self.assertEqual([os.path.exists(p) for p in (old, other, notes)], [False, True, True])
+
+    def test_a_folder_in_another_case_keeps_its_files(self):
+        self.put("OpenMap/OpenMap.toc", package.OURS)
+        self.put("OpenMap/map/window.lua", "old")
+        package.install(self.addons)
+        self.assertTrue(os.path.isfile(os.path.join(self.addons, "OpenMap", "Map", "Window.lua")))
+
+    def test_stops_while_a_set_is_being_baked(self):
+        half = os.path.join(self.addons, "Media", "Far.old")
+        os.makedirs(half)
+        self.addCleanup(setattr, package, "ADDON", package.ADDON)
+        package.ADDON = self.addons
+        with self.assertRaises(SystemExit):
+            package.install(self.addons)
 
     def test_stops_at_a_folder_that_is_not_this_ports(self):
         for name in ("OpenMap/OpenMap.toc", "OpenMap/notes.txt"):
@@ -53,13 +79,16 @@ class Package(unittest.TestCase):
             package.install(os.path.join(self.addons, "missing", "AddOns"))
 
     def test_zip(self):
+        package.files = self.every
         out = os.path.join(self.addons, "x.zip")
         package.pack(out)
         with zipfile.ZipFile(out) as z:
             names = z.namelist()
         self.assertTrue(all(n.startswith("OpenMap/") for n in names))
         self.assertTrue({"OpenMap/OpenMap.toc", "OpenMap/LICENSE", "OpenMap/CREDITS.md", "OpenMap/Media/NOTICE.md"} <= set(names))
-        self.assertEqual(sum(n.endswith(".blp") for n in names), 1020)
+        media = [f for d, _, files in os.walk(os.path.join(package.ADDON, "Media")) for f in files if f.endswith(".blp") and not d.endswith((".new", ".old"))]
+        self.assertGreater(len(media), 1500)
+        self.assertEqual(sum(n.endswith(".blp") for n in names), len(media))
 
 
 if __name__ == "__main__":
