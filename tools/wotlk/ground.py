@@ -38,7 +38,7 @@ WORDS = ((272, 213, 283, 218), (185, 467, 193, 472.5), (220, 468, 224, 472),    
          (156.6, 309.2, 170, 312, 120), (861, 126.4, 863.6, 131.6, -38), (820.6, 417.4, 824.6, 420, -12), (795, 173, 811, 181.4, 7.5))
 RANGE = 40                              # units south of those there are mountains to put over them, but where it's said
 QUILT = 110                             # a mountain sheet's px for "as light as what's round it"
-WAVE_FILE = os.path.join(bake.run_upstream.REPO, "OpenMap", "Media", "Textures", "Forever", "MapHatch.tga")
+WAVE_FILE = os.path.join(bake.run_upstream.UPSTREAM, "art", "MapHatch.tga")
 
 
 def raw_map(work, folder="raw", px=bake.PX):

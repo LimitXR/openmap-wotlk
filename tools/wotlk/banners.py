@@ -1,6 +1,6 @@
 """The zones' name banners for their cities, on their own, so that they can go as the city's map comes in.
 
-Upstream's way (tools/map-preview/banners.py), with its outlines where this client's art has the banner in the same
+Upstream's way (tools/upstream/map-preview/banners.py), with its outlines where this client's art has the banner in the same
 place. bake.py's `cities` step uses it, before `tiles`: the zones' pictures are baked without the banners.
 """
 import ast
@@ -13,7 +13,7 @@ from scipy import ndimage
 
 import bake
 
-THEIRS = os.path.join(bake.run_upstream.REPO, "tools", "map-preview", "banners.py")
+THEIRS = os.path.join(bake.run_upstream.UPSTREAM, "map-preview", "banners.py")
 W, H = 1002, 668
 SOFT = 50                               # art px over which a city's cut fades out from its outline
 FRAME = 10, 28                          # art px from its edge where a cut is gone, and whole (its torn paper)

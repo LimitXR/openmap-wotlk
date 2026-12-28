@@ -37,7 +37,7 @@ sys.path.insert(0, HERE)
 import extract  # noqa: E402
 import run_upstream  # noqa: E402
 
-sys.path.insert(0, os.path.join(run_upstream.REPO, "tools", "map-textures"))
+sys.path.insert(0, os.path.join(run_upstream.UPSTREAM, "map-textures"))
 import blp  # noqa: E402
 
 ADDON = os.path.join(run_upstream.REPO, "wotlk", "OpenMap")

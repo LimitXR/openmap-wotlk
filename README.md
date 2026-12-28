@@ -25,7 +25,7 @@ Not in yet from the original: Outland, Northrend up close, flight paths, dungeon
 
 1. Close the game: it only finds new files at start-up.
 2. Download this repository: **Code**, then **Download ZIP**.
-3. Copy the `OpenMap` folder that's inside **`wotlk`** into your client's `Interface/AddOns`. Not the `OpenMap` folder at the top: that one is the original, for other clients.
+3. Copy the `OpenMap` folder that's inside **`wotlk`** into your client's `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
@@ -39,7 +39,7 @@ python tools/wotlk/package.py "<your client>/Interface/AddOns"
 
 - `wotlk/OpenMap`: the 3.3.5a addon.
 - `tools/wotlk`: the scripts that make its data and textures from a 3.3.5a client's files, and their tests.
-- Everything else is the original project's, kept as it is so this fork can follow it: its addon (`OpenMap/`), [how its map works](ARCHITECTURE.md), and its docs, which are about the original and not this port.
+- `tools/upstream`: the few scripts and images of the original that those use, unchanged. For the original addon and its docs, see [its own repository](https://github.com/openmap-world/openmap).
 
 ## Help build it
 

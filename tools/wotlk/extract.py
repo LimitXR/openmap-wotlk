@@ -3,7 +3,7 @@
     python tools/wotlk/extract.py <client folder> <work folder>
 
 writes, from Blizzard's own archives:
-    <work>/db2/UiMap*.csv     where each map goes and which textures it's made of (tools/map-preview/render.py)
+    <work>/db2/UiMap*.csv     where each map goes and which textures it's made of (tools/upstream/map-preview/render.py)
     <work>/cache/<id>.blp     those textures
     <work>/data/Reveal.lua    each zone's explored-area pieces
     wotlk/OpenMap/Data/Zones.lua   each zone's rectangle on the stitched map, for the addon

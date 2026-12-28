@@ -1,4 +1,4 @@
-"""Runs upstream's own map tools for the 3.3.5a zones extract.py laid out.
+"""Runs upstream's own map tools (tools/upstream) for the 3.3.5a zones extract.py laid out.
 
     python tools/wotlk/run_upstream.py <work folder> [step ...]     (all steps if none is named)
 
@@ -14,6 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+UPSTREAM = os.path.join(REPO, "tools", "upstream")
 TOOLS = ("map-preview/render.py", "map-preview/gapfill.py", "map-preview/zoneart.py", "map-grade/grade.py", "map-textures/blp.py")
 FEATHERS = ("MapFeather.tga", "MapFeatherRound.tga", "MapFeatherThin.tga", "MapFeatherWide.tga")   # (make.py's: no game art)
 
@@ -76,7 +77,7 @@ def prepare(work):
     for name in TOOLS:
         target = os.path.join(home, "tools", name)
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(os.path.join(REPO, "tools", name), encoding="utf-8") as f:
+        with open(os.path.join(UPSTREAM, name), encoding="utf-8") as f:
             text = f.read()
         with open(target, "w", encoding="utf-8", newline="\n") as f:
             f.write(CHANGES.get(name, str)(text))
@@ -87,7 +88,7 @@ def prepare(work):
     for d in (data, tex):
         os.makedirs(d, exist_ok=True)
     for name in FEATHERS:
-        shutil.copyfile(os.path.join(REPO, "OpenMap", "Media", "Textures", "Forever", name), os.path.join(tex, name))
+        shutil.copyfile(os.path.join(UPSTREAM, "art", name), os.path.join(tex, name))
     for name in ("Gaps", "Banners", "Minimap"):       # (none of these here, but the tools open them)
         with open(os.path.join(data, name + ".lua"), "w", encoding="utf-8") as f:
             f.write("-- (none)\n")

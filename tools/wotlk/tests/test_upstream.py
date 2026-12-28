@@ -8,20 +8,15 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import run_upstream  # noqa: E402
 
-REPO = run_upstream.REPO
-
 
 def fingerprint():
     out = {}
-    for top in ("tools", "OpenMap", "art"):
-        for folder, dirs, files in os.walk(os.path.join(REPO, top)):
-            dirs[:] = [d for d in dirs if d not in ("__pycache__", "wotlk")]
-            for f in files:
-                p = os.path.join(folder, f)
-                out[p] = (os.path.getsize(p), os.path.getmtime(p))
-                if f.endswith(".py"):
-                    with open(p, "rb") as h:
-                        out[p] += (hashlib.sha256(h.read()).hexdigest(),)
+    for folder, dirs, files in os.walk(run_upstream.UPSTREAM):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in files:
+            p = os.path.join(folder, f)
+            with open(p, "rb") as h:
+                out[p] = (os.path.getmtime(p), hashlib.sha256(h.read()).hexdigest())
     return out
 
 
@@ -43,6 +38,7 @@ class UpstreamTest(unittest.TestCase):
         return subprocess.run(run_upstream.command(self.dir.name, "tools/probe.py"), capture_output=True, text=True)
 
     def test_upstream_files_are_untouched(self):
+        self.assertTrue(self.before)
         self.assertEqual(fingerprint(), self.before)
 
     def test_tools_see_only_the_work_folder(self):

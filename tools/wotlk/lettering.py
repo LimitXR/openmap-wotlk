@@ -1,7 +1,7 @@
 """Blizzard's world and continent maps without the names lettered on them (the addon letters them itself, in the
 player's language).
 
-Upstream painted the names out by hand on the same pictures (art/edits/): where 3.3.5a's art is the same, that's
+Upstream painted the names out by hand on the same pictures (tools/upstream/art): where 3.3.5a's art is the same, that's
 used. Where it's another picture, the letters' strokes are mended from what's drawn round them.
 """
 import os
@@ -12,7 +12,7 @@ from scipy import ndimage
 
 import scenery
 
-EDITS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "art", "edits", "edited")
+EDITS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "upstream", "art")
 # art: upstream's picture of it, and the boxes (its px) where a name was painted out
 SAME = {
     "Kalimdor": ("1414 Kalimdor", ((345, 315, 645, 368), (135, 212, 246, 292), (728, 352, 832, 432))),
