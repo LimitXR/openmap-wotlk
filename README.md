@@ -1,8 +1,8 @@
 # OpenMap for WoW 3.3.5a
 
-**An unofficial port of [OpenMap](https://github.com/openmap-world/openmap), the open-source, seamless world map addon for WoW Forever, to Wrath of the Lich King 3.3.5a (build 12340).** In English and Spanish.
+**A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones, and it keeps the look of Blizzard's own maps.
+OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
 
@@ -10,16 +10,19 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 
 ## What it does
 
-- **One seamless map.** Drag to move, wheel to zoom toward the cursor. Up close, the game's own terrain images come in over the painted map, so you see the roads, trees and buildings.
+- **One seamless map.** Drag to move, wheel to zoom toward the cursor. Click a zone to go into it, right-click to go back out, middle-click to find yourself.
+- **The game's own terrain up close.** Its images come in over the painted map, so you see the roads, trees and buildings.
+- **Cities in place.** Their maps appear as you get closer, then give way to the terrain. Ironforge, the Undercity and the Exodar show the game's pictures from inside.
 - **Zones that join up.** Neighbouring zones fade into each other. Ground the game never finished is covered with mountains painted in the colours of the land round it.
 - **3.3.5a's own world.** The zones, cities and coasts are where this client has them, the draenei and blood elf lands included.
+- **Place names, if you want them.** Readable up close, in the zones and the cities. Off until you turn them on in the menu.
 - **Unexplored land your way.** Shown, darkened, or hidden under its zone's blank map.
 - **You and your group.** Your arrow, your group in class colours, coordinates, the zone under the cursor with its levels, and a search box.
 - **Quests.** Your quest log beside the map and, with Questie (Questie-335), its icons, tooltips and clicks.
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet from the original: Outland, Northrend up close, flight paths, dungeons, caves, map pins and drawing. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet from the original: Outland, Northrend up close, flight paths, dungeons, caves, map pins and drawing. In instances, battlegrounds, Outland and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 

@@ -1,15 +1,14 @@
 # OpenMap for WoW 3.3.5a
 
-One seamless map of Azeroth for the 3.3.5a client (build 12340), ported from
+One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 [OpenMap](https://github.com/openmap-world/openmap). In English and Spanish.
 
 - Drag to move, wheel to zoom toward the cursor, from Blizzard's world map down to a single camp. Click a zone to go
   into it, right-click to go back out, middle-click to find yourself. The path at the top does the same.
 - Zoomed in, the game's own terrain images come in over the painted map, cut along its coasts.
-  The cities give way to them a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside.
+  City maps appear in place as you get closer, and give way to the terrain a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside.
 - Place names, if you turn them on in the menu, stay readable up close: zones' as you've explored them, and cities'.
 - Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
-- City maps appear in place as you get closer.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
 - Your arrow, your group in class colours, the zone under the cursor with its levels, coordinates and a search box.
 - Your quest log beside the map. Click a quest for its goals and, with Questie, to go to where they are.
