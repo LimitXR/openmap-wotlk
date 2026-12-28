@@ -8,6 +8,8 @@ There are already a bunch of map addons for Forever, and some of them are great.
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones. It lives inside the normal world map, so your quest log, the map's buttons, Questie and the rest of the standard map work as intended.
 
+> **This fork ports OpenMap to WoW 3.3.5a (Wrath of the Lich King).** The port is in [wotlk/](wotlk/README.md) and its tools in `tools/wotlk/`. Everything below is the original addon's, for WoW Forever.
+
 ## Support OpenMap
 
 OpenMap is free and always will be. If you'd like to support it, you can buy me a coffee on [Ko-fi](https://ko-fi.com/jigrobbulus).
