@@ -1,9 +1,11 @@
 """A look at the baked map, out of the game: part of it as the addon would draw it.
 
-    python tools/wotlk/preview.py <work folder> <out.png> <x> <y> <px a unit> [width height] [fog] [cities]
+    python tools/wotlk/preview.py <work folder> <out.png> <x> <y> <px a unit> [width height] [fog] [cities] [terrain]
 
-x, y: the middle, in units (or a zone's name and "-"). Drawn from the plain copies bake.py keeps in the work folder.
+x, y: the middle, in units (or a zone's name and "-"). Drawn from the plain copies bake.py keeps in the work folder;
+terrain (the client's minimap tiles, as mixed in at that zoom) needs OPENMAP_WOTLK, a client's folder.
 """
+import io
 import os
 import re
 import sys
@@ -13,8 +15,11 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
+import client as wow  # noqa: E402
+import minimap  # noqa: E402
 
 SHADE = (13, 15, 20)
+TINT = (1, 0.93, 0.80)                  # Terrain.lua's, toward the parchment
 
 
 def _table(name):
@@ -26,7 +31,34 @@ def shade(alpha):
     return np.dstack([np.full(alpha.shape, c, np.uint8) for c in SHADE] + [alpha])
 
 
-def draw(work, x, y, scale, width=1400, height=900, fog=False, cities=False):
+def mix(scale):
+    """Terrain.lua's: how much of the terrain shows"""
+    if scale <= 34:
+        return 0.45 * max(0, scale - 20) / 14
+    return 0.45 + 0.4 * min(1, (scale - 34) / 14)
+
+
+def _terrain(put, x0, y0, x1, y1, scale):
+    with wow.Client(os.environ["OPENMAP_WOTLK"]) as client:
+        text, alpha = _table("Minimap"), round(mix(scale) * 255)
+        for left, top, size, c0, c1, r0, r1, rest in re.findall(
+                r"left = ([-\d.]+), top = ([-\d.]+), size = ([\d.]+), cols = \{ (-?\d+), (-?\d+) \}, rows = \{ (-?\d+), (-?\d+) \},(.*?)\n\t\t\} \},", text, re.S):
+            left, top, size = float(left), float(top), float(size)
+            tiles = dict(re.findall(r'\[(-?\d+)\] = "(\w+)"', rest))
+            none = set(re.findall(r"\[(-?\d+)\] = true", rest))
+            for c in range(max(int(c0), int((x0 - left) // size)), min(int(c1), int((x1 - left) // size)) + 1):
+                for r in range(max(int(r0), int((y0 - top) // size)), min(int(r1), int((y1 - top) // size)) + 1):
+                    key = str(c * 100 + r)
+                    if key in none:
+                        continue
+                    rgb = np.full((256, 256, 3), minimap.OCEAN, np.uint8)
+                    if key in tiles:
+                        rgb = np.asarray(Image.open(io.BytesIO(client.read("textures\\Minimap\\%s.blp" % tiles[key]))).convert("RGB"))
+                    rgb = (rgb * TINT).astype(np.uint8)
+                    put(np.dstack([rgb, np.full(rgb.shape[:2], alpha, np.uint8)]), left + c * size, top + r * size, left + (c + 1) * size, top + (r + 1) * size)
+
+
+def draw(work, x, y, scale, width=1400, height=900, fog=False, cities=False, terrain=False):
     left, top = x - width / 2 / scale, y - height / 2 / scale
     view = Image.new("RGBA", (width, height))
 
@@ -55,6 +87,8 @@ def draw(work, x, y, scale, width=1400, height=900, fog=False, cities=False):
             tile = read(i, j)
             if tile is not None:
                 put(tile[1:-1, 1:-1], i * size, j * size, (i + 1) * size, (j + 1) * size)
+    if terrain:
+        _terrain(put, left, top, left + width / scale, top + height / scale, scale)
     if fog:
         rects = {n: tuple(map(float, r.split(","))) for n, r in re.findall(r"^\t(\w+) = \{ \d+, ([\d., ]+?)(?:, city = true)? \}", _table("Zones"), re.M)}
         for zone, body in re.findall(r"^\t(\w+) = \{ (.*) \},", _table("Fog"), re.M):
@@ -78,13 +112,13 @@ def draw(work, x, y, scale, width=1400, height=900, fog=False, cities=False):
 
 
 def main(args):
-    flags = {f for f in ("fog", "cities") if f in args}
+    flags = {f for f in ("fog", "cities", "terrain") if f in args}
     args = [a for a in args if a not in flags]
     work, out, x, y, scale, *size = args
     if y == "-":
         x0, y0, x1, y1 = map(float, re.search(r"^\t%s = \{ \d+, ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)" % x, _table("Zones"), re.M).groups())
         x, y = (x0 + x1) / 2, (y0 + y1) / 2
-    draw(work, float(x), float(y), float(scale), *map(int, size), fog="fog" in flags, cities="cities" in flags).save(out)
+    draw(work, float(x), float(y), float(scale), *map(int, size), fog="fog" in flags, cities="cities" in flags, terrain="terrain" in flags).save(out)
 
 
 if __name__ == "__main__":

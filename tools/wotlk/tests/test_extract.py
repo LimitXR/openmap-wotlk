@@ -115,7 +115,9 @@ class ExtractTest(unittest.TestCase):
         with open(os.path.join(self.data, "Zones.lua"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("extract.py", text.splitlines()[0])
-        self.assertEqual(len(re.findall(r"^\t\w+ = \{", text, re.M)), 53)
+        zones, continents = text.split("ns.Continents")
+        self.assertEqual(len(re.findall(r"^\t\w+ = \{", zones, re.M)), 53)
+        self.assertEqual(re.findall(r"^\t(\w+) = \{", continents, re.M), ["Kalimdor", "Azeroth"])
         self.assertRegex(text, r"\tElwynn = \{ 1429, 696\.55, 444\.85, 774\.37, 496\.74 \}")
         self.assertRegex(text, r"\tOgrimmar = \{ 1454, [\d., ]+, city = true \}")
 

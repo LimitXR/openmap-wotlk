@@ -59,3 +59,9 @@ ns.Zones = {
 	SilvermoonCity = { 1954, 820.68, 93.01, 847.84, 111.09, city = true },
 	Sunwell = { 1957, 796.05, 16.44, 870.65, 66.19 },
 }
+
+-- ... and the continents' own maps
+ns.Continents = {
+	Kalimdor = { -186.27, 90.21, 635.36, 638.01 },
+	Azeroth = { 323.53, 16.27, 1237.02, 624.96 },
+}
