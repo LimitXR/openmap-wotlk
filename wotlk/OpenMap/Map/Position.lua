@@ -1,0 +1,157 @@
+-- Where the player and their group are, and the zones' names. The client only answers for the map that's
+-- selected, which Blizzard's map and other addons share: this is the one file that selects another. It never
+-- does while Blizzard's map is open, and puts the old one back, but for one case: when the player enters
+-- a zone, its map stays selected, as when the game's own map is opened there.
+
+local _, ns = ...
+
+local Position = {}
+ns.Position = Position
+
+local SWITCH_EVERY = 1       -- seconds between looks for the player that have to select another map
+local CONTINENTS = { 1, 2 }  -- Kalimdor and the Eastern Kingdoms, in the client's order
+
+local index = {}             -- map name -> its continent and its place in the client's list
+local home                   -- the map of where the player is
+local stale = true           -- ... which has to be looked up again
+local switched = -SWITCH_EVERY
+
+function Position.CanSelect() return not WorldMapFrame:IsShown() end
+
+local function Selected()
+	return { c = GetCurrentMapContinent(), z = GetCurrentMapZone(), level = GetCurrentMapDungeonLevel(), name = GetMapInfo() }
+end
+
+local function Restore(was)
+	SetMapZoom(was.c, was.z > 0 and was.z or nil)
+	if GetMapInfo() ~= was.name then SetMapToCurrentZone() end      -- (an instance's map has no place in the list)
+	if was.level > 0 and GetCurrentMapDungeonLevel() ~= was.level then SetDungeonMapLevel(was.level) end
+end
+
+-- fn() with the selection as it is; whatever fn selects is undone, even if it fails
+local function Kept(fn)
+	local was = Selected()
+	local ok, err = pcall(fn)
+	Restore(was)
+	if not ok then geterrorhandler()(err) end
+end
+
+-- a unit on the selected map, or nil
+local function Look(unit)
+	local mx, my = GetPlayerMapPosition(unit)
+	if not mx or (mx == 0 and my == 0) then return nil end
+	return ns.Geometry.FromZone(GetMapInfo(), mx, my)
+end
+
+-- the map of where the player is (GetMapInfo's name); nil until it can be looked up
+function Position.Home()
+	if stale and Position.CanSelect() then
+		SetMapToCurrentZone()
+		home, stale = GetMapInfo(), false
+		if home and GetCurrentMapZone() > 0 then index[home] = { GetCurrentMapContinent(), GetCurrentMapZone() } end
+	end
+	return home
+end
+
+-- true where the stitched map shows the player: Azeroth's two continents, not in an instance
+function Position.InWorld()
+	return not IsInInstance() and ns.Geometry.Rect(Position.Home()) ~= nil
+end
+
+-- where the player is and which way they face (0 north, counterclockwise), or nil. now: whatever it takes
+function Position.Player(now)
+	if not Position.InWorld() then return nil end
+	local x, y = Look("player")
+	if not x and Position.CanSelect() and (now or GetTime() - switched >= SWITCH_EVERY) then
+		switched = GetTime()
+		Kept(function()
+			SetMapToCurrentZone()
+			x, y = Look("player")
+		end)
+	end
+	if not x then return nil end
+	return x, y, GetPlayerFacing() or 0
+end
+
+local function Members()
+	local out, raid = {}, GetNumRaidMembers()
+	for i = 1, raid > 0 and raid or GetNumPartyMembers() do
+		local unit = (raid > 0 and "raid" or "party") .. i
+		if UnitExists(unit) and UnitIsConnected(unit) and not UnitIsUnit(unit, "player") then out[#out + 1] = unit end
+	end
+	return out
+end
+
+-- the group's places on the map: { unit = { x, y } }, and the units it has. far: also those who aren't on the
+-- selected map, which takes selecting others
+function Position.Group(far)
+	local found, units, missing = {}, Members(), {}
+	for _, unit in ipairs(units) do
+		local x, y = Look(unit)
+		if x then found[unit] = { x, y } else missing[#missing + 1] = unit end
+	end
+	if far and #missing > 0 and Position.CanSelect() then
+		Kept(function()
+			for _, c in ipairs(CONTINENTS) do
+				SetMapZoom(c)
+				for _, unit in ipairs(missing) do
+					local x, y = Look(unit)
+					if x then found[unit] = { x, y } end
+				end
+			end
+		end)
+	end
+	return found, units
+end
+
+-- fn(name) with each zone's map selected in turn, a couple a frame, learning their names; then done()
+function Position.Scan(fn, done)
+	local list = {}
+	for _, c in ipairs(CONTINENTS) do
+		for z, text in ipairs({ GetMapZones(c) }) do list[#list + 1] = { c, z, text } end
+	end
+	ns.Slice(list, 2, function(items)
+		Kept(function()
+			for _, item in ipairs(items) do
+				SetMapZoom(item[1], item[2])
+				local name = GetMapInfo()
+				if name and ns.Zones[name] then
+					index[name] = { item[1], item[2] }
+					ns.names[name] = item[3]
+					fn(name)
+				end
+			end
+		end)
+	end, done, Position.CanSelect)
+end
+
+-- fn() with a zone's map selected; false if that can't be done now
+function Position.On(name, fn)
+	if GetMapInfo() == name then
+		fn()
+		return true
+	end
+	local at = index[name]
+	if not at or not Position.CanSelect() then return false end
+	Kept(function()
+		SetMapZoom(at[1], at[2])
+		if GetMapInfo() == name then fn() end
+	end)
+	return true
+end
+
+local moved = {}
+-- fn() when the player may be on another map
+function Position.OnMoved(fn) moved[#moved + 1] = fn end
+
+local function Moved()
+	stale = true
+	Position.Home()
+	for _, fn in ipairs(moved) do fn() end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+events:SetScript("OnEvent", Moved)
+WorldMapFrame:HookScript("OnHide", function() if stale then Moved() end end)

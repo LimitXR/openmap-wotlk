@@ -1,0 +1,168 @@
+-- Finding a zone or city by name, and the player.
+
+local _, ns = ...
+local L = ns.L
+
+local Search = {}
+ns.Search = Search
+
+local MOST = 8
+local PULSE, PULSE_SIZE = 2.4, 90            -- how long a found place is pointed out, and its ring's px at the widest
+
+-- letters with and without accents are the same, as are capitals (Lua 5.1 knows neither past ASCII)
+local PLAIN = { ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["ü"] = "u", ["ñ"] = "n",
+	["Á"] = "a", ["É"] = "e", ["Í"] = "i", ["Ó"] = "o", ["Ú"] = "u", ["Ü"] = "u", ["Ñ"] = "n" }
+local function Plain(text)
+	return (text:gsub("[\195][\128-\191]", PLAIN):lower():gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- the zones and cities whose name has the text in it: those it begins first
+function Search.Find(text)
+	local out, want = {}, Plain(text or "")
+	if want == "" then return out end
+	for file in pairs(ns.Zones) do
+		local name = ns.Geometry.Name(file)
+		local at = Plain(name):find(want, 1, true)
+		if at then
+			local x0, y0, x1, y1 = ns.Geometry.Rect(file)
+			out[#out + 1] = { file = file, name = name, kind = ns.Cities[file] and "city" or "zone", first = at == 1,
+				x = (x0 + x1) / 2, y = (y0 + y1) / 2 }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.first ~= b.first then return a.first end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.file < b.file
+	end)
+	while #out > MOST do out[#out] = nil end
+	return out
+end
+
+--------------------------------------------------------------------------------
+local Window = ns.Window
+
+local rings = CreateFrame("Frame", nil, Window.canvas)
+rings:SetAllPoints(Window.canvas)
+rings:SetFrameLevel(ns.Layers.top)
+local ring = rings:CreateTexture(nil, "OVERLAY")
+ring:SetTexture("Interface\\Cooldown\\ping4")
+ring:SetBlendMode("ADD")
+ring:Hide()
+Search.ring = ring
+local at, age
+
+local function Point(x, y)
+	at, age = { x, y }, 0
+end
+
+Window.OnTick(function(dt)
+	if not at then return end
+	age = age + dt
+	if age >= PULSE then
+		at = nil
+		ring:Hide()
+		return
+	end
+	local part = age % (PULSE / 3) / (PULSE / 3)
+	local x, y = Window.view:ToScreen(at[1], at[2])
+	ring:ClearAllPoints()
+	ring:SetPoint("CENTER", rings, "TOPLEFT", x, -y)
+	ring:SetWidth(PULSE_SIZE * (0.3 + 0.7 * part))
+	ring:SetHeight(PULSE_SIZE * (0.3 + 0.7 * part))
+	ring:SetAlpha(1 - part)
+	ring:Show()
+end)
+
+local box = CreateFrame("EditBox", "OpenMapSearch", Window.bar, "InputBoxTemplate")
+box:SetWidth(170)
+box:SetHeight(20)
+box:SetPoint("LEFT", Window.bar, "LEFT", 80, 0)
+box:SetAutoFocus(false)
+local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+hint:SetPoint("LEFT", box, "LEFT", 2, 0)
+hint:SetText(L["Search a zone..."])
+Search.box, Search.hint = box, hint
+
+local list = CreateFrame("Frame", nil, Window.frame)
+list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -2)
+list:SetWidth(230)
+list:SetFrameLevel(ns.Layers.top + 10)
+list:EnableMouse(true)
+list:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+list:Hide()
+local rows, results = {}, {}
+Search.list, Search.rows = list, rows
+
+function Search.Go(result)
+	local x0, y0, x1, y1 = ns.Geometry.Rect(result.file)
+	Window.ShowRect(x0, y0, x1, y1)
+	Point(result.x, result.y)
+	box:SetText("")
+	box:ClearFocus()
+	list:Hide()
+end
+
+for i = 1, MOST do
+	local row = CreateFrame("Button", nil, list)
+	row:SetWidth(218)
+	row:SetHeight(18)
+	row:SetPoint("TOPLEFT", list, "TOPLEFT", 6, -6 - (i - 1) * 18)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	row.text:SetPoint("LEFT", row, "LEFT", 4, 0)
+	row:SetScript("OnClick", function() Search.Go(results[i]) end)
+	rows[i] = row
+end
+
+local function Update()
+	local text = box:GetText()
+	if text == "" and not box:HasFocus() then hint:Show() else hint:Hide() end
+	results = Search.Find(text)
+	for i, row in ipairs(rows) do
+		local r = results[i]
+		if r then
+			row.text:SetText(r.kind == "city" and r.name .. " |cff999999" .. L["city"] .. "|r" or r.name)
+			row:Show()
+		else
+			row:Hide()
+		end
+	end
+	if #results > 0 then
+		list:SetHeight(12 + #results * 18)
+		list:Show()
+	else
+		list:Hide()
+	end
+end
+box:SetScript("OnTextChanged", Update)
+box:SetScript("OnEditFocusGained", Update)
+box:SetScript("OnEditFocusLost", Update)
+box:SetScript("OnEnterPressed", function() if results[1] then Search.Go(results[1]) end end)
+box:SetScript("OnEscapePressed", function()
+	box:SetText("")
+	box:ClearFocus()
+end)
+Window.OnClosed(function()
+	at = nil
+	ring:Hide()
+	box:SetText("")
+	box:ClearFocus()
+end)
+
+local me = Window.Button(Window.bar, L["Find me"], function()
+	local x, y = ns.Position.Player(true)
+	if not x then return end
+	Window.CenterOn(x, y, math.max(Window.view.target, 12))
+	Point(x, y)
+end)
+me:SetPoint("LEFT", box, "RIGHT", 8, 0)
+Search.me = me
+
+local can = true
+Window.OnTick(function()
+	local now = ns.Units.PlayerPlace() ~= nil
+	if now == can then return end
+	can = now
+	if now then me:Enable() else me:Disable() end
+end)

@@ -1,0 +1,156 @@
+-- The player's arrow and their group, by class colour, with their names under the cursor.
+
+local _, ns = ...
+
+local Units = {}
+ns.Units = Units
+
+local ARROW, DOT = 32, 14
+local EVERY = 0.1                            -- seconds between looks for the player
+local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- ... for the group on the player's map, and anywhere
+local REACH = 9                              -- px from a dot its name shows
+
+local Window = ns.Window
+local layer = CreateFrame("Frame", nil, Window.canvas)
+layer:SetAllPoints(Window.canvas)
+layer:SetFrameLevel(ns.Layers.top + 1)
+local arrow = layer:CreateTexture(nil, "OVERLAY")
+arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
+arrow:SetWidth(ARROW)
+arrow:SetHeight(ARROW)
+arrow:Hide()
+Units.arrow = arrow
+
+local px, py, facing                         -- the player's last place known
+local dots, spare = {}, {}                   -- unit -> its dot
+Units.dots = dots
+
+-- turns the picture: each corner shows what lay there before the turn
+local function Turn(a)
+	local c, s = math.cos(a), math.sin(a)
+	local function At(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
+	local ulx, uly = At(-0.5, -0.5)
+	local llx, lly = At(-0.5, 0.5)
+	local urx, ury = At(0.5, -0.5)
+	local lrx, lry = At(0.5, 0.5)
+	arrow:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+end
+
+local function Put(tex, x, y)
+	local sx, sy = Window.view:ToScreen(x, y)
+	tex:ClearAllPoints()
+	tex:SetPoint("CENTER", layer, "TOPLEFT", sx, -sy)
+	tex:Show()
+end
+
+local function Place()
+	if px then
+		Put(arrow, px, py)
+		Turn(facing)
+	else
+		arrow:Hide()
+	end
+	for _, dot in pairs(dots) do Put(dot, dot.x, dot.y) end
+end
+Window.OnDraw(Place)
+
+local function Drop(unit)
+	dots[unit]:Hide()
+	spare[#spare + 1] = dots[unit]
+	dots[unit] = nil
+end
+
+local function ReadGroup(far)
+	local found, units = ns.Position.Group(far)
+	local here = {}
+	for _, unit in ipairs(units) do here[unit] = true end
+	for unit in pairs(dots) do
+		if not here[unit] or (far and not found[unit]) then Drop(unit) end
+	end
+	for unit, at in pairs(found) do
+		local dot = dots[unit] or table.remove(spare)
+		if not dot then
+			dot = layer:CreateTexture(nil, "ARTWORK")
+			dot:SetTexture("Interface\\Minimap\\PartyRaidBlips")
+			dot:SetTexCoord(0.125, 0.25, 0.25, 0.5)      -- (the white one)
+			dot:SetWidth(DOT)
+			dot:SetHeight(DOT)
+		end
+		dots[unit] = dot
+		local _, class = UnitClass(unit)
+		local colour = RAID_CLASS_COLORS[class or ""] or { r = 1, g = 1, b = 1 }
+		dot.x, dot.y, dot.name, dot.colour = at[1], at[2], UnitName(unit), colour
+		dot:SetVertexColor(colour.r, colour.g, colour.b)
+		Put(dot, dot.x, dot.y)
+	end
+end
+
+-- the names under the cursor
+local named
+local function Name()
+	local cx, cy = Window.Cursor()
+	local names, text = {}, ""
+	if cx >= 0 and cy >= 0 and cx <= Window.view.w and cy <= Window.view.h then
+		for _, dot in pairs(dots) do
+			local sx, sy = Window.view:ToScreen(dot.x, dot.y)
+			if (sx - cx) ^ 2 + (sy - cy) ^ 2 <= REACH ^ 2 then names[#names + 1] = dot end
+		end
+		table.sort(names, function(a, b) return (a.name or "") < (b.name or "") end)
+		for _, dot in ipairs(names) do text = text .. (dot.name or "") .. "," end
+	end
+	if text == (named or "") then return end
+	if text == "" then
+		GameTooltip:Hide()
+		named = nil
+		return
+	end
+	named = text
+	GameTooltip:SetOwner(Window.area, "ANCHOR_CURSOR")
+	for _, dot in ipairs(names) do GameTooltip:AddLine(dot.name, dot.colour.r, dot.colour.g, dot.colour.b) end
+	GameTooltip:Show()
+end
+
+function Units.PlayerPlace() return px, py end
+
+local since, sinceGroup, sinceFar
+local function Forget()
+	since, sinceGroup, sinceFar = EVERY, GROUP_EVERY, FAR_EVERY
+	px, py, facing = nil, nil, nil           -- (they may be far away by the next time)
+	for unit in pairs(dots) do Drop(unit) end
+	if named then
+		named = nil
+		GameTooltip:Hide()
+	end
+end
+Forget()
+Window.OnClosed(Forget)
+
+Window.OnTick(function(dt)
+	-- which way they face doesn't hang on the selected map: turned every frame
+	if px then
+		local now = GetPlayerFacing() or 0
+		if now ~= facing then
+			facing = now
+			Turn(now)
+		end
+	end
+	since, sinceGroup, sinceFar = since + dt, sinceGroup + dt, sinceFar + dt
+	if since >= EVERY then
+		since = 0
+		local x, y, f = ns.Position.Player()
+		-- (not found while Blizzard's map is on another zone, or between looks: the last place stands)
+		if x or (ns.Position.CanSelect() and not ns.Position.InWorld()) then
+			if x ~= px or y ~= py then
+				px, py, facing = x, y, f
+				Place()
+			end
+		end
+	end
+	if sinceGroup >= GROUP_EVERY then
+		sinceGroup = 0
+		local far = sinceFar >= FAR_EVERY
+		if far then sinceFar = 0 end
+		ReadGroup(far)
+	end
+	Name()
+end)

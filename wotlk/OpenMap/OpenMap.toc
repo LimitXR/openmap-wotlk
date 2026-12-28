@@ -1,0 +1,37 @@
+## Interface: 30300
+## Title: |cffe6b85cOpen|rMap
+## Notes: One seamless map of Kalimdor and the Eastern Kingdoms
+## Notes-esES: Un solo mapa continuo de Kalimdor y los Reinos del Este
+## Notes-esMX: Un solo mapa continuo de Kalimdor y los Reinos del Este
+## Author: LimitXR, from OpenMap by the OpenMap contributors
+## Version: 0.1.0
+## X-Category: Map
+## X-License: MIT (code); map art is Blizzard's
+## X-Website: https://github.com/LimitXR/openmap-wotlk
+## SavedVariables: OpenMapDB
+## SavedVariablesPerCharacter: OpenMapCharDB
+
+Core\Locale.lua
+Locales\es.lua
+Core\Settings.lua
+Core\Timer.lua
+Data\Zones.lua
+Data\Owner.lua
+Data\Levels.lua
+Data\Tiles.lua
+Data\Sea.lua
+Data\Fog.lua
+Data\Cities.lua
+Data\Minimap.lua
+Map\Geometry.lua
+Map\View.lua
+Map\Position.lua
+Map\Explored.lua
+Map\Terrain.lua
+Map\Layers.lua
+Map\Window.lua
+Map\Units.lua
+Map\Info.lua
+Map\Search.lua
+Map\Open.lua
+Map\Menu.lua

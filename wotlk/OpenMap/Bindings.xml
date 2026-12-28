@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="OPENMAP_TOGGLE" header="OPENMAP">
+		OpenMap_Toggle()
+	</Binding>
+</Bindings>

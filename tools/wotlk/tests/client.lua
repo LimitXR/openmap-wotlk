@@ -1,0 +1,240 @@
+-- A small stand-in for the 3.3.5a client. A widget method that isn't here is an error, so the addon
+-- can't lean on one by accident: add only methods the 3.3.5a client has.
+
+T = { cursor = { 0, 0 }, down = false, missing = {}, chat = {}, frames = {}, errors = {}, time = 100,
+	selects = 0, combat = false, instance = false, protected = false, bindings = { TOGGLEWORLDMAP = { "M" } },
+	override = {}, addons = {}, popups = {}, facing = 0, tooltip = {}, locale = "enUS", screen = { 1600, 900 } }
+
+--------------------------------------------------------------------------------
+-- widgets
+--------------------------------------------------------------------------------
+local function Nothing() end
+local Widget = {}
+Widget.__index = function(_, k)
+	local m = rawget(Widget, k)
+	if m == nil and type(k) == "string" and k:match("^%u") then error("no such widget method: " .. k, 2) end
+	return m
+end
+for name in ([[SetFrameStrata SetToplevel SetMovable SetResizable SetMinResize SetMaxResize SetUserPlaced
+	SetClampedToScreen EnableMouse EnableMouseWheel RegisterForDrag StartMoving StartSizing StopMovingOrSizing
+	SetBackdropColor SetBackdropBorderColor SetScrollChild SetAutoFocus SetHighlightTexture SetNormalTexture
+	SetCheckedTexture SetBlendMode SetTextColor SetJustifyH]]):gmatch("%S+") do
+	Widget[name] = Nothing
+end
+
+local function New(kind, name, parent)
+	local w = setmetatable({ kind = kind, parent = parent, scripts = {}, events = {}, points = {}, shown = true, w = 0, h = 0,
+		scale = 1, alpha = 1, level = parent and (parent.level or 0) + 1 or 0, enabled = true }, Widget)
+	if name then _G[name] = w end
+	T.frames[#T.frames + 1] = w
+	return w
+end
+function CreateFrame(kind, name, parent, template)
+	assert(not template or template == "UIPanelCloseButton" or template == "UIPanelButtonTemplate" or template == "InputBoxTemplate", template)
+	assert(template ~= "InputBoxTemplate" or name, "InputBoxTemplate needs a name")
+	return New(kind, name, parent)
+end
+function Widget:CreateTexture() return New("Texture", nil, self) end
+function Widget:CreateFontString() return New("FontString", nil, self) end
+function Widget:SetScript(event, fn) self.scripts[event] = fn end
+function Widget:HookScript(event, fn)
+	local old = self.scripts[event]
+	self.scripts[event] = function(...) if old then old(...) end fn(...) end
+end
+function Widget:RegisterEvent(event) self.events[event] = true end
+function Widget:UnregisterEvent(event) self.events[event] = nil end
+local function Resized(self) if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, self.w, self.h) end end
+function Widget:SetWidth(v) self.w = v; Resized(self) end
+function Widget:SetHeight(v) self.h = v; Resized(self) end
+function Widget:GetWidth() return self.w end
+function Widget:GetHeight() return self.h end
+function Widget:SetScale(v) self.scale = v end
+function Widget:GetScale() return self.scale end
+function Widget:GetEffectiveScale() return self.scale end
+function Widget:GetParent() return self.parent end
+function Widget:SetFrameLevel(v) assert(v >= 0); self.level = v end
+function Widget:GetFrameLevel() return self.level end
+function Widget:SetAllPoints() self.points = { { "ALL" } } end
+function Widget:ClearAllPoints() self.points = {} end
+function Widget:SetPoint(...) self.points[#self.points + 1] = { ... }; self.point = { ... } end
+-- the window's place, from its TOPLEFT or CENTER; everything else at the screen's corner
+function Widget:GetLeft()
+	if self ~= OpenMapFrame then return 0 end
+	return self.point[1] == "TOPLEFT" and self.point[4] or (T.screen[1] / self.scale - self.w) / 2
+end
+function Widget:GetTop()
+	if self ~= OpenMapFrame then return T.screen[2] end
+	local top = T.screen[2] / self.scale
+	return self.point[1] == "TOPLEFT" and top + self.point[5] or (top + self.h) / 2
+end
+function Widget:SetAlpha(v) self.alpha = v end
+function Widget:SetVertexColor(r, g, b, a) self.colour = { r, g, b }; self.alpha = a or 1 end
+function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize } end
+function Widget:SetText(text)
+	self.text_ = text
+	if self.kind == "EditBox" and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+end
+function Widget:GetText() return self.text_ or "" end
+-- (about what the game's small font takes, accents counted once)
+function Widget:GetTextWidth() return 6.2 * select(2, self:GetText():gsub("[^\128-\191]", "")) end
+function Widget:SetFocus() self.focus = true; if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end end
+function Widget:ClearFocus()
+	local had = self.focus
+	self.focus = false
+	if had and self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+end
+function Widget:HasFocus() return self.focus end
+function Widget:SetChecked(v) self.checked = v and true or false end
+function Widget:GetChecked() return self.checked end
+function Widget:Enable() self.enabled = true end
+function Widget:Disable() self.enabled = false end
+function Widget:IsProtected() return T.protected end
+function Widget:IsShown() return self.shown end
+function Widget:Show()
+	local was = self.shown
+	self.shown = true
+	if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function Widget:Hide()
+	local was = self.shown
+	self.shown = false
+	if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function Widget:SetTexture(file, ...)
+	self.file = file
+	if type(file) == "string" and T.missing[file:match("[^\\]+$")] then return nil end
+	return 1
+end
+function Widget:SetTexCoord(...) self.coord = { ... } end
+function Widget:SetOwner() T.tooltip = {} end
+function Widget:AddLine(text) T.tooltip[#T.tooltip + 1] = text end
+
+UIParent = New("Frame")
+UIParent.w, UIParent.h = T.screen[1], T.screen[2]
+WorldMapFrame = New("Frame")
+WorldMapFrame.shown = false
+GameTooltip = New("GameTooltip")
+GameTooltip.shown = false
+UISpecialFrames, SlashCmdList, StaticPopupDialogs = {}, {}, {}
+RAID_CLASS_COLORS = { MAGE = { r = 0.41, g = 0.8, b = 0.94 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
+tinsert = table.insert
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) T.chat[#T.chat + 1] = text end }
+function GetCursorPosition() return T.cursor[1], T.cursor[2] end
+function IsMouseButtonDown() return T.down end
+function GetFramerate() return 60 end
+function GetTime() return T.time end
+function GetLocale() return T.locale end
+function geterrorhandler() return function(err) T.errors[#T.errors + 1] = err end end
+
+--------------------------------------------------------------------------------
+-- the world: each continent's zones in the client's order, by file and by name
+--------------------------------------------------------------------------------
+T.world = {
+	{ file = "Kalimdor", { "AzuremystIsle", "Azuremyst Isle" }, { "Barrens", "The Barrens" }, { "Durotar", "Durotar" }, { "Ogrimmar", "Orgrimmar" } },
+	{ file = "Azeroth", { "Elwynn", "Elwynn Forest" }, { "EversongWoods", "Eversong Woods" }, { "SilvermoonCity", "Silvermoon City" },
+		{ "Stormwind", "Stormwind City" }, { "Westfall", "Westfall" } },
+	{ file = "Expansion01", { "Hellfire", "Hellfire Peninsula" } },
+	{ file = "Northrend", { "Dragonblight", "Dragonblight" } },
+}
+T.explored = {}              -- file -> { { w, h, x, y }, ... }
+T.sel = { c = 2, z = 1 }     -- the selected map; { file = } alone for an instance's
+T.where = { c = 2, z = 1 }   -- ... and the one the player is on
+-- where units are: file, x, y, and the continent (c) with the place on its map (cx, cy)
+T.units = { player = { name = "Me", class = "MAGE", file = "Elwynn", x = 0.5, y = 0.5, c = 2, cx = 0.45, cy = 0.67 } }
+
+local function File(sel)
+	if sel.file then return sel.file end
+	local c = T.world[sel.c]
+	return c and (sel.z == 0 and c.file or c[sel.z][1])
+end
+function T.SelectedFile() return File(T.sel) end
+function GetMapInfo() return File(T.sel) end
+function GetCurrentMapContinent() return T.sel.c or -1 end
+function GetCurrentMapZone() return T.sel.z or 0 end
+function GetCurrentMapDungeonLevel() return 0 end
+function GetPlayerFacing() return T.facing end
+function GetMapZones(c)
+	local out = {}
+	for i, z in ipairs(T.world[c]) do out[i] = z[2] end
+	return unpack(out)
+end
+local function Select(sel)
+	T.selects = T.selects + 1
+	if WorldMapFrame.shown then T.touched = true end
+	T.sel = sel
+end
+function SetMapToCurrentZone() Select({ c = T.where.c, z = T.where.z, file = T.where.file }) end
+function SetMapZoom(c, z)
+	assert(z ~= 0, "SetMapZoom(c, 0)")
+	Select({ c = c, z = z or 0 })
+end
+function GetPlayerMapPosition(unit)
+	local u = T.units[unit]
+	if u and u.file == File(T.sel) then return u.x, u.y end
+	if u and T.sel.c == u.c and T.sel.z == 0 then return u.cx, u.cy end
+	return 0, 0
+end
+function GetNumMapOverlays() return #(T.explored[File(T.sel)] or {}) end
+function GetMapOverlayInfo(i)
+	local o = T.explored[File(T.sel)][i]
+	return "Interface\\WorldMap\\x", o[1], o[2], o[3], o[4]
+end
+function IsInInstance() if T.instance then return 1, "party" end return nil, "none" end
+
+local function Count(kind) local n = 0; while T.units[kind .. (n + 1)] do n = n + 1 end return n end
+function GetNumRaidMembers() return Count("raid") end
+function GetNumPartyMembers() return Count("party") end
+function UnitExists(u) return T.units[u] ~= nil end
+function UnitIsConnected(u) return not T.units[u].offline end
+function UnitIsUnit(a, b) return T.units[a].name == T.units[b].name end
+function UnitName(u) return T.units[u].name end
+function UnitClass(u) return "Class", T.units[u].class end
+
+--------------------------------------------------------------------------------
+-- keys, addons, popups
+--------------------------------------------------------------------------------
+function InCombatLockdown() return T.combat end
+function GetBindingKey(action) return unpack(T.bindings[action] or {}) end
+local function Bindings(fn) assert(not T.combat, "a protected call in combat"); fn(); T.Fire("UPDATE_BINDINGS") end
+function SetOverrideBinding(_, _, key, action) Bindings(function() T.override[key] = action end) end
+function ClearOverrideBindings() Bindings(function() T.override = {} end) end
+function ToggleFrame(frame)
+	assert(not (T.combat and T.protected), "a protected call in combat")
+	if frame:IsShown() then frame:Hide() else frame:Show() end
+end
+function GetNumAddOns() return #T.addons end
+function GetAddOnInfo(i) return T.addons[i].name, T.addons[i].title end
+local function AddOn(which)
+	if type(which) == "number" then return T.addons[which] end
+	for _, a in ipairs(T.addons) do if a.name == which then return a end end
+end
+function IsAddOnLoaded(which) return AddOn(which) and 1 or nil end
+function GetAddOnMetadata(which, field)
+	if which == "OpenMap" then return field == "Version" and "test" or nil end
+	local a = AddOn(which)
+	return a and (field == "Title" and a.title or field == "X-Category" and a.category) or nil
+end
+function UpdateAddOnMemoryUsage() end
+function GetAddOnMemoryUsage() return 2048 end
+function StaticPopup_Show(which, text) T.popups[#T.popups + 1] = { which, text } end
+
+--------------------------------------------------------------------------------
+-- the test's own
+--------------------------------------------------------------------------------
+function T.Fire(event, ...)
+	for _, f in ipairs(T.frames) do
+		if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+	end
+end
+-- every frame's OnUpdate that would run, once
+function T.Tick(dt)
+	dt = dt or 1 / 60
+	T.time = T.time + dt
+	for _, f in ipairs(T.frames) do
+		if f.scripts.OnUpdate then
+			local up, on = f, true
+			while up do on, up = on and up.shown, up.parent end
+			if on then f.scripts.OnUpdate(f, dt) end
+		end
+	end
+end
