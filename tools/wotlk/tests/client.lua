@@ -54,9 +54,9 @@ function Widget:GetEffectiveScale() return self.scale end
 function Widget:GetParent() return self.parent end
 function Widget:SetFrameLevel(v) assert(v >= 0); self.level = v end
 function Widget:GetFrameLevel() return self.level end
-function Widget:SetAllPoints() self.points = { { "ALL" } } end
+function Widget:SetAllPoints(over) self.points = { { "ALL" } }; self.over = over end
 function Widget:ClearAllPoints() self.points = {} end
-function Widget:SetPoint(...) self.points[#self.points + 1] = { ... }; self.point = { ... } end
+function Widget:SetPoint(...) T.points = (T.points or 0) + 1; self.points[#self.points + 1] = { ... }; self.point = { ... } end
 -- the window's place, from its TOPLEFT or CENTER; everything else at the screen's corner
 function Widget:GetLeft()
 	if self ~= OpenMapFrame then return 0 end
@@ -68,7 +68,7 @@ function Widget:GetTop()
 	return self.point[1] == "TOPLEFT" and top + self.point[5] or (top + self.h) / 2
 end
 function Widget:SetAlpha(v) self.alpha = v end
-function Widget:SetVertexColor(r, g, b, a) self.colour = { r, g, b }; self.alpha = a or 1 end
+function Widget:SetVertexColor(r, g, b, a) T.colours = (T.colours or 0) + 1; self.colour = { r, g, b }; self.alpha = a or 1 end
 function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize } end
 function Widget:SetText(text)
 	self.text_ = text
@@ -162,6 +162,9 @@ local function Select(sel)
 	T.selects = T.selects + 1
 	if WorldMapFrame.shown then T.touched = true end
 	T.sel = sel
+	T.overlays = {}
+	for i, o in ipairs(T.explored[File(sel)] or {}) do T.overlays[i] = o end
+	T.Fire("WORLD_MAP_UPDATE")
 end
 function SetMapToCurrentZone() Select({ c = T.where.c, z = T.where.z, file = T.where.file }) end
 function SetMapZoom(c, z)
@@ -174,9 +177,10 @@ function GetPlayerMapPosition(unit)
 	if u and T.sel.c == u.c and T.sel.z == 0 then return u.cx, u.cy end
 	return 0, 0
 end
-function GetNumMapOverlays() return #(T.explored[File(T.sel)] or {}) end
+T.overlays = {}
+function GetNumMapOverlays() return #T.overlays end
 function GetMapOverlayInfo(i)
-	local o = T.explored[File(T.sel)][i]
+	local o = T.overlays[i]
 	return "Interface\\WorldMap\\x", o[1], o[2], o[3], o[4]
 end
 function IsInInstance() if T.instance then return 1, "party" end return nil, "none" end
@@ -201,6 +205,24 @@ function ClearOverrideBindings() Bindings(function() T.override = {} end) end
 function ToggleFrame(frame)
 	assert(not (T.combat and T.protected), "a protected call in combat")
 	if frame:IsShown() then frame:Hide() else frame:Show() end
+end
+-- a key pressed: with Blizzard's map at its full size that map gets it (WorldMapFrame_OnKeyDown), else its action runs.
+-- (GetBindingFromClick finds override bindings first)
+T.full = true
+local function Resolve(key)
+	if T.override[key] then return T.override[key] end
+	for action, keys in pairs(T.bindings) do
+		for _, k in ipairs(keys) do if k == key then return action end end
+	end
+end
+function GetBindingFromClick(key) return Resolve(key) end
+WorldMapFrame.scripts.OnKeyDown = function(_, key)
+	if GetBindingFromClick(key) == "TOGGLEWORLDMAP" then ToggleFrame(WorldMapFrame) end
+end
+function T.Press(key)
+	if WorldMapFrame.shown and T.full then return WorldMapFrame.scripts.OnKeyDown(WorldMapFrame, key) end
+	local action = Resolve(key)
+	if action == "OPENMAP_TOGGLE" then OpenMap_Toggle() elseif action == "TOGGLEWORLDMAP" then ToggleFrame(WorldMapFrame) end
 end
 function GetNumAddOns() return #T.addons end
 function GetAddOnInfo(i) return T.addons[i].name, T.addons[i].title end

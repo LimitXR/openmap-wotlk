@@ -223,10 +223,10 @@ class Exploring(wow.Game):
         before = self.T.selects
         self.T.Fire("UI_INFO_MESSAGE", "Discovered: Goldshire")
         self.T.Fire("ZONE_CHANGED")
-        self.tick(1)
+        self.tick(1)                                                # (its list is only new once it's selected again)
         self.assertTrue(self.ns.Explored.Has("Elwynn", key))
         self.assertTrue(self.ns.Explored.Any("Elwynn"))
-        self.assertEqual(self.T.selects, before)
+        self.assertEqual((self.T.selects, self.T.SelectedFile()), (before + 1, "Elwynn"))
         self.assertTrue(self.g.OpenMapCharDB.explored.Elwynn[key])
 
     def test_everything_is_read_once(self):
@@ -288,6 +288,60 @@ class Opening(wow.Game):
         self.do("T.where = { c = 1, z = 3 }")
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
+
+    def test_the_key_closes_blizzards_map(self):
+        for full in (True, False):
+            for combat in ("before", "after", None):
+                with self.subTest(full=full, combat=combat):
+                    self.start()
+                    self.T.full = full
+                    if combat == "before":
+                        self.T.Fire("PLAYER_REGEN_DISABLED")
+                        self.T.combat = True
+                    self.ns.Open.Blizzard()
+                    if combat == "after":
+                        self.T.Fire("PLAYER_REGEN_DISABLED")
+                        self.T.combat = True
+                    self.assertTrue(self.blizzard())
+                    self.T.Press("M")
+                    self.assertFalse(self.blizzard())
+                    self.assertFalse(self.W.IsOpen())
+                    self.T.Press("M")                       # and then opens OpenMap again
+                    self.assertTrue(self.W.IsOpen())
+                    self.T.Press("M")
+                    self.assertFalse(self.W.IsOpen())
+
+    def test_blizzards_map_keeps_its_key_in_combat_if_protected(self):
+        self.start("T.protected = true")
+        self.ns.Open.Blizzard()
+        self.T.Fire("PLAYER_REGEN_DISABLED")
+        self.assertEqual(self.bound(), {})
+
+    def test_a_fight_begins_and_ends_with_blizzards_map_open(self):
+        self.start()
+        self.ns.Open.Blizzard()
+        self.assertEqual(self.bound(), {})
+        self.T.Fire("PLAYER_REGEN_DISABLED")
+        self.T.combat = True
+        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
+        self.T.combat = False
+        self.T.Fire("PLAYER_REGEN_ENABLED")
+        self.assertEqual(self.bound(), {})
+        self.T.Press("M")
+        self.assertFalse(self.blizzard())
+        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
+
+    def test_the_zone_is_not_known_yet_at_login(self):
+        self.start("T.where = { c = 0, z = 0 }")
+        self.assertEqual(self.bound(), {})
+        self.do("T.where = { c = 2, z = 1 }")
+        self.tick(1.5)
+        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
+        self.open()
+        self.assertTrue(self.ns.Units.arrow.shown)
+        self.start("T.where = { c = 0, z = 0 }")                    # a place with no map at all isn't asked about for ever
+        self.tick(30)
+        self.assertLess(self.T.selects, 20)
 
     def test_a_map_always_opens(self):
         self.start("T.instance, T.combat, T.protected = true, true, true; T.where = { file = 'Stratholme' }")

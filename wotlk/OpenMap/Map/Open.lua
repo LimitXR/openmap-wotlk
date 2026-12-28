@@ -36,10 +36,13 @@ local function HasKey()
 	return not Open.Rival()
 end
 
--- takes or gives back the world map's keys, as things stand; in combat it has to wait
+-- takes or gives back the world map's keys, as things stand; in combat it has to wait. Blizzard's map has them
+-- back while it's open: at its full size it takes the keyboard, and closes only for a key that's its own.
+local fight = false          -- one is on, or about to begin: what's set then has to do until it ends
 function Open.Update()
 	if InCombatLockdown() then return end
-	local keys = HasKey() and ns.Position.InWorld() and { GetBindingKey("TOGGLEWORLDMAP") } or {}
+	local theirs = WorldMapFrame:IsShown() and not (fight and not WorldMapFrame:IsProtected())
+	local keys = HasKey() and not theirs and ns.Position.InWorld() and { GetBindingKey("TOGGLEWORLDMAP") } or {}
 	local want = table.concat(keys, " ")
 	if want == bound then return end
 	bound = want
@@ -94,13 +97,22 @@ StaticPopupDialogs.OPENMAP_RIVAL = {
 	noCancelOnEscape = 1,
 }
 
+WorldMapFrame:HookScript("OnShow", Open.Update)
+WorldMapFrame:HookScript("OnHide", Open.Update)
+-- (opened in combat, while the key can't be given back)
+WorldMapFrame:HookScript("OnKeyDown", function(_, key)
+	if WorldMapFrame:IsShown() and GetBindingFromClick(key) == ACTION then Open.Blizzard() end
+end)
+
 ns.OnSetting("mapAddon", Open.Update)
 ns.Position.OnMoved(Open.Update)
 local asked = false
 owner:RegisterEvent("PLAYER_ENTERING_WORLD")
 owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+owner:RegisterEvent("PLAYER_REGEN_DISABLED")     -- (the last moment before keys can't be bound)
 owner:RegisterEvent("UPDATE_BINDINGS")
 owner:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_REGEN_DISABLED" then fight = true elseif event == "PLAYER_REGEN_ENABLED" then fight = false end
 	Open.Update()
 	if event == "PLAYER_ENTERING_WORLD" and not asked then
 		asked = true

@@ -121,6 +121,20 @@ class Unexplored(wow.Game):
         self.tick(1)
         self.assertEqual(self.shades(), [])
 
+    def test_moving_the_map_only_moves_the_shades(self):
+        self.start()
+        self.open()
+        cost = {}
+        for how in ("dark", "hide"):
+            self.ns.Set("unexplored", how)
+            self.look(501, 334, 0, 3)
+            self.T.points, self.T.colours = 0, 0
+            self.W.Redraw()
+            self.tick()
+            cost[how] = self.T.points
+            self.assertEqual(self.T.colours, 0)
+        self.assertEqual(cost["hide"], cost["dark"])                # (the shades over a shade go with it)
+
     def test_exploring_lifts_the_shade(self):
         self.start()
         self.open()

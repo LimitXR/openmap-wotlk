@@ -70,23 +70,24 @@ def main(out, zone, scale, *options):
                 f = f.parent
             return True
 
-        things = [f for f in game.T.frames.values() if visible(f) and f.point and (f.kind == "Texture" and f.file or f.backdrop and "Media" in f.backdrop.bgFile)]
+        things = [f for f in game.T.frames.values() if visible(f) and (f.over or f).point and (f.kind == "Texture" and f.file or f.backdrop and "Media" in f.backdrop.bgFile)]
         for f in sorted(things, key=lambda f: f.level if f.backdrop else f.parent.level):
-            at = list(f.point.values())
+            colour = np.array(list(f.colour.values())) if f.colour else np.ones(3)
+            place = f.over if f.kind == "Texture" and f.over else f
+            at, w, h = list(place.point.values()), place.w, place.h
             if not f.backdrop and f.parent.level > game.ns.Layers.top + 1:
                 continue
             x, y = at[3], -at[4]
             if at[0] == "CENTER":
-                x, y = x - f.w / 2, y - f.h / 2
+                x, y = x - w / 2, y - h / 2
             if f.backdrop:
                 n = f.backdrop.tileSize
                 put(image(f.backdrop.bgFile), x, y, f.w, f.h, 0, f.w / n, 0, f.h / n, 1, 1, repeat=True)
                 continue
-            colour = np.array(list(f.colour.values())) if f.colour else np.ones(3)
             coord = list(f.coord.values()) if f.coord else [0, 1, 0, 1]
             if len(coord) == 8:                      # (the arrow: as it is facing north)
                 coord = [0, 1, 0, 1]
-            put(image(f.file), x, y, f.w, f.h, *coord, colour, f.alpha)
+            put(image(f.file), x, y, w, h, *coord, colour, f.alpha)
     Image.fromarray((np.clip(canvas, 0, 1) * 255).astype(np.uint8)).save(out)
     print("%s: %d textures, %d failed" % (out, len(things), game.ns.Layers.failed))
 

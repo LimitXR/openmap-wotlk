@@ -91,6 +91,11 @@ function Sheet:Place(tex, view, x0, y0, x1, y1)
 	tex:SetPoint("TOPLEFT", self.frame, "TOPLEFT", px, -py)
 	tex:SetWidth((x1 - x0) * view.scale)
 	tex:SetHeight((y1 - y0) * view.scale)
+	self:Use(tex)
+end
+
+-- shows it where it is
+function Sheet:Use(tex)
 	tex.gen = gen
 	if not self.shown[tex.key] then
 		self.shown[tex.key] = tex
@@ -173,36 +178,60 @@ local function DrawTiles(view, x0, y0, x1, y1)
 	if view.scale >= NEAR_FROM then Draw("near", near, "Tiles") end
 end
 
+-- each zone's shades there still are, worked out once and again when more of it has been explored
+local shades = {}
+ns.Explored.OnChange(function(zone) shades[zone] = nil end)
+
+local function Shades(zone)
+	local list = {}
+	local x0, y0, x1, y1 = ns.Geometry.Rect(zone)
+	local kx, ky = (x1 - x0) / 1002, (y1 - y0) / 668
+	local function Add(file, u, v, l, t, r, b)
+		local keys = {}
+		for n = 1, HIDE_LAYERS do keys[n] = file .. n end
+		list[#list + 1] = { path = MEDIA .. "Fog\\" .. file, keys = keys, u = u, v = v, l = l, t = t, r = r, b = b }
+	end
+	for key, piece in pairs(ns.Fog[zone]) do
+		if key == "border" then
+			if not ns.Explored.Any(zone) then Add(piece[1], 1, 1, piece[2], piece[3], piece[4], piece[5]) end
+		elseif not ns.Explored.Has(zone, key) then
+			local w, h, x, y = key:match("(%d+):(%d+):(%d+):(%d+)")
+			local l, t = x0 + x * kx, y0 + y * ky
+			Add(piece[1], piece[2], piece[3], l, t, l + w * kx, t + h * ky)
+		end
+	end
+	return list
+end
+
 local function DrawFog(view, x0, y0, x1, y1)
 	local how = ns.Get("unexplored")
 	if how == "show" then return end
 	local colour, copies = SHADE, 1
 	if how == "hide" then colour, copies = PAPER, HIDE_LAYERS end
-	local function Put(file, u, v, l, t, r, b)
-		if l >= x1 or r <= x0 or t >= y1 or b <= y0 then return end
-		for n = 1, copies do
-			local tex = fog:Get(file .. n, MEDIA .. "Fog\\" .. file, 1)
-			if tex then
-				tex:SetTexCoord(0, u, 0, v)
-				tex:SetVertexColor(colour[1], colour[2], colour[3])
-				fog:Place(tex, view, l, t, r, b)
-			end
+	for zone in pairs(ns.Fog) do
+		local list = shades[zone]
+		if not list then
+			list = Shades(zone)
+			shades[zone] = list
 		end
-	end
-	for zone, pieces in pairs(ns.Fog) do
-		local zx0, zy0, zx1, zy1 = ns.Geometry.Rect(zone)
-		local kx, ky = (zx1 - zx0) / 1002, (zy1 - zy0) / 668
-		local b = pieces.border
-		if not ns.Explored.Any(zone) then Put(b[1], 1, 1, b[2], b[3], b[4], b[5]) end
-		if zx0 < x1 and zx1 > x0 and zy0 < y1 and zy1 > y0 then
-			for key, piece in pairs(pieces) do
-				if key ~= "border" and not ns.Explored.Has(zone, key) then
-					if not piece.w then
-						local w, h, x, y = key:match("(%d+):(%d+):(%d+):(%d+)")
-						piece.w, piece.h, piece.x, piece.y = tonumber(w), tonumber(h), tonumber(x), tonumber(y)
+		for _, s in ipairs(list) do
+			if s.l < x1 and s.r > x0 and s.t < y1 and s.b > y0 then
+				local first
+				for n = 1, copies do
+					local tex = fog:Get(s.keys[n], s.path, 1)
+					if not tex then break end
+					if tex.how ~= how then
+						tex.how = how
+						tex:SetTexCoord(0, s.u, 0, s.v)
+						tex:SetVertexColor(colour[1], colour[2], colour[3])
+						if first then tex:SetAllPoints(first) end
 					end
-					local l, t = zx0 + piece.x * kx, zy0 + piece.y * ky
-					Put(piece[1], piece[2], piece[3], l, t, l + piece.w * kx, t + piece.h * ky)
+					if first then
+						fog:Use(tex)         -- (lies over the first, and goes where it goes)
+					else
+						first = tex
+						fog:Place(tex, view, s.l, s.t, s.r, s.b)
+					end
 				end
 			end
 		end

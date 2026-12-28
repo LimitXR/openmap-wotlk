@@ -47,7 +47,8 @@ end
 function Position.Home()
 	if stale and Position.CanSelect() then
 		SetMapToCurrentZone()
-		home, stale = GetMapInfo(), false
+		home = GetMapInfo()
+		stale = false
 		if home and GetCurrentMapZone() > 0 then index[home] = { GetCurrentMapContinent(), GetCurrentMapZone() } end
 	end
 	return home
@@ -127,6 +128,8 @@ end
 
 -- fn() with a zone's map selected; false if that can't be done now
 function Position.On(name, fn)
+	-- (what the client says of a map is from when it was selected: the player's own is selected anew)
+	if name == home and GetMapInfo() == name and Position.CanSelect() then SetMapToCurrentZone() end
 	if GetMapInfo() == name then
 		fn()
 		return true
@@ -144,10 +147,31 @@ local moved = {}
 -- fn() when the player may be on another map
 function Position.OnMoved(fn) moved[#moved + 1] = fn end
 
-local function Moved()
+-- logging in, the client may not know the map yet: asked again a few times
+local RETRY, TRIES = 1, 10
+local retry = CreateFrame("Frame")
+retry:Hide()
+local wait, tries = 0, 0
+
+local function FindHome()
 	stale = true
 	Position.Home()
 	for _, fn in ipairs(moved) do fn() end
+	if not home and not stale and tries < TRIES then
+		wait, tries = RETRY, tries + 1
+		retry:Show()
+	else
+		retry:Hide()
+	end
+end
+retry:SetScript("OnUpdate", function(_, dt)
+	wait = wait - dt
+	if wait <= 0 and Position.CanSelect() then FindHome() end
+end)
+
+local function Moved()
+	tries = 0
+	FindHome()
 end
 
 local events = CreateFrame("Frame")
