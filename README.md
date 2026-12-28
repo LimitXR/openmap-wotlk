@@ -45,7 +45,7 @@ python tools/wotlk/package.py "<your client>/Interface/AddOns"
 
 Pull requests are welcome, and so is a screenshot of a spot that looks off. [wotlk/README.md](wotlk/README.md) says how to build and test the port. Please don't report 3.3.5a problems to the original project: they're this fork's.
 
-Playing WoW Forever? Get [the original](https://github.com/openmap-world/openmap). To support its author, there's their [Ko-fi](https://ko-fi.com/jigrobbulus).
+Playing WoW Forever? Get [the original](https://github.com/openmap-world/openmap).
 
 ## About Claude
 
