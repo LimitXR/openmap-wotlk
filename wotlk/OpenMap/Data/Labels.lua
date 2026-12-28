@@ -10,7 +10,7 @@ ns.Labels = {
 		{ "en_1", "land", 95.50, 378.04, 2, 1 },   -- Kalimdor
 		{ "en_2", "land", 639.53, 363.44, 3, 1 },   -- Eastern Kingdoms
 		{ "en_3", "land", 383.88, 93.05, 2, 1 },   -- Northrend
-		{ "en_4", "sea", 2.00, 269.54, 1, 1 },   -- The Veiled Sea
+		{ "en_4", "sea", 4.30, 269.54, 1, 1 },   -- The Veiled Sea
 		{ "en_5", "sea", 507.15, 242.63, 1, 1 },   -- The Great Sea
 		{ "en_6", "sea", 854.75, 255.39, 2, 1 },   -- The Forbidding Sea
 	},
@@ -18,7 +18,7 @@ ns.Labels = {
 		{ "es_1", "land", 95.50, 378.04, 2, 1 },   -- Kalimdor
 		{ "es_2", "land", 639.53, 363.44, 3, 1 },   -- Reinos del Este
 		{ "es_3", "land", 383.88, 93.05, 2, 1 },   -- Rasganorte
-		{ "es_4", "sea", 2.00, 269.54, 1, 1 },   -- Mar de la Bruma
+		{ "es_4", "sea", 6.09, 269.54, 1, 1 },   -- Mar de la Bruma
 		{ "es_5", "sea", 497.18, 270.88, 1, 1 },   -- Mare Magnum
 		{ "es_6", "sea", 878.64, 280.90, 1, 1 },   -- Mar Adusto
 	},

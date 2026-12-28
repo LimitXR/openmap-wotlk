@@ -91,6 +91,22 @@ class Seams(unittest.TestCase):
         self.assertTrue(near[:, 30 * F - 1:30 * F + 1].all())
         self.assertFalse(near[:, :20 * F].any() or near[:, 40 * F:].any())
 
+    def test_mountains_lie_along_a_rim_with_no_straight_edge(self):
+        got = made.rims((60 * F, 60 * F), ((30, 10, 30, 50, 1.5),))
+        self.assertGreater(got[12 * F:48 * F, 30 * F - 1:30 * F + 1].min(), 0.95)
+        self.assertEqual(got[:, :26 * F].max(), 0)
+        self.assertEqual(got[:7 * F].max(), 0)
+        ends = (got[12 * F:48 * F] > 0.5).argmax(1)
+        self.assertGreater(np.ptp(ends), F // 2)
+
+    def test_the_colours_either_side_of_it_run_into_each_other_in_bends(self):
+        x = np.mgrid[0:60 * F, 0:60 * F][1]
+        two = np.where((x < 30 * F)[..., None], (0.2, 0.25, 0.15), (0.45, 0.25, 0.12)).astype(np.float32)
+        got = made.wandering(two, made.rims((60 * F, 60 * F), ((30, 0, 30, 60, 2),)))
+        ends = (got[..., 0] > 0.32).argmax(1)
+        self.assertGreater(np.ptp(ends), F)
+        np.testing.assert_array_equal(got[:, :24 * F], two[:, :24 * F])
+
     def test_painted_ground_takes_the_colours_of_the_terrain_by_it(self):
         paint, terrain = np.full((1, 3, 3), (0.6, 0.4, 0.1), np.float32), np.full((1, 3, 3), (0.3, 0.3, 0.25), np.float32)
         got = ground.matched(paint * 1.1, paint, terrain, np.array([[0, 30, 1000]], np.float32))[0]
@@ -103,6 +119,26 @@ class Seams(unittest.TestCase):
         got = made.shown(rgb, np.ones((2, 2, 3), np.float32))[0, 0]
         self.assertLess(got[1] - got[0], 0.6)
         self.assertGreater(got[1], got[0])
+
+    def test_a_step_in_the_coast_goes_as_painted(self):
+        F = made.F
+        x = np.broadcast_to((np.arange(40 * F) + 0.5) / F, (40 * F, 40 * F))
+        painted = 20 - x                                  # (the painted coast is straight, at 20)
+        land = x < 14
+        land[:20 * F] = x[:20 * F] < 20                   # (the terrain's drops back 6 units at row 20)
+        got = made.as_painted(land, painted, ((10, 30, 20, 32),)).sum(1) / F
+        self.assertEqual((got[0], got[-1]), (20, 14))
+        self.assertLess(np.abs(np.diff(got)).max(), 0.6)
+        self.assertTrue((made.as_painted(land, painted, ()) == land).all())
+
+    def test_a_bay_is_seen_as_far_as_its_floor_goes(self):
+        F = made.F
+        height = np.full((40 * F, 60 * F), -20.0, np.float32)
+        height[:, 40 * F:] = -400                         # (past there swimmers tire)
+        got = made.bays(height, (((5, 5), (55, 5), (55, 35), (5, 35)),))
+        self.assertTrue(np.allclose((got[20 * F, 30 * F], got[20 * F, 45 * F], got[20 * F, 2 * F]), (1, 0, 0), atol=0.01))
+        self.assertEqual(made.ground.covered(np.array([-9.0]), np.array([0]), np.array([255]))[0], 0)
+        self.assertEqual(made.ground.covered(np.array([-9.0]), np.array([0]), np.array([0]))[0], 1)
 
 
 if __name__ == "__main__":

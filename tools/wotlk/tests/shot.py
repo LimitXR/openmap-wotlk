@@ -150,7 +150,7 @@ class Shot:
             x = l if fs.justify == "LEFT" else r - wide if fs.justify == "RIGHT" else (l + r - wide) / 2
             for bit, colour in line:
                 fill = tuple(int(255 * c) for c in (colour or ink[:3])) + (255,)
-                outline = size > 20
+                outline = size > 20 or fs.font[3] == "OUTLINE"
                 draw.text((x + 1, y + 1), bit, (0, 0, 0, 255), font)
                 draw.text((x, y), bit, fill, font, stroke_width=1 if outline else 0, stroke_fill=(0, 0, 0, 255))
                 x += font.getlength(bit)

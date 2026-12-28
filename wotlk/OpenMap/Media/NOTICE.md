@@ -18,7 +18,10 @@ and `bake.py` write the images.
 - `Names/`: the names of the continents and seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
   in English and Spanish.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.
-- `Cities/`: the city maps, cut down to the city. `Banners/`: the zones' maps' name banners for them (`banners.py`,
+- `Inside/`: Ironforge, the Undercity and the Exodar from inside, for close up: the game's own minimap pictures of their rooms
+  (`textures\Minimap`), put together by `inside.py` where the terrain files say each city stands.
+- `Cities/`: the city maps, cut down to the city, without the names lettered on them, too small to read here, which the addon
+  letters itself (`places.py`, `lettering.py`: mended with pieces of the same map from round each name). `Banners/`: the zones' maps' name banners for them (`banners.py`,
   mostly with the outlines OpenMap traced).
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

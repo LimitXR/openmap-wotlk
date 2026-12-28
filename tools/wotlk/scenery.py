@@ -9,10 +9,10 @@ from PIL import Image
 from scipy import ndimage
 
 # clean stretches of mountains: zone id: boxes in its art (left, top, right, bottom)
-RANGES = {
-    1417: ((330, 40, 720, 190), (770, 250, 895, 540)),            # Arathi Highlands
-    1425: ((40, 470, 540, 620), (385, 80, 570, 195)),             # The Hinterlands
-    1437: ((115, 365, 420, 570), (760, 95, 930, 330)),            # Wetlands
+RANGES = {                              # (nothing on them but mountains: no camp, name, road or water comes along)
+    1417: ((338, 40, 720, 190), (770, 285, 895, 512)),            # Arathi Highlands
+    1425: ((40, 470, 308, 620), (40, 508, 540, 620), (390, 470, 540, 620), (385, 80, 560, 195)),        # The Hinterlands
+    1437: ((224, 365, 420, 570), (115, 446, 420, 570), (760, 95, 874, 268), (760, 156, 930, 268)),      # Wetlands
 }
 BLOCK, LAP = 112, 40                    # px: a piece's side, and how much of it lies over the one before
 TRIES = 700                             # places in the ranges looked at for each piece

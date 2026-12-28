@@ -31,8 +31,12 @@ WOBBLE = ((3.2, 1.5), (0.9, 0.55), (0.35, 0.22))        # a coast's crookedness:
 HATCH = 7.4, 4.6                        # units the wave strokes' picture covers
 HATCH_TO = 2.2, 7.5                     # units off the coast where they're strongest, and where they've gone
 FADE = 70                               # units from the terrain over which what's painted goes back to its own colours
-WORDS = ((272, 213, 283, 218), (185, 467, 193, 472.5), (220, 468, 224, 472))      # names on the zones' maps the terrain would cut in two (units)
-RANGE = 40                              # units south of those names there are mountains to put over them
+WORDS = ((272, 213, 283, 218), (185, 467, 193, 472.5), (220, 468, 224, 472),      # names on the zones' maps the terrain would cut in two (units)
+         (754, 518.6, 769, 522.6, 1), (768.4, 518.6, 776.8, 522.6, -57), (775.8, 534.8, 778.8, 538, 12),        # ... and blank paper by Zul'Gurub
+         (273, 198, 275.6, 200.6, -7), (254, 348, 257, 351.2, -47), (757.8, 197.6, 763, 200.2, 161), (806.2, 95.8, 813.4, 99.4, 87),
+         (85.5, 189.5, 91.5, 192.5, 27), (813.3, 355.6, 818.6, 358.4, -41), (300, 525.2, 304, 529.2, -11), (124.3, 477.5, 126.6, 481.2, -45),
+         (156.6, 309.2, 170, 312, 120), (861, 126.4, 863.6, 131.6, -38), (820.6, 417.4, 824.6, 420, -12), (795, 173, 811, 181.4, 7.5))
+RANGE = 40                              # units south of those there are mountains to put over them, but where it's said
 QUILT = 110                             # a mountain sheet's px for "as light as what's round it"
 WAVE_FILE = os.path.join(bake.run_upstream.REPO, "OpenMap", "Media", "Textures", "Forever", "MapHatch.tga")
 
@@ -202,9 +206,9 @@ def smooth(x, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-def covered(away, hide):
-    """how much of each spot isn't for the terrain, from made.py's: the sea, and ground the game never finished"""
-    return np.maximum(smooth(-away, -0.3, 0.5), hide / 255).astype(np.float32)
+def covered(away, hide, bay=0):
+    """how much of each spot isn't for the terrain, from made.py's: the sea, but for its bays, and ground the game never finished"""
+    return np.maximum(smooth(-away, -0.3, 0.5) * (1 - np.float32(bay) / 255), hide / 255).astype(np.float32)
 
 
 def matched(rgb, paint, terrain, off):
@@ -229,7 +233,7 @@ class Ground:
         self.mottle = np.asarray(Image.open(os.path.join(work, "sea.png")).convert("RGB")).astype(np.float32) / 255
         self.mottle /= self.mottle.mean((0, 1))
         with np.load(os.path.join(work, "made.npz")) as m:            # (made.py's: the land as the game's terrain has it)
-            self.coast_at, self.hide, self.terrain, self.paint, self.off = (m[n] for n in ("away", "hide", "terrain", "paint", "off"))
+            self.coast_at, self.hide, self.terrain, self.paint, self.off, self.bay = (m[n] for n in ("away", "hide", "terrain", "paint", "off", "bay"))
         self.show = ndimage.maximum_filter(np.maximum(self.away, self.coast_at) > 0, size=24 * F)     # (where close up differs)
         self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
         self.holes = np.load(os.path.join(work, "holes.npy"))[0].astype(np.float32)          # (banners.py's)
@@ -312,13 +316,15 @@ class Ground:
         near, off = self.coast(xs, ys, water, self.coast_at)
         painted = -self._at(self.away, xs, ys, F)
         terrain, paint = (self._at(v, xs, ys, F, 1 / 255) for v in (self.terrain, self.paint))
-        for left, top, right, bottom in WORDS:
+        put = np.zeros((*drawn.shape[:2], 1), np.float32)
+        for left, top, right, bottom, *south in WORDS:
             word = np.outer(smooth(-np.abs(ys - (top + bottom) / 2), -(bottom - top) / 2 - 0.6, -(bottom - top) / 2),
                             smooth(-np.abs(xs - (left + right) / 2), -(right - left) / 2 - 0.6, -(right - left) / 2)).astype(np.float32)[..., None]
             if word.any():
-                drawn = drawn * (1 - word) + paint * self.mountains(xs, ys + RANGE) * word
+                put = np.maximum(put, word)
+                drawn = drawn * (1 - word) + paint * self.mountains(xs, ys + (south[0] if south else RANGE)) * word
         land = matched(drawn, paint, terrain, self._at(self.off, xs, ys, F))
-        beach = smooth(painted, -0.4, 0.2)[..., None]
+        beach = smooth(painted, -0.4, 0.2)[..., None] * (1 - put)
         land = land * (1 - beach) + terrain * beach
         edge = np.exp(np.minimum(off, 0) / 0.5)[..., None] * 0.35
         land = land * (1 - edge) + INK * edge
@@ -326,7 +332,7 @@ class Ground:
         line = np.exp(-(off / 0.13) ** 2)[..., None] * 0.7
         rgb = near * (1 - there) + land * there
         rgb = rgb * (1 - line) + INK * line
-        cover = np.maximum(smooth(off, -0.3, 0.5), self._at(self.hide, xs, ys, F, 1 / 255))
+        cover = np.maximum(smooth(off, -0.3, 0.5) * (1 - self._at(self.bay, xs, ys, F, 1 / 255)), self._at(self.hide, xs, ys, F, 1 / 255))
         return np.clip(rgb, 0, 1).astype(np.float32), cover
 
     def far_sea(self, xs, ys):

@@ -18,7 +18,7 @@ import struct
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,9 +38,36 @@ SCRAP = 150                             # square units: less finished ground tha
 SHUT = {616}                            # Hyjal: not open in 3.3.5a
 # by hand (units: left, top, right, bottom). Not to be seen: Dire Maul, whose buildings the minimap has with their
 # roofs off, a builder's testing ground south of Silverpine, odd ends west and south of Silithus, the stepped rim of
-# the Shimmering Flats, stepped plates between Feralas and Thousand Needles, and plates by Stormwind and Stranglethorn
+# the Shimmering Flats, stepped plates between Feralas and Thousand Needles, plates by Stormwind and Stranglethorn, the
+# dark steps and the flat ground over Orgrimmar, and narrow brown plates in Feralas's west
 UNSEEN = ((156, 447, 184, 480), (181, 449, 191, 461), (686, 290, 712, 306), (136, 544, 148, 557), (160, 565, 180, 584), (293, 473, 300, 506),
-          (191, 451, 197, 456), (194, 459, 203, 463), (219, 471, 223, 475), (714, 444, 724, 452), (756, 549, 782, 562))
+          (191, 451, 197, 456), (194, 459, 203, 463), (219, 471, 223, 475), (714, 444, 724, 452), (756, 549, 782, 562),
+          (284, 324, 295.4, 330.6), (282.6, 331, 285.2, 334.4), (295, 321.6, 303, 324),
+          (127.2, 431, 130, 439.5), (150.6, 486.5, 153.4, 510), (147, 502.5, 151, 510.5), (174, 494.5, 178.6, 499.5), (170, 508, 179, 510), (762.4, 517.2, 766, 518.8),
+          # flat plates: north of Moonglade, between Darkshore and Felwood, by Desolace's east, the Barrens' north, south of
+          # Dustwallow, off Eversong's east, and between the Hinterlands and the Plaguelands and Arathi
+          (241, 184, 263.3, 191.3), (262.5, 190, 266, 197), (203.8, 229.5, 206.6, 235.5), (201.2, 234, 204.4, 242), (199.8, 241, 202.6, 258.5),
+          (212.3, 219, 227.5, 222.4), (211.8, 221, 214.6, 226.5), (180.6, 392.6, 184.2, 395.6), (252.8, 341.3, 256.4, 345.6),
+          (273, 491.6, 283.5, 494.2), (861.6, 119.5, 868, 141), (796.5, 246, 809, 248.4), (778.5, 273.5, 790, 281), (743, 408.2, 746.2, 411))
+# straight edges the game's squares leave in finished ground, which mountains go along (units: from, to, half their width):
+# round Zul'Gurub, but for its road, and Duskwood's east; between the Badlands and the Searing Gorge; Feralas's north and west
+RIMS = ((756, 520.6, 779, 520.4, 1.9), (756.2, 521, 756.6, 531.5, 1.3), (757, 537, 757.4, 542, 0.9), (757.8, 542, 761, 548.6, 1.5), (778.4, 521, 778, 549, 1.4), (765.8, 510, 765.8, 518.5, 1),
+        (761, 548.6, 778, 548.6, 1.3), (776.8, 412, 776.8, 432, 2), (127.5, 431, 160, 430.8, 1.5), (128, 439, 128, 460, 0.9), (128, 459.6, 142, 459.8, 1),
+        (173.7, 484, 174, 508, 0.9), (150, 510.6, 174, 510.8, 1.1),
+        # the Stonetalon Mountains and Ashenvale, Desolace and Mulgore, Dustwallow and Thousand Needles, the Shimmering Flats' east
+        (157, 310.6, 170.5, 310.6, 1.1), (170.7, 310.6, 170.8, 319, 1.3), (174, 330.8, 181, 331.4, 1.2), (185, 337, 185, 345, 0.7), (186, 337.2, 213.5, 337.2, 1.1),
+        (213.8, 337, 213.9, 349, 1.1), (180.2, 392, 180.4, 405, 0.8), (262, 489.8, 273, 492.3, 1), (296.2, 507, 296.2, 518.6, 1.2))
+# seas with places in them, which aren't covered up as the open sea is, between their headlands (corners, units): Azshara's
+# Bay of Storms, as far as it can be swum, and Stormwind's harbour
+BAYS = (((318, 272), (366, 278), (371, 283), (368, 288), (364.5, 291), (362, 297), (362, 312), (359, 322), (353, 324), (340, 322), (318, 316)),
+        ((697, 449), (708, 446), (708, 466), (697, 464), (694, 456)))
+BAY_EDGE = 4                            # units: how gently they end
+FLOOR = -100                            # yards: the sea floor falls away past that, where swimmers tire
+COAST_IN = 6                            # units: how far in the painted coast is by the time the terrain has its own again
+WANDER = 2.2                            # units the colours either side of one bend into each other
+# where the terrain stops dead at the edge of the Ghostlands' own map and leaves a step in the coast: there it goes as it's
+# painted, and by degrees back to its own (units: left, right, the row it stops at, the row it's its own again)
+COASTS = ((794, 808, 178, 169), (866, 882, 188.5, 203))
 # finished, though the plates lie right by them: the rocks of Karazhan, and Tanaris's southern hills and beach
 SEEN = ((775, 526, 797, 549), (244, 572, 298, 612))
 # straight by design, and no cut between zones: Quel'Danas and Eversong, the Dead Scar, Orgrimmar
@@ -162,6 +189,57 @@ def meeting(zones):
     return ndimage.maximum_filter(zones, size) != ndimage.minimum_filter(zones, size)
 
 
+def as_painted(land, painted, lines=COASTS):
+    """the land, with the painted coast's (painted: units in from it) where the terrain's has a step"""
+    out = land.copy()
+    for left, right, start, end in lines:
+        rows = np.arange(int(min(start, end) * F), int(max(start, end) * F))
+        part = np.abs((rows + 0.5) / F - start) / abs(end - start)
+        box = slice(rows[0], rows[-1] + 1), slice(int(left * F), int(right * F))
+        out[box] |= painted[box] > (part * COAST_IN)[:, None]
+    return out
+
+
+def bays(height, shapes=BAYS):
+    """how much of each spot is such a sea, or its coast (0..1)"""
+    out = Image.new("L", height.shape[::-1])
+    for shape in shapes:
+        ImageDraw.Draw(out).polygon([(x * F, y * F) for x, y in shape], fill=1)
+    inside = ndimage.distance_transform_edt(np.asarray(out)) / F
+    shallow = ndimage.gaussian_filter((height > FLOOR).astype(np.float32), 0.7 * F)
+    return (ground.smooth(ndimage.gaussian_filter(inside, F), 0, BAY_EDGE) * ground.smooth(shallow, 0.35, 0.75)).astype(np.float32)
+
+
+def rims(shape, lines=RIMS):
+    """how much each spot is on one of those edges (0..1), as wide as said, crookedly"""
+    out = np.zeros(shape, np.float32)
+    bend = ground.noise(shape, 2.4 * F, 34) * 0.45 + ground.noise(shape, 0.8 * F, 35) * 0.25
+    for x0, y0, x1, y1, half in lines:
+        far = half + 2
+        top, left = max(0, int((min(y0, y1) - far) * F)), max(0, int((min(x0, x1) - far) * F))
+        box = slice(top, int((max(y0, y1) + far) * F)), slice(left, int((max(x0, x1) + far) * F))
+        y, x = np.mgrid[box[0].start:min(box[0].stop, shape[0]), box[1].start:min(box[1].stop, shape[1])]
+        x, y = (x + 0.5) / F - x0, (y + 0.5) / F - y0
+        along = np.clip((x * (x1 - x0) + y * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
+        off = np.hypot(x - along * (x1 - x0), y - along * (y1 - y0))
+        out[box] = np.maximum(out[box], 1 - ground.smooth(off - half - np.clip(bend[box], -0.3 * half, 1) * min(1, half), -0.3, 0.5))
+    return out
+
+
+def wandering(rgb, rim):
+    """colours whose straight edges under a rim are bent as a range of hills would be"""
+    shape = rim.shape
+    much = ndimage.gaussian_filter(ndimage.maximum_filter(rim, footprint=disk(1)), 0.5 * F) * (ndimage.maximum_filter(rim, 4 * F) > 0) * WANDER * F
+    y, x = np.nonzero(much > 0.01)
+    if not len(y):
+        return rgb
+    dx, dy = (np.clip(ground.noise(shape, 3.0 * F, n) * 0.7 + ground.noise(shape, 1.1 * F, n + 1) * 0.35, -1, 1)[y, x] * much[y, x] for n in (36, 38))
+    out = rgb.copy()
+    for c in range(3):
+        out[y, x, c] = ndimage.map_coordinates(rgb[..., c], [y + dy, x + dx], order=1, mode="nearest")
+    return out
+
+
 def shown(rgb, tint):
     """the terrain as Terrain.lua shows it"""
     rgb = rgb * tint
@@ -245,7 +323,7 @@ def run(folder, work):
     lab, size = pieces(dark)
     void = shut | ~got["seen"] | (dark & (size > 12)[lab])
     for x0, y0, x1, y1 in UNSEEN:
-        void[y0 * F:y1 * F, x0 * F:x1 * F] = True
+        void[int(y0 * F):int(y1 * F), int(x0 * F):int(x1 * F)] = True
     for x0, y0, x1, y1 in SEEN:
         box = slice(y0 * F, y1 * F), slice(x0 * F, x1 * F)
         got["things"][box] |= got["layers"][box] > 1
@@ -254,7 +332,7 @@ def run(folder, work):
     land = ~sea & (made | (painted > -0.8))
     land = opened(ndimage.binary_fill_holes(land), 0.5)
     lab, size = pieces(land)
-    land &= (size > 2)[lab]
+    land = as_painted(land & (size > 2)[lab], painted)
     away = ndimage.gaussian_filter((ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)).astype(np.float32) / F, 1.2)
 
     # its edge is made crooked, as the coasts are
@@ -276,7 +354,9 @@ def run(folder, work):
     for x0, y0, x1, y1 in PLAIN:
         cut[y0 * F:y1 * F, x0 * F:x1 * F] = 0
     hide = np.maximum(hide, cut * np.clip(1 + 0.35 * ground.noise(made.shape, 1.1 * F, 33), 0.3, 1.2))
-    np.savez(os.path.join(work, "made.npz"), away=away, hide=np.round(np.clip(hide, 0, 1) * 255).astype(np.uint8),
+    rim = rims(made.shape) * land
+    hide, terrain = np.maximum(hide, rim), wandering(terrain, rim)
+    np.savez(os.path.join(work, "made.npz"), away=away, bay=np.round(bays(got["height"]) * 255).astype(np.uint8), hide=np.round(np.clip(hide, 0, 1) * 255).astype(np.uint8),
              terrain=np.round(np.clip(terrain, 0, 1) * 255).astype(np.uint8), paint=np.round(np.clip(paint, 0, 1) * 255).astype(np.uint8),
              off=np.minimum(ndimage.distance_transform_edt(~sure) / F, 250).astype(np.uint8))
     print("finished ground: %d square units, covered: %d" % (sure.sum() / F / F, (land & ~made).sum() / F / F))

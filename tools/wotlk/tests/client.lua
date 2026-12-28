@@ -123,7 +123,7 @@ end
 function Widget:SetAlpha(v) self.alpha = v end
 function Widget:SetVertexColor(r, g, b, a) T.colours = (T.colours or 0) + 1; self.colour = { r, g, b }; self.alpha = a or 1 end
 function Widget:SetDesaturated(v) self.grey = v and true or false; return 1 end
-function Widget:SetFont(file, size) self.font = { file, size }; return 1 end
+function Widget:SetFont(file, size, flags) self.font = { file, size, flags }; return 1 end
 function Widget:SetTextColor(r, g, b, a) self.ink = { r, g, b, a or 1 } end
 function Widget:SetShadowColor(r, g, b, a) self.shade = { r, g, b, a or 1 } end
 function Widget:SetShadowOffset(x, y) self.shadeAt = { x, y } end

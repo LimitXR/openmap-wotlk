@@ -242,7 +242,7 @@ class Cities(wow.Game):
         self.start()
         self.ns.Set("terrain", False)
         alpha = self.ns.Layers.CityAlpha
-        self.assertEqual([alpha("Stormwind", s, s) for s in (4, 8, 11, 14, 32)], [0, 0, 0.5, 1, 1])
+        self.assertEqual([alpha("Stormwind", s, 1) for s in (4, 8, 11, 14, 32)], [0, 0, 0.5, 1, 1])
         self.open()
         self.look(*self.zone("Stormwind"), 16)
         self.assertEqual(len(self.textures("\\Cities\\Stormwind_")), 12)
@@ -271,10 +271,65 @@ class Cities(wow.Game):
         self.tick(1)
         self.assertEqual(self.banners(), {})
 
-    def test_gives_way_to_the_terrain(self):
+    def test_gives_way_to_the_games_own_view(self):
         self.start()
-        self.assertAlmostEqual(self.ns.Layers.CityAlpha("Stormwind", 60, 20), 0.5)
-        self.assertEqual(self.ns.Layers.CityAlpha("Undercity", 60, 20), 1)      # (what's above it isn't the city)
+        alpha = self.ns.Layers.CityAlpha
+        self.near([alpha("Stormwind", 20, t) for t in (11.6, 13.5, 15.25, 17, 23)], [1, 1, 0.5, 0, 0])      # (read first, then seen from above)
+        self.open()
+        least = self.W.view.MinScale(self.W.view)
+        for city in ("Ironforge", "Undercity", "TheExodar"):                 # (the terrain is what's above these)
+            self.look(*self.zone(city), 13 * least)
+            self.assertEqual((len(self.textures("\\Cities\\" + city)), self.textures("\\Inside\\")), (12, []), city)
+            self.look(*self.zone(city), 20 * least)
+            self.assertEqual((self.textures("\\Cities\\" + city), len(self.textures("\\Inside\\" + city))), ([], 12), city)
+        self.look(*self.zone("Stormwind"), 30)
+        self.assertEqual(self.textures("\\Inside\\"), [])
+        self.ns.Set("terrain", False)
+        self.assertEqual((alpha("Stormwind", 32, 23), self.ns.Layers.CityOut(32)), (1, 0))
+
+
+class Places(wow.Game):
+    def names(self, all_=False):
+        """those shown, but for the cities'"""
+        towns = {p[1] for city in self.ns.Cities for p in self.ns.PlaceNames[city].values()}
+        return {f.text_: f for f in self.T.frames.values() if f.kind == "FontString" and f.shown and isinstance(f.half, float) and (all_ or f.text_ not in towns)}
+
+    def at(self, f):
+        return list(f.points[1].values())[-2:]
+
+    def begin(self, unexplored="show"):
+        self.start()
+        self.ns.Set("unexplored", unexplored)
+        self.open()
+
+    def test_come_in_with_the_terrain(self):
+        self.begin()
+        self.look(*self.zone("Westfall"), 8 * self.W.view.MinScale(self.W.view))
+        self.assertEqual(self.names(), {})                                   # (they're painted on the map there)
+        self.look(*self.zone("Elwynn"), 24)
+        self.assertIn("Goldshire", self.names())
+        self.ns.Set("terrain", False)                                        # (a city's are too small to read on its map)
+        self.look(*self.zone("Stormwind"), 20)
+        self.assertEqual(self.names(), {})
+        self.assertIn("Trade District", self.names(True))
+
+    def test_never_over_each_other(self):
+        self.begin()
+        for zone in ("Elwynn", "Alterac", "Stormwind", "SilvermoonCity"):
+            self.look(*self.zone(zone), 24)
+            at = [(*self.at(f), f.GetStringWidth(f)) for f in self.names(True).values()]
+            self.assertGreater(len(at), 3)
+            for i, (x, y, w) in enumerate(at):
+                for x2, y2, w2 in at[:i]:
+                    self.assertTrue(abs(x - x2) >= (w + w2) / 2 or abs(y - y2) >= 13)
+
+    def test_of_what_isnt_explored(self):
+        self.begin("hide")
+        self.look(*self.zone("Westfall"), 24)
+        self.assertEqual(self.names(), {})
+        self.ns.Set("unexplored", "dark")
+        self.tick(1)
+        self.assertLess(self.names()["Sentinel Hill"].alpha, 0.6)
 
 
 class Terrain(wow.Game):

@@ -40,6 +40,16 @@ class Quilting(unittest.TestCase):
         np.testing.assert_array_equal(scenery.quilt(want, [self.source]), scenery.quilt(want, [self.source]))
 
 
+class Ranges(unittest.TestCase):
+    def test_nothing_but_mountains_comes_along(self):
+        """the camps, names, road and waters by them (px of each map's art)"""
+        others = {1417: ((332, 180), (780, 275), (890, 525)), 1425: ((325, 495), (370, 475), (340, 478)), 1437: ((135, 395), (190, 390), (910, 130), (790, 320), (880, 95))}
+        for zone, spots in others.items():
+            for x, y in spots:
+                for x0, y0, x1, y1 in scenery.RANGES[zone]:
+                    self.assertFalse(x0 <= x < x1 and y0 <= y < y1, (zone, x, y))
+
+
 class Paper(unittest.TestCase):
     def test_blank_parchment_is_told_from_drawn_land(self):
         rgb = np.full((300, 600, 3), (0.6, 0.4, 0.15), np.float32)

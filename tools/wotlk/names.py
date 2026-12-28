@@ -28,7 +28,7 @@ TRACK, WIDEST = 0.1, 0.9                    # the least and the most between let
 SPACE = 0.4                                 # a word space, more than that
 STYLE = {                                   # ink, halo, how strong that is
     "land": ((78, 44, 12), (243, 189, 81), 0.85),
-    "sea": ((66, 60, 44), (168, 172, 152), 0.5),
+    "sea": ((78, 44, 12), (243, 189, 81), 0.65),        # (Blizzard letters the seas in the same brown; fainter, as they're smaller)
 }
 # the English is the maps' own; the Spanish client's names for them
 SPANISH = {"Kalimdor": "Kalimdor", "Eastern Kingdoms": "Reinos del Este", "Northrend": "Rasganorte",
@@ -65,9 +65,10 @@ def letter(face, text, places, fade):
             glyphs.append((char.upper(), font, font.getlength(char.upper()) / k))
             first = False
         width, gaps = sum(g[2] for g in glyphs), len(glyphs) - 1
-        track = min(WIDEST * cap, max(TRACK * cap, (x1 - x0 - width) / gaps)) if gaps else 0
-        width += track * gaps
-        rows.append(((x0 + x1) / 2 - width / 2, width, foot, cap, track, glyphs))
+        rows.append((x0, x1, width, gaps, foot, cap, min(WIDEST, max(TRACK, (x1 - x0 - width) / gaps / cap)) if gaps else WIDEST, glyphs))
+    even = min(r[6] for r in rows)          # (one spacing for all its lines: a short word isn't pulled out to a long one's width)
+    rows = [((x0 + x1) / 2 - (width + even * cap * gaps) / 2, width + even * cap * gaps, foot, cap, even * cap, glyphs)
+            for x0, x1, width, gaps, foot, cap, _, glyphs in rows]
     left, right = min(r[0] for r in rows) - PAD, max(r[0] + r[1] for r in rows) + PAD
     top, bottom = min(r[2] - r[3] for r in rows) - PAD, max(r[2] for r in rows) + PAD
     ink = Image.new("L", (round((right - left) * PX) * big, round((bottom - top) * PX) * big))

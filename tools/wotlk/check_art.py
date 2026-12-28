@@ -55,6 +55,7 @@ def check(addon=bake.ADDON, listed=None):
     shaded = set(re.findall(r"^\t(\w+) = \{ border = ", tables["Fog"], re.M))
     wrong += ["%s: no border shade in Fog.lua" % n for n in re.findall(r"^\t(\w+) = ", tables["Fog"], re.M) if n not in shaded]
     want |= {"Cities/%s_%d.blp" % (c, n) for c in re.findall(r"^\t(\w+) = ", tables["Cities"], re.M) for n in range(1, 13)}
+    want |= {"Inside/%s_%d.blp" % (c, n) for c in re.findall(r"^\t(\w+) = \{[^}\n]*inside = true", tables["Cities"], re.M) for n in range(1, 13)}
     want |= {"Banners/%s.blp" % c for c in re.findall(r"^\t(\w+) = \{[^}]*?\n\t\tbanner = ", tables["Cities"], re.M)}
     for n, cols, rows in re.findall(r'\{ "(\w+)", "\w+", [\d.-]+, [\d.-]+, (\d+), (\d+) \}', tables["Labels"]):
         want |= {"Names/%s_%d_%d.blp" % (n, i, j) for i in range(int(cols)) for j in range(int(rows))}

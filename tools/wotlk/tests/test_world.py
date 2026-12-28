@@ -112,6 +112,28 @@ class NamesTest(unittest.TestCase):
         pic, _, _ = names.letter(face, "Mare Magnum", [(10, 30, 40, 16)], "sea")
         self.assertLess(pic[:, [0, 1, -2, -1], 3].max(), 0.2)
 
+    @unittest.skipUnless(os.environ.get("OPENMAP_WOTLK"), "needs a client")
+    def test_the_seas_are_lettered_in_the_continents_ink(self):
+        with names.wow.Client(os.environ["OPENMAP_WOTLK"]) as client:
+            face = client.read("Fonts\\FRIZQT__.TTF")
+        inks = []
+        for fade in ("land", "sea"):
+            pic, _, _ = names.letter(face, "Kalimdor", [(10, 90, 40, 16)], fade)
+            inks.append(pic[pic[..., 3] > 0.9][:, :3].mean(0))
+            light = pic[(pic[..., 3] > 0.1) & (pic[..., 3] < 0.5)][:, :3].mean(0)
+            self.assertGreater(light[0], light[2] * 1.8)                         # (gold, as the paper's: not grey)
+        np.testing.assert_allclose(*inks, atol=0.03)
+
+    @unittest.skipUnless(os.environ.get("OPENMAP_WOTLK"), "needs a client")
+    def test_a_names_lines_are_set_as_wide_as_each_other(self):
+        with names.wow.Client(os.environ["OPENMAP_WOTLK"]) as client:
+            face = client.read("Fonts\\FRIZQT__.TTF")
+        lines = [(10, 60, 20, 10), (10, 60, 40, 10), (10, 60, 60, 10)]
+        pic, left, _ = names.letter(face, "Mar de la Bruma", lines, "sea")
+        wide = [np.flatnonzero((pic[int((f - 8) * names.PX):int(f * names.PX), :, 3] > 0.9).any(0)) for f in (names.PAD + 10, names.PAD + 30, names.PAD + 50)]
+        across = [np.ptp(w) for w in wide]
+        self.assertLess(across[0], across[2] * 0.8)                              # ("Mar" isn't stretched to "Bruma")
+
     def test_every_name_is_on_the_map(self):
         with open(os.path.join(world.bake.DATA, "Labels.lua"), encoding="utf-8") as f:
             text = f.read()

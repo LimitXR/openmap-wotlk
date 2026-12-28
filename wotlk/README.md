@@ -6,6 +6,8 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), ported from
 - Drag to move, wheel to zoom toward the cursor, from Blizzard's world map down to a single camp. Click a zone to go
   into it, right-click to go back out, middle-click to find yourself. The path at the top does the same.
 - Zoomed in, the game's own terrain images come in over the painted map, cut along its coasts.
+  The cities give way to them a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside.
+- The names of the places stay readable up close: zones' as you've explored them, and cities'.
 - Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
 - City maps appear in place as you get closer.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
@@ -38,7 +40,7 @@ if there's one that isn't this port's.
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`): don't edit them by hand.
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`): don't edit them by hand.
 
 ```bash
 python -m unittest discover -s tools/wotlk/tests     # the addon on a stand-in client, and the tools

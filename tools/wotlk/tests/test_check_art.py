@@ -102,6 +102,13 @@ class CheckArtTest(unittest.TestCase):
         os.remove(self.path("Media", "Banners", "Town.blp"))
         self.wrong("Banners/Town.blp", "missing")
 
+    def test_a_city_under_the_ground_without_its_inside(self):
+        self.edit("Cities", "rows = 3,", "rows = 3, inside = true,")
+        os.makedirs(self.path("Media", "Inside"))
+        for n in range(2, 13):
+            bake.blp.write(self.path("Media", "Inside", "Town_%d.blp" % n), solid(200, 256))
+        self.wrong("Inside/Town_1.blp", "missing")
+
     def test_a_zone_without_its_border_shade(self):
         self.edit("Fog", 'border = { "Meadow_border", 1.00, 1.00, 31.00, 31.00 }, ', "")
         os.remove(self.path("Media", "Fog", "Meadow_border.blp"))

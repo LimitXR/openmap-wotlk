@@ -14,9 +14,9 @@ local AHEAD = 6                              -- units past the view the fine pic
 local NEAR_FROM = 5                          -- the scale from which the fine pictures are used
 -- ... where a city's map comes in, and where its zone's name banner for it goes; and those of the early ones
 local CITY, CITY_EARLY = { 8, 14, 9.5, 15 }, { 4, 10, 10, 17 }
-local CITY_MIX = 0.5                         -- the most of it left where the terrain has taken over
+local CITY_OUT = { 13.5, 17 }                -- times the whole map's view a city's map gives way to the terrain at: later than the zones'
 local SHORE_IN = 0.2                         -- the terrain's share of the map by which its shore is all in
-local BURIED = { Ironforge = true, Undercity = true, TheExodar = true }    -- (their terrain is what's above them)
+local PLACES_IN = { 0.5, 0.8 }               -- ... and between which the zones' places' names come in, as the painted ones go
 local BUDGET = 16                            -- what may be loaded in one frame: a 512 px picture costs 4, 256 px 2
 local SHADE = { 13 / 255, 15 / 255, 20 / 255 }
 -- in times the whole map's view: where the continents' maps come in over the world's, then the zones' over those,
@@ -112,7 +112,7 @@ end
 --------------------------------------------------------------------------------
 -- the layers
 --------------------------------------------------------------------------------
-local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, cities, banners, names
+local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, inside, cities, banners, names
 local listed = {}
 
 function Layers.Create(canvas)
@@ -121,10 +121,11 @@ function Layers.Create(canvas)
 	under, underGrey = NewSheet(canvas, 6, 120), NewSheet(canvas, 7, 120)
 	over, overGrey = NewSheet(canvas, 8, 60), NewSheet(canvas, 9, 60)
 	shore = NewSheet(canvas, 10, 60)
-	fog, cities = NewSheet(canvas, 11), NewSheet(canvas, 12)
-	banners = NewSheet(canvas, 13)
-	names = NewSheet(canvas, 14)
-	Layers.top = canvas:GetFrameLevel() + 15
+	fog, inside, cities = NewSheet(canvas, 11), NewSheet(canvas, 12), NewSheet(canvas, 13)
+	banners = NewSheet(canvas, 14)
+	names = NewSheet(canvas, 15)
+	ns.Places.Create(canvas, 15)
+	Layers.top = canvas:GetFrameLevel() + 16
 	for kind, t in pairs(ns.Tiles) do
 		listed[kind] = {}
 		for _, key in ipairs(t.list) do listed[kind][key] = true end
@@ -270,17 +271,21 @@ local function DrawFog(view, zones, x0, y0, x1, y1)
 	end
 end
 
+-- how much of the game's own view there is in the cities, whose maps stay longer than the zones'
+function Layers.CityOut(times)
+	return ns.Get("terrain") and Ramp(times, CITY_OUT) or 0
+end
+
+local function CityIn(name, scale) return Ramp(scale, ns.Cities[name].early and CITY_EARLY or CITY) end
+
 function Layers.CityAlpha(name, scale, times)
-	local at = ns.Cities[name].early and CITY_EARLY or CITY
-	local alpha = math.max(0, math.min(1, (scale - at[1]) / (at[2] - at[1])))
-	if BURIED[name] then return alpha end
-	return alpha * (1 - (1 - CITY_MIX) * math.min(1, ns.Terrain.Mix(times) / 0.85))
+	return CityIn(name, scale) * (1 - Layers.CityOut(times))
 end
 
 -- how much of its zone's banner for it shows, however far out
 function Layers.BannerAlpha(name, scale)
 	local at = ns.Cities[name].early and CITY_EARLY or CITY
-	return 1 - math.max(0, math.min(1, (scale - at[3]) / (at[4] - at[3])))
+	return 1 - Ramp(scale, { at[3], at[4] })
 end
 
 local function DrawBanners(view, zones, x0, y0, x1, y1)
@@ -306,20 +311,27 @@ local function DrawBanners(view, zones, x0, y0, x1, y1)
 	end
 end
 
+local function DrawCity(view, sheet, folder, name, c, alpha)
+	local w, h = (c[3] - c[1]) * 256 / 1002, (c[4] - c[2]) * 256 / 668
+	for n = 0, c.cols * c.rows - 1 do
+		local file = name .. "_" .. (n + 1)
+		local tex = sheet:Get(file, MEDIA .. folder .. "\\" .. file, 2)
+		if tex then
+			local l, t = c[1] + n % c.cols * w, c[2] + math.floor(n / c.cols) * h
+			tex:SetAlpha(alpha)
+			sheet:Place(tex, view, l, t, l + w, t + h)
+		end
+	end
+end
+
 local function DrawCities(view, x0, y0, x1, y1)
+	local out = Layers.CityOut(Times(view))
 	for name, c in pairs(ns.Cities) do
-		local alpha = Layers.CityAlpha(name, view.scale, Times(view))
-		if alpha > 0 and c[1] < x1 and c[3] > x0 and c[2] < y1 and c[4] > y0 then
-			local w, h = (c[3] - c[1]) * 256 / 1002, (c[4] - c[2]) * 256 / 668
-			for n = 0, c.cols * c.rows - 1 do
-				local file = name .. "_" .. (n + 1)
-				local tex = cities:Get(file, MEDIA .. "Cities\\" .. file, 2)
-				if tex then
-					local l, t = c[1] + n % c.cols * w, c[2] + math.floor(n / c.cols) * h
-					tex:SetAlpha(alpha)
-					cities:Place(tex, view, l, t, l + w, t + h)
-				end
-			end
+		if c[1] < x1 and c[3] > x0 and c[2] < y1 and c[4] > y0 then
+			local alpha = Layers.CityAlpha(name, view.scale, Times(view))
+			-- (the terrain is what's over it; in sooner than the map goes, so that never shows between the two)
+			if out > 0 and c.inside then DrawCity(view, inside, "Inside", name, c, math.min(1, out * 2)) end
+			if alpha > 0 then DrawCity(view, cities, "Cities", name, c, alpha) end
 		end
 	end
 end
@@ -340,6 +352,11 @@ function Layers.Draw(view)
 	DrawCities(view, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
 	ns.Names.Draw(view, Times(view), names)
+	ns.Places.Draw(view, function(name)
+		-- (a city's aren't painted on its map: they're too small to read on it)
+		if ns.Cities[name] then return math.max(CityIn(name, view.scale), Layers.CityOut(Times(view))) end
+		return Ramp(mix, PLACES_IN)
+	end)
 	for _, sheet in ipairs(sheets) do sheet:Tidy() end
 	return waiting
 end

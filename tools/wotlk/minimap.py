@@ -187,7 +187,7 @@ def run(folder, work, data=bake.DATA):
     with np.load(os.path.join(work, "fields.npz")) as d:
         colours = d["land"].astype(np.float32)
     with np.load(os.path.join(work, "made.npz")) as d:
-        covered, colours = ground.covered(d["away"], d["hide"]), zone_colours(colours, d["away"] > 0)
+        covered, colours = ground.covered(d["away"], d["hide"], d["bay"]), zone_colours(colours, d["away"] > 0)
     out = [(g, above, looks(g, covered, colours)) for _, g, above in grids(folder, work)]
     with open(os.path.join(data, "Minimap.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write(lua(out))
