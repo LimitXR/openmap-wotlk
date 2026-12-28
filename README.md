@@ -2,6 +2,10 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
+### [⬇ Download OpenMap 0.3.3](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.3/OpenMap-WotLK-3.3.5a-0.3.3.zip)
+
+The addon's ZIP, 97 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
+
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
@@ -27,12 +31,12 @@ Not in yet from the original: Outland, Northrend up close, flight paths, dungeon
 ## Install
 
 1. Close the game: it only finds new files at start-up.
-2. Download this repository: **Code**, then **Download ZIP**.
-3. Copy the `OpenMap` folder that's inside **`wotlk`** into your client's `Interface/AddOns`.
+2. Download [OpenMap-WotLK-3.3.5a-0.3.3.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.3/OpenMap-WotLK-3.3.5a-0.3.3.zip) and unzip it.
+3. Put the `OpenMap` folder that's in it into your client's `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
-With Python, from the repository's folder:
+Or, from a copy of this repository, with Python:
 
 ```bash
 python tools/wotlk/package.py "<your client>/Interface/AddOns"

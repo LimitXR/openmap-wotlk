@@ -28,6 +28,9 @@ Not in yet: Outland, Northrend's zones up close, flight paths, dungeons and cave
 
 ## Install
 
+Download the [latest release](https://github.com/LimitXR/openmap-wotlk/releases/latest) and put its `OpenMap` folder into your client's `Interface/AddOns`. Or, from a
+copy of this repository:
+
 ```bash
 python tools/wotlk/package.py "<your client>/Interface/AddOns"
 ```
