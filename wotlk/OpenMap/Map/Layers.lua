@@ -15,6 +15,7 @@ local NEAR_FROM = 5                          -- the scale from which the fine pi
 -- ... where a city's map comes in, and where its zone's name banner for it goes; and those of the early ones
 local CITY, CITY_EARLY = { 8, 14, 9.5, 15 }, { 4, 10, 10, 17 }
 local CITY_MIX = 0.5                         -- the most of it left where the terrain has taken over
+local SHORE_IN = 0.2                         -- the terrain's share of the map by which its shore is all in
 local BURIED = { Ironforge = true, Undercity = true, TheExodar = true }    -- (their terrain is what's above them)
 local BUDGET = 16                            -- what may be loaded in one frame: a 512 px picture costs 4, 256 px 2
 local SHADE = { 13 / 255, 15 / 255, 20 / 255 }
@@ -333,7 +334,9 @@ function Layers.Draw(view)
 	DrawFog(view, zones, x0, y0, x1, y1)           -- (before the finer pictures: it hides what isn't explored)
 	if zones == 1 then DrawNear(view, x0, y0, x1, y1) else stained = false end
 	ns.Terrain.Draw(view, under, underGrey, over, overGrey)
-	if ns.Terrain.Mix(Times(view)) > 0 then DrawKind(view, "shore", shore, 1, x0, y0, x1, y1) end
+	-- (it's in the terrain's colours: it comes in with it, though sooner, as the terrain's own sea is under it)
+	local mix = ns.Terrain.Mix(Times(view))
+	if mix > 0 then DrawKind(view, "shore", shore, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
 	DrawCities(view, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
 	ns.Names.Draw(view, Times(view), names)

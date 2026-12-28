@@ -284,7 +284,7 @@ class Terrain(wow.Game):
     def test_mix(self):
         self.start()
         mix = self.ns.Terrain.Mix
-        self.near([mix(s) for s in (1, 8.5, 9.75, 11, 14, 20)], [0, 0, 0.225, 0.45, 0.85, 0.85])
+        self.near([mix(s) for s in (1, 8.5, 9.75, 11, 14, 20)], [0, 0, 0.3, 0.8, 0.85, 0.85])
         self.ns.Set("terrain", False)
         self.assertEqual(mix(20), 0)
 
@@ -344,6 +344,9 @@ class Terrain(wow.Game):
             self.assertTrue(shore, zone)
             self.assertLess(max(t.parent.level for t in self.drawn()), min(t.parent.level for t in shore))
             self.assertTrue(all(t.alpha == 1 for t in shore))
+        v = self.W.view
+        self.look(*self.zone("Westfall"), v.MinScale(v) * 9.2)                    # (it comes in, it doesn't jump in)
+        self.assertTrue(all(0 < t.alpha < 0.6 for t in self.textures("\\Media\\Shore\\")))
         self.look(*self.zone("Westfall"), 7)
         self.assertEqual(self.textures("\\Media\\Shore\\"), [])
 

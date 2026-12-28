@@ -9,7 +9,8 @@ and `bake.py` write the images.
   pieces, colour-matched at their borders). Where no zone's map goes there are mountains, woven by `ground.py` and
   `scenery.py` from the ranges drawn on the Arathi Highlands, Hinterlands and Wetlands maps, in the colours of the
   zones round them. The sea is the world map's, with the shading lines the zones' maps have along their coasts.
-- `Shore/`: the parts of the same pictures that go over the terrain, close up (the sea, those mountains).
+- `Shore/`: what goes over the terrain, close up: the same sea from the game's own coast, and those mountains, in the colours
+  of the minimap round them, over ground the game never finished (`tools/wotlk/made.py` finds it in the terrain files).
 - `World/`, `Lands/`: the world map and the maps of Kalimdor, the Eastern Kingdoms and Northrend, on one sea, without
   the big names lettered on them, which the addon letters itself. What was under the letters is mended from the art
   round them (`lettering.py`) and, for Kalimdor and part of the Eastern Kingdoms, from OpenMap's own cleaned copies

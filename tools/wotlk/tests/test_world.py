@@ -61,6 +61,23 @@ class Moved(unittest.TestCase):
         self.assertLess(np.abs(light[640:720, 940] - light[640:720, 1700]).max(), 0.05)     # and sea where it was
 
 
+class Northrend(unittest.TestCase):
+    """it's in the middle, between Kalimdor's east coast by it and the Eastern Kingdoms' west"""
+    KALIMDOR, EAST = 325, 671                            # units
+
+    def test_on_the_world_map(self):
+        (west, _), (east, _) = world.placed([(363, 152), (663, 205)])
+        self.assertLess(abs((west - self.KALIMDOR) - (self.EAST - east)), 6)
+        self.assertGreater(min(west - self.KALIMDOR, self.EAST - east), 25)
+
+    def test_on_its_own_map_and_in_the_same_place(self):
+        left, _, wide, _ = world.NORTHREND
+        west, east = left + 0.08 * wide, left + 0.875 * wide                   # (its land's, on its map)
+        self.assertLess(abs((west - self.KALIMDOR) - (self.EAST - east)), 6)
+        self.assertLess(abs(world.placed([(363, 152)])[0][0] - west), 5)
+        self.assertLess(abs(world.placed([(663, 205)])[0][0] - east), 5)
+
+
 class Shores(unittest.TestCase):
     def test_a_continents_paper_takes_the_seas_colour(self):
         rgb = np.full((200, 300, 3), (0.7, 0.45, 0.1), np.float32)              # orange parchment,

@@ -35,12 +35,14 @@ BENT = (
     # the Eastern Kingdoms: Quel'Danas, Quel'Thalas's north, the east, Gilneas, Westfall, Booty Bay, the Blasted Lands, Tirisfal
     ((861, 107), (833, 44)), ((848, 145), (815, 82)), ((906, 245), (877, 196)), ((733, 370), (690, 331)), ((735, 535), (688, 508)), ((775, 620), (735, 600)),
     ((868, 540), (828, 525)), ((712, 268), (671, 226)), ((880, 400), (853, 378)),
-    # Northrend stays, and the picture's edges
-    ((370, 150), (370, 150)), ((560, 25), (560, 25)), ((660, 225), (655, 222)), ((510, 340), (510, 330)),
+    # Northrend, a little smaller and in the middle between the two (it's drawn nearer the east), as its own map lies on NORTHREND
+    ((363, 152), (366, 133)), ((412, 208), (406, 186)), ((553, 21), (533, 25)), ((640, 84), (606, 77)), ((663, 205), (629, 178)), ((640, 242), (608, 214)), ((515, 173), (505, 163)), ((428, 72), (419, 69)),
+    # ... and the maelstrom stays, and the picture's edges
+    ((510, 340), (510, 340)),
     ((0, 0), (0, 0)), ((334, 0), (334, 0)), ((668, 0), (668, 0)), ((1001, 0), (1001, 0)), ((0, 667), (0, 667)), ((334, 667), (334, 667)), ((668, 667), (668, 667)),
     ((1001, 667), (1001, 667)), ((0, 334), (0, 334)), ((1001, 334), (1001, 334)), ((1001, 167), (1001, 167)), ((1001, 500), (1001, 500)), ((0, 167), (0, 167)), ((0, 500), (0, 500)),
 )
-NORTHREND = (337, 12, 356.7, 237.8)     # units: its map's left, top, width and height: where the world map has it, at 9/10 of its size (or it'd reach Tirisfal)
+NORTHREND = (339.6, 12.4, 331.7, 221.2)  # units: its map's left, top, width and height: as far from Kalimdor as from the Eastern Kingdoms
 # the seas' names: the art they're lettered on, and each word's left, right, foot and capitals' height there (px)
 PAPER = 48                               # px of its torn edge
 SHORE = 11                               # px of its shore that go with a land of the world map
@@ -48,6 +50,10 @@ SHORE = 11                               # px of its shore that go with a land o
 DRAWN = ((103, 66), (265, 76), (595, 218), (592, 571))
 # the draenei's isles and the water between them (px): too pink to be told from the sea by colour
 ISLES = ((26, 204), (73, 197), (81, 204), (79, 234), (90, 256), (112, 258), (113, 284), (96, 294), (38, 301), (29, 288), (38, 266), (25, 236))
+# Northrend and its shore (px): the paper's torn edge above is as warm, and joins it
+NORTH = ((356, 140), (372, 130), (396, 130), (398, 108), (410, 95), (428, 84), (418, 74), (420, 58), (434, 62), (450, 48), (466, 38), (524, 38), (532, 20), (552, 14), (572, 20),
+         (580, 38), (604, 44), (620, 66), (640, 72), (650, 82), (642, 102), (642, 122), (656, 130), (656, 142), (650, 148), (664, 176), (674, 206), (666, 228), (654, 242), (640, 252),
+         (610, 246), (586, 228), (578, 196), (574, 184), (524, 184), (480, 182), (460, 172), (440, 178), (424, 188), (420, 214), (400, 214), (380, 202), (376, 178), (358, 162))
 SEA_IN = 8                               # units from the map's edge, at least
 SEAS = (
     ("Kalimdor", "The Veiled Sea", ((166, 211, 239, 13), (143, 235, 264, 17), (166, 213, 287, 17))),
@@ -91,7 +97,8 @@ def lands_of(rgb):
             land[lab == lab[y, x]] = False
     if land[270, 71]:                                    # (the art itself, not a test's)
         isles = Image.new("1", (land.shape[1], land.shape[0]))
-        ImageDraw.Draw(isles).polygon(ISLES, fill=1)
+        for ring in (ISLES, NORTH):
+            ImageDraw.Draw(isles).polygon(ring, fill=1)
         land |= np.asarray(isles)
     return land
 

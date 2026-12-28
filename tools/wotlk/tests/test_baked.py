@@ -87,6 +87,22 @@ class BakedTilesTest(unittest.TestCase):
             a = self.near[i, j][max(0, py - 60):py + 60, max(0, px - 60):px + 60, :3].astype(float).mean(2)
             self.assertGreater(a.std(), 10, (x, y))
 
+    def test_close_up_only_finished_ground_shows(self):
+        """the shore, over the terrain: solid over the sea and over what the game never finished, clear elsewhere"""
+        def cover(x, y):
+            i, j = int(x // bake.SIZE), int(y // bake.SIZE)
+            path = os.path.join(bake.MEDIA, "Shore", "%d_%d.blp" % (i, j))
+            if not os.path.exists(path):
+                return 0
+            a = np.asarray(Image.open(path).convert("RGBA"))[..., 3]
+            return a[int((y - j * bake.SIZE) * 16) + 1, int((x - i * bake.SIZE) * 16) + 1] / 255
+        for name, x, y in (("south of Un'Goro", 215, 565), ("east of Feralas", 205, 497), ("west of Stonetalon", 145, 340), ("Hyjal", 262, 262),
+                           ("Dire Maul", 170, 465), ("south of Dun Morogh", 740, 415), ("the sea off Ratchet", 292, 412), ("the sea off Darkshore", 170, 225)):
+            self.assertGreater(cover(x, y), 0.97, name)
+        for zone in ("Barrens", "Elwynn", "Winterspring", "Tanaris", "UngoroCrater", "Desolace", "EversongWoods", "DunMorogh"):
+            x0, y0, x1, y1 = rects()[zone]
+            self.assertLess(cover((x0 + x1) / 2, (y0 + y1) / 2), 0.03, zone)
+
     def test_the_far_view_has_no_gap(self):
         far = os.path.join(bake.MEDIA, "Far")
         names = os.listdir(far)

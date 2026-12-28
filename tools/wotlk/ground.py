@@ -30,6 +30,9 @@ NEARBY = 7                              # units from a zone over which its colou
 WOBBLE = ((3.2, 1.5), (0.9, 0.55), (0.35, 0.22))        # a coast's crookedness: how wide each bend is, and how deep (units)
 HATCH = 7.4, 4.6                        # units the wave strokes' picture covers
 HATCH_TO = 2.2, 7.5                     # units off the coast where they're strongest, and where they've gone
+FADE = 70                               # units from the terrain over which what's painted goes back to its own colours
+WORDS = ((272, 213, 283, 218), (185, 467, 193, 472.5), (220, 468, 224, 472))      # names on the zones' maps the terrain would cut in two (units)
+RANGE = 40                              # units south of those names there are mountains to put over them
 QUILT = 110                             # a mountain sheet's px for "as light as what's round it"
 WAVE_FILE = os.path.join(bake.run_upstream.REPO, "OpenMap", "Media", "Textures", "Forever", "MapHatch.tga")
 
@@ -199,9 +202,18 @@ def smooth(x, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-def covered(away, sea, alpha, empty):
-    there = alpha / 255 * (1 - empty / 255)
-    return np.maximum(np.maximum(smooth(-away, -0.3, 0.5), sea / 255), 1 - there).astype(np.float32)
+def covered(away, hide):
+    """how much of each spot isn't for the terrain, from made.py's: the sea, and ground the game never finished"""
+    return np.maximum(smooth(-away, -0.3, 0.5), hide / 255).astype(np.float32)
+
+
+def matched(rgb, paint, terrain, off):
+    """painted ground in the colours of the terrain round it. paint: its own colours there, blurred; terrain: those of
+    the terrain, carried on; off: units from any terrain, over which it goes back to its own"""
+    much = np.exp(-off / FADE)[..., None]
+    light = np.array((0.3, 0.59, 0.11), np.float32)
+    strokes = np.clip((rgb @ light) / np.maximum(paint @ light, 0.04), 0.35, 1.45)[..., None]
+    return rgb * (1 - much) + terrain * strokes * much
 
 
 class Ground:
@@ -210,23 +222,20 @@ class Ground:
     def __init__(self, work):
         d = np.load(os.path.join(work, "fields.npz"))
         self.away, self.sea, self.land, self.empty = d["away"], d["sea"], d["land"], d["empty"]
-        self.raw_alpha = d["raw"][..., 3]
         self.own_sea = d["own_sea"] @ np.array((0.3, 0.59, 0.11), np.float32)
         shape = bake.HEIGHT, bake.WIDTH
         self.high, self.lit = noise(shape, 16, 21).astype(np.float32), noise(shape, 26, 22).astype(np.float32)
         self.water = np.load(os.path.join(work, "water.npy"))        # (world.py's: the open sea's colour, 1 px a unit)
         self.mottle = np.asarray(Image.open(os.path.join(work, "sea.png")).convert("RGB")).astype(np.float32) / 255
         self.mottle /= self.mottle.mean((0, 1))
-        self.show = ndimage.minimum_filter(self.covered(), size=24 * F) < 0.97        # (near ground the terrain's shown on)
+        with np.load(os.path.join(work, "made.npz")) as m:            # (made.py's: the land as the game's terrain has it)
+            self.coast_at, self.hide, self.terrain, self.paint, self.off = (m[n] for n in ("away", "hide", "terrain", "paint", "off"))
+        self.show = ndimage.maximum_filter(np.maximum(self.away, self.coast_at) > 0, size=24 * F)     # (where close up differs)
         self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
         self.holes = np.load(os.path.join(work, "holes.npy"))[0].astype(np.float32)          # (banners.py's)
         with np.load(os.path.join(work, "north.npz")) as d:
             self.north, self.north_at = d["art"], d["at"]
         self.waves = np.asarray(Image.open(WAVE_FILE).convert("RGBA"))[..., 3].astype(np.float32) / 255
-
-    def covered(self):
-        """how much of each spot isn't for the terrain (F px a unit), roughly: draw() has it exactly"""
-        return covered(self.away, self.sea, self.raw_alpha, self.empty)
 
     @staticmethod
     def _at(field, xs, ys, k, scale=1.0):
@@ -247,9 +256,9 @@ class Ground:
         paper = self._tiled(self.mottle, xs, ys, 21, 21) * self._tiled(self.mottle, xs, ys, 55, 55, 0.37)
         return self._at(self.water, xs, ys, 1) * paper
 
-    def coast(self, xs, ys, water):
+    def coast(self, xs, ys, water, away=None):
         """the sea off a coast: pale at the edge, a thin line round that, then waves dying out"""
-        off = -self._at(self.away, xs, ys, F)
+        off = -self._at(self.away if away is None else away, xs, ys, F)
         w = (1 - smooth(off, 0.45, 1.15))[..., None] * 0.42
         water = water * (1 - w) + SHALLOWS * w
         waves = self._tiled(self.waves, xs, ys, *HATCH) * smooth(off, 1.0, HATCH_TO[0]) * (1 - smooth(off, 3, HATCH_TO[1])) * 0.55
@@ -258,19 +267,21 @@ class Ground:
             water = water * (1 - a[..., None]) + WAVES * a[..., None]
         return water, off
 
-    def draw(self, xs, ys, over=None, holes=True):
-        """the picture at the spots xs, ys (units), (h, w, 4) 0..1: opaque on land, and off it as far as the waves
-        go; and how much of each spot (0..1) isn't for the game's terrain to be shown on: the sea, and mountains
-        nobody can reach. over: the zones' own art there (uint8 RGBA); holes: without its cities' banners"""
-        water = self.open_sea(xs, ys)
-        near, off = self.coast(xs, ys, water)
+    def mountains(self, xs, ys):
+        """the painted ranges, as how much lighter or darker they make the ground"""
         ix = np.clip((xs * bake.PX).astype(int), 0, self.sheet.shape[1] - 1)
         iy = np.clip((ys * bake.PX).astype(int), 0, self.sheet.shape[0] - 1)
         strokes = self.sheet[iy[:, None], ix].astype(np.float32) / QUILT
-        land = self._at(self.land, xs, ys, F, 1 / 255)
         rise = 0.85 + 0.3 * np.clip(self._at(self.high, xs, ys, 1), -1.4, 1)            # (not one even carpet: high ranges and low ones)
         strokes = np.maximum(strokes, 0.05) ** rise * (1 + 0.07 * np.clip(self._at(self.lit, xs, ys, 1), -1.5, 1.5))
-        land = land * np.maximum(strokes, 0.05)[..., None] ** np.array((0.95, 1.05, 1.25), np.float32)
+        return np.maximum(strokes, 0.05)[..., None] ** np.array((0.95, 1.05, 1.25), np.float32)
+
+    def draw(self, xs, ys, over=None, holes=True):
+        """the picture at the spots xs, ys (units), (h, w, 4) 0..1: opaque on land, and off it as far as the waves
+        go. over: the zones' own art there (uint8 RGBA); holes: without its cities' banners"""
+        water = self.open_sea(xs, ys)
+        near, off = self.coast(xs, ys, water)
+        land = self._at(self.land, xs, ys, F, 1 / 255) * self.mountains(xs, ys)
         edge = np.exp(np.minimum(off, 0) / 0.7)[..., None] * 0.45                      # (darker toward its shore)
         land = land * (1 - edge) + INK * edge
         line = np.exp(-(off / 0.16) ** 2)[..., None] * 0.85
@@ -278,20 +289,45 @@ class Ground:
         rgb = near * (1 - there) + land * there
         rgb = rgb * (1 - line) + INK * line
         alpha = 1 - smooth(off, HATCH_TO[1] - 3, HATCH_TO[1])
-        cover = np.ones(off.shape, np.float32)
         if over is not None:
             top, a = over[..., :3].astype(np.float32) / 255, over[..., 3:].astype(np.float32) / 255
             sea = self._at(self.sea, xs, ys, F, 1 / 255)[..., None]
             a = a * (1 - self._at(self.empty, xs, ys, F, 1 / 255)[..., None])          # (blank parchment gives way to mountains)
             theirs = np.maximum(self._at(self.own_sea, xs, ys, F, 1 / 255), 0.06)
             waves = np.clip((top @ np.array((0.3, 0.59, 0.11), np.float32)) / theirs, 0.05, 1.5)[..., None]
-            top = top * (1 - sea) + waves ** np.array((0.85, 1, 1.15), np.float32) * self._at(self.water, xs, ys, 1) * sea
-            cover = np.maximum(np.maximum(smooth(off, -0.3, 0.5), sea[..., 0]), 1 - a[..., 0])
+            waves = waves ** np.array((0.85, 1, 1.15), np.float32) * self._at(self.water, xs, ys, 1)
+            out = smooth(off, 5, 9)[..., None]                                      # (no stray patches of its waves out at sea)
+            top = top * (1 - sea) + (waves * (1 - out) + water * out) * sea
             if holes:
                 a = a * (1 - self._at(self.holes, xs, ys, F)[..., None])
             rgb = rgb * (1 - a) + top * a
             alpha = np.maximum(alpha, a[..., 0])
-        return np.dstack([np.clip(rgb, 0, 1), alpha]).astype(np.float32), cover
+        return np.dstack([np.clip(rgb, 0, 1), alpha]).astype(np.float32)
+
+    def shore(self, xs, ys, drawn):
+        """what goes over the terrain, close up: the sea from the coast as the terrain has it, and mountains, in the
+        terrain's colours, over what the game never finished; and how much of it shows (0..1). drawn: draw()'s there"""
+        water = self.open_sea(xs, ys)
+        drawn = water * (1 - drawn[..., 3:]) + drawn[..., :3] * drawn[..., 3:]
+        near, off = self.coast(xs, ys, water, self.coast_at)
+        painted = -self._at(self.away, xs, ys, F)
+        terrain, paint = (self._at(v, xs, ys, F, 1 / 255) for v in (self.terrain, self.paint))
+        for left, top, right, bottom in WORDS:
+            word = np.outer(smooth(-np.abs(ys - (top + bottom) / 2), -(bottom - top) / 2 - 0.6, -(bottom - top) / 2),
+                            smooth(-np.abs(xs - (left + right) / 2), -(right - left) / 2 - 0.6, -(right - left) / 2)).astype(np.float32)[..., None]
+            if word.any():
+                drawn = drawn * (1 - word) + paint * self.mountains(xs, ys + RANGE) * word
+        land = matched(drawn, paint, terrain, self._at(self.off, xs, ys, F))
+        beach = smooth(painted, -0.4, 0.2)[..., None]
+        land = land * (1 - beach) + terrain * beach
+        edge = np.exp(np.minimum(off, 0) / 0.5)[..., None] * 0.35
+        land = land * (1 - edge) + INK * edge
+        there = smooth(-off, -0.08, 0.08)[..., None]
+        line = np.exp(-(off / 0.13) ** 2)[..., None] * 0.7
+        rgb = near * (1 - there) + land * there
+        rgb = rgb * (1 - line) + INK * line
+        cover = np.maximum(smooth(off, -0.3, 0.5), self._at(self.hide, xs, ys, F, 1 / 255))
+        return np.clip(rgb, 0, 1).astype(np.float32), cover
 
     def far_sea(self, xs, ys):
         """the sea far from any zone, and Northrend as its own map has it (its zones aren't on this one yet)"""

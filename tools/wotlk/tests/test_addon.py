@@ -520,6 +520,10 @@ class PeopleOnTheMap(wow.Game):
         self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])
         self.look(*self.zone("Elwynn"), v.MinScale(v) * 8)
         self.assertEqual(crumbs(), ["World", "Eastern Kingdoms", "Elwynn Forest"])
+        for x in (375, 500, 625):
+            self.look(x, 120, v.MinScale(v) * 3)
+            self.assertEqual(crumbs(), ["World", "Northrend"], x)
+        self.look(*self.zone("Elwynn"), v.MinScale(v) * 8)
         self.script(self.ns.Info.crumbs[2], "OnClick")
         self.tick(2)
         self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])

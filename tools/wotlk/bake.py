@@ -8,10 +8,10 @@
     cities     Media/Cities/<city>_<n>.blp: the city maps, cut down to the city, and Media/Banners: the zones' name
                banners for them (banners.py, Data/Cities.lua)
     fields     where the land is, and its colours and the sea's (ground.py). Then run world.py
-    mountains  the ranges where no zone's map goes (ground.py)
+    mountains  the ranges where no zone's map goes (ground.py). Then run made.py (after owner)
     tiles      Media/Tiles/<i>_<j>.blp: the zones on that ground, clear out at sea. 16 px a unit, 31.875 units
-               each (Data/Tiles.lua). Media/Shore: the parts of them that go over the terrain, close up: the sea,
-               and the mountains nobody can reach
+               each (Data/Tiles.lua). Media/Shore: what goes over the terrain, close up: the sea, and mountains
+               where the game never finished its ground
     far        Media/Far: the same at 4 px a unit, the sea under it, for zoomed out views
     fog        Media/Fog/<zone>_<n>.blp: each explored-area piece's darkness, and Media/Bare: the zone's own blank
                map there (Data/Fog.lua)
@@ -266,7 +266,7 @@ def bake_near(work, i, j, tiles_out, shore_out):
     at = (np.arange(TILE) + 0.5 - 1) / PX
     name = "%d_%d" % (i, j)
     copy = os.path.join(work, "near", name + ".png")
-    drawn, cover = ground_of(work).draw(i * SIZE + at, j * SIZE + at, reader(os.path.join(work, "raw"))(i, j))
+    drawn = ground_of(work).draw(i * SIZE + at, j * SIZE + at, reader(os.path.join(work, "raw"))(i, j))
     rgba = np.round(drawn * 255).astype(np.uint8)
     if not rgba[..., 3].any():
         if os.path.exists(copy):
@@ -276,13 +276,14 @@ def bake_near(work, i, j, tiles_out, shore_out):
     Image.fromarray(rgba).save(copy, compress_level=1)
     blp.write(os.path.join(tiles_out, name + ".blp"), rgba)
     k = 4                                                # (ground.py's fields' px a unit)
-    if cover.max() < 0.03 or not ground_of(work).show[int(j * SIZE * k):int((j + 1) * SIZE * k), int(i * SIZE * k):int((i + 1) * SIZE * k)].any():
-        return i, j, False                               # (all of it for the terrain, or none of it and none near)
+    if not ground_of(work).show[int(j * SIZE * k):int((j + 1) * SIZE * k), int(i * SIZE * k):int((i + 1) * SIZE * k)].any():
+        return i, j, False                               # (out at sea)
+    over, cover = ground_of(work).shore(i * SIZE + at, j * SIZE + at, drawn)
+    if cover.max() < 0.03:
+        return i, j, False                               # (all of it for the terrain)
     if cover.min() > 0.97:
         cover = np.ones_like(cover)
-    sea = ground_of(work).open_sea(i * SIZE + at, j * SIZE + at) * 255
-    a = rgba[..., 3:].astype(np.float32) / 255
-    shore = np.dstack([rgba[..., :3] * a + sea * (1 - a), cover * 255])
+    shore = np.dstack([over * 255, cover * 255])
     blp.write(os.path.join(shore_out, name + ".blp"), filled(shore))
     return i, j, True
 
@@ -408,7 +409,7 @@ def fog(work):
         xs = place[0] + (np.arange(w) + 0.5) / w * (place[2] - place[0])
         ys = place[1] + (np.arange(h) + 0.5) / h * (place[3] - place[1])
         iy, ix = (np.clip((v * BARE_PX).astype(int), 0, n - 1) for v, n in ((ys, bare.shape[0]), (xs, bare.shape[1])))
-        rgba, _ = ground_of(work).draw(xs, ys, bare[np.ix_(iy, ix)], holes=False)
+        rgba = ground_of(work).draw(xs, ys, bare[np.ix_(iy, ix)], holes=False)
         seen = np.clip(piece / max(piece.max(), 1e-3) * 1.6, 0, 1).astype(np.float32)       # (all of what the piece adds, hidden)
         rgba[..., 3] *= np.asarray(Image.fromarray(seen).resize((w, h), Image.BILINEAR))
         blp.write(target, filled(rgba * 255))
@@ -542,6 +543,8 @@ def main(args):
     for name, run in STEPS.items():
         if step == "all" and name == "mountains" and not os.path.exists(os.path.join(work, "water.npy")):
             raise SystemExit("run world.py now, then the steps from mountains on")
+        if step == "all" and name == "tiles" and not os.path.exists(os.path.join(work, "made.npz")):
+            raise SystemExit("run made.py now, then the steps from tiles on")
         if step in (name, "all"):
             run(work)
             print(name, "done", flush=True)

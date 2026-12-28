@@ -38,7 +38,7 @@ if there's one that isn't this port's.
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `minimap.py`): don't edit them by hand.
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`): don't edit them by hand.
 
 ```bash
 python -m unittest discover -s tools/wotlk/tests     # the addon on a stand-in client, and the tools

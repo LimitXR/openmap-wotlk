@@ -3,7 +3,7 @@
     python tools/wotlk/minimap.py <client folder> <work folder>
 
 writes wotlk/OpenMap/Data/Minimap.lua. The images stay in the client (Textures\\Minimap\\<name>.blp): only their
-names and places are written. Run it after bake.py's owner step, whose table says whose land a tile is on.
+names and places are written. Run it after bake.py's owner step, whose table says whose land a tile is on, and made.py.
 
 The minimap is square tiles on four grids: Kalimdor's, the Eastern Kingdoms', and two bits of the game map
 the blood elves' and draenei's zones are on, moved to where their continents show them. The deep sea has one
@@ -31,6 +31,7 @@ OCEAN = (0, 29, 40)                     # the deep sea's colour in them
 MIDDLE = 500                            # units: Kalimdor's grid is west of it, the Eastern Kingdoms' east
 MOVED = ("EversongWoods", "Ghostlands", "SilvermoonCity", "Sunwell", "AzuremystIsle", "BloodmystIsle", "TheExodar")
 TONE = 0.25                             # how far a tile goes toward its zone's colour (upstream's Close.lua)
+RUN = 9                                 # units the zones' colours run into each other over
 MARGIN = 2                              # tiles of sea kept round the moved zones
 
 # left, top: units, where column 0 and row 0 begin; size: units a tile; cols, rows: first and last;
@@ -130,8 +131,8 @@ def looks(g, covered, colours):
 
 def tint(colour):
     """what a tile's image is multiplied by: the parchment's warmth, a quarter of the way to its zone's colour"""
-    tone = np.asarray(colour, float) / 255
-    tone = tone / max(tone.max(), 1e-3)
+    tone = np.asarray(colour, np.float32) / 255
+    tone = tone / np.maximum(tone.max(-1, keepdims=True), 1e-3)
     return np.clip(np.array((1, 0.93, 0.80)) * (1 - TONE) + tone * TONE, 0, 1)
 
 
@@ -154,7 +155,14 @@ def lua(grids):
     return "\n".join(out + ["}", ""])
 
 
-def run(folder, work, data=bake.DATA):
+def zone_colours(colours, land):
+    """the zones' colours run into each other, so two tiles side by side are never tinted much apart"""
+    import scenery
+    return scenery.spread(colours, land, RUN * colours.shape[1] / extract.WIDTH)
+
+
+def grids(folder, work):
+    """[(game map, Grid, whether it goes over the others)], those underneath first"""
     land = bake.lands(work)[1]
     with open(os.path.join(bake.DATA, "Owner.lua"), encoding="utf-8") as f:
         grid = bake.unpack_rows(re.findall(r'^\t"(.*)",$', f.read(), re.M), math.ceil(extract.WIDTH / bake.OWNER_STEP))
@@ -170,12 +178,17 @@ def run(folder, work, data=bake.DATA):
     out = []
     for part, home, x0, x1, side in ((1, "kalimdor", 0, MIDDLE, half), (0, "azeroth", MIDDLE, extract.WIDTH, ~half)):
         above = moved_grid(listed["expansion01"], kinds, origin(part, *ids["moved"][str(part)])[:3], land, moved & side)
-        out += [(main_grid(listed[home], kinds, origin(part)[:3], land, x0, x1, above), False), (above, True)]
-    out.sort(key=lambda g: g[1])
+        out += [("Kalimdor" if part else "Azeroth", main_grid(listed[home], kinds, origin(part)[:3], land, x0, x1, above), False), ("Expansion01", above, True)]
+    return sorted(out, key=lambda g: g[2])
+
+
+def run(folder, work, data=bake.DATA):
     import ground
     with np.load(os.path.join(work, "fields.npz")) as d:
-        covered, colours = ground.covered(d["away"], d["sea"], d["raw"][..., 3], d["empty"]), d["land"].astype(np.float32)
-    out = [(g, above, looks(g, covered, colours)) for g, above in out]
+        colours = d["land"].astype(np.float32)
+    with np.load(os.path.join(work, "made.npz")) as d:
+        covered, colours = ground.covered(d["away"], d["hide"]), zone_colours(colours, d["away"] > 0)
+    out = [(g, above, looks(g, covered, colours)) for _, g, above in grids(folder, work)]
     with open(os.path.join(data, "Minimap.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write(lua(out))
     print("%d tiles" % sum(len(look) for _, _, look in out))

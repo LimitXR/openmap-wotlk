@@ -8,10 +8,11 @@ local Terrain = {}
 ns.Terrain = Terrain
 
 local IMAGES = "Textures\\Minimap\\"
--- where it begins, is mixed in, and has taken over, in times the whole map's view: from the 10th turn of the wheel,
--- at the 11th and the 12th. Upstream's is at 20, 34 and 48; there the images are blown up well past their own size
-local FROM, HALF, DEEP = 8.5, 11, 14
-local MIX, MOST = 0.45, 0.85
+-- where it begins, is mixed in, and has taken over, in times the whole map's view: after the 10th turn of the wheel,
+-- by the 11th (nearly whole: half mixed, the shore over it wouldn't match) and the 12th. Upstream's is at 20, 34 and
+-- 48; there the images are blown up well past their own size
+local FROM, HALF, DEEP = 9, 11, 14
+local MIX, MOST = 0.8, 0.85
 local GREY = 0.35                            -- how much of its colour is taken out, so it sits with the paper
 
 -- how much of it shows, that many times closer than the whole map
