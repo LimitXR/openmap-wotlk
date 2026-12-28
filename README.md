@@ -24,7 +24,7 @@ Not in yet from the original: Outland, Northrend up close, flight paths, dungeon
 ## Install
 
 1. Close the game: it only finds new files at start-up.
-2. Download this repository (**Code**, then **Download ZIP**) from the `wotlk-3.3.5a` branch.
+2. Download this repository: **Code**, then **Download ZIP**.
 3. Copy the `OpenMap` folder that's inside **`wotlk`** into your client's `Interface/AddOns`. Not the `OpenMap` folder at the top: that one is the original, for other clients.
 
 The world map key opens it. `/openmap` does too.
