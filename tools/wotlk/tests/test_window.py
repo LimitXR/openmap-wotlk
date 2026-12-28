@@ -299,8 +299,22 @@ class Places(wow.Game):
 
     def begin(self, unexplored="show"):
         self.start()
+        self.ns.Set("placeNames", True)
         self.ns.Set("unexplored", unexplored)
         self.open()
+
+    def test_only_if_asked_for(self):
+        self.start()
+        self.open()
+        self.look(*self.zone("Stormwind"), 12 * self.W.view.MinScale(self.W.view))
+        self.assertEqual((self.names(True), len(self.textures("\\Cities\\Stormwind_")), self.textures("\\Plain\\")), ({}, 12, []))
+        self.ns.Set("placeNames", True)
+        self.tick(1)
+        self.assertIn("Trade District", self.names(True))                    # (and not twice: its map's own are gone)
+        self.assertEqual((self.textures("\\Cities\\Stormwind_"), len(self.textures("\\Plain\\Stormwind_"))), ([], 12))
+        self.ns.Set("placeNames", False)
+        self.tick(1)
+        self.assertEqual((self.names(True), self.textures("\\Plain\\")), ({}, []))
 
     def test_come_in_with_the_terrain(self):
         self.begin()

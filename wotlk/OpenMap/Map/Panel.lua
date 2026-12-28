@@ -93,6 +93,7 @@ local function Rows(tab)
 			Switch(L["Zone levels"], "showLevels", Icon("Spell_ChargePositive")),
 			Switch(L["Coordinates"], "showCoords", Icon("INV_Misc_Spyglass_03")),
 			Switch(L["Terrain view"], "terrain", Icon("Spell_Nature_FarSight")),
+			Switch(L["Place names"], "placeNames", Icon("INV_Misc_Map_01")),
 		}
 	end
 	local function Key(key)

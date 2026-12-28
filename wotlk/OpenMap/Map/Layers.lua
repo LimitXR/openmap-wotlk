@@ -315,7 +315,7 @@ local function DrawCity(view, sheet, folder, name, c, alpha)
 	local w, h = (c[3] - c[1]) * 256 / 1002, (c[4] - c[2]) * 256 / 668
 	for n = 0, c.cols * c.rows - 1 do
 		local file = name .. "_" .. (n + 1)
-		local tex = sheet:Get(file, MEDIA .. folder .. "\\" .. file, 2)
+		local tex = sheet:Get(folder .. file, MEDIA .. folder .. "\\" .. file, 2)
 		if tex then
 			local l, t = c[1] + n % c.cols * w, c[2] + math.floor(n / c.cols) * h
 			tex:SetAlpha(alpha)
@@ -326,12 +326,13 @@ end
 
 local function DrawCities(view, x0, y0, x1, y1)
 	local out = Layers.CityOut(Times(view))
+	local folder = ns.Get("placeNames") and "Plain" or "Cities"         -- (without the painted names, where ours go over it)
 	for name, c in pairs(ns.Cities) do
 		if c[1] < x1 and c[3] > x0 and c[2] < y1 and c[4] > y0 then
 			local alpha = Layers.CityAlpha(name, view.scale, Times(view))
 			-- (the terrain is what's over it; in sooner than the map goes, so that never shows between the two)
 			if out > 0 and c.inside then DrawCity(view, inside, "Inside", name, c, math.min(1, out * 2)) end
-			if alpha > 0 then DrawCity(view, cities, "Cities", name, c, alpha) end
+			if alpha > 0 then DrawCity(view, cities, folder, name, c, alpha) end
 		end
 	end
 end
@@ -353,7 +354,7 @@ function Layers.Draw(view)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
 	ns.Names.Draw(view, Times(view), names)
 	ns.Places.Draw(view, function(name)
-		-- (a city's aren't painted on its map: they're too small to read on it)
+		if not ns.Get("placeNames") then return 0 end
 		if ns.Cities[name] then return math.max(CityIn(name, view.scale), Layers.CityOut(Times(view))) end
 		return Ramp(mix, PLACES_IN)
 	end)

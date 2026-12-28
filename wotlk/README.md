@@ -7,7 +7,7 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), ported from
   into it, right-click to go back out, middle-click to find yourself. The path at the top does the same.
 - Zoomed in, the game's own terrain images come in over the painted map, cut along its coasts.
   The cities give way to them a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside.
-- The names of the places stay readable up close: zones' as you've explored them, and cities'.
+- Place names, if you turn them on in the menu, stay readable up close: zones' as you've explored them, and cities'.
 - Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
 - City maps appear in place as you get closer.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.

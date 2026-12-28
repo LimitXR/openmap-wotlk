@@ -6,7 +6,7 @@ OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn an
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
 
-> **Work in progress (0.3.2).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
+> **Work in progress (0.3.3).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
 
 ## What it does
 

@@ -489,13 +489,16 @@ def cities(work):
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
         bare = pool.map(places.unlettered, [g["base"](m)[..., :3] for m in towns], [places.CITIES[names[m["id"]]] for m in towns])
         bare = {m["id"]: rgb for m, rgb in zip(towns, bare)}
-    with new_set(os.path.join(MEDIA, "Cities")) as out:
+    with new_set(os.path.join(MEDIA, "Cities")) as out, new_set(os.path.join(MEDIA, "Plain")) as plain:
         for m in towns:
-            name, sheet = names[m["id"]], np.zeros((768, 1024, 4), np.uint8)
-            sheet[:668, :1002] = np.round(np.dstack([bare[m["id"]], banners.city_cut(plans[m["name"]]) if m["name"] in plans else g["M_ROUND"]]) * 255).astype(np.uint8)
-            for n in range(12):
-                y, x = n // 4 * 256, n % 4 * 256
-                blp.write(os.path.join(out, "%s_%d.blp" % (name, n + 1)), sheet[y:y + 256, x:x + 256])
+            name = names[m["id"]]
+            cut = banners.city_cut(plans[m["name"]]) if m["name"] in plans else g["M_ROUND"]
+            for folder, rgb in ((out, g["base"](m)[..., :3]), (plain, bare[m["id"]])):
+                sheet = np.zeros((768, 1024, 4), np.uint8)
+                sheet[:668, :1002] = np.round(np.dstack([rgb, cut]) * 255).astype(np.uint8)
+                for n in range(12):
+                    y, x = n // 4 * 256, n % 4 * 256
+                    blp.write(os.path.join(folder, "%s_%d.blp" % (name, n + 1)), sheet[y:y + 256, x:x + 256])
             l, r, t, b = m["rect"]
             zone, at = placed.get(name, (None, None))
             more = ', early = true' if m["name"] in banners.EARLY else ""
@@ -504,7 +507,7 @@ def cities(work):
             if zone:
                 more += ',\n\t\tbanner = { %s, zone = "%s" }' % (", ".join("%.4g" % v for v in at), zone)
             lines.append("\t%s = { %.2f, %.2f, %.2f, %.2f, cols = 4, rows = 3%s }," % (name, l * WIDTH, t * HEIGHT, r * WIDTH, b * HEIGHT, more))
-    write_lua("Cities", "-- The city maps, Media/Cities/<city>_<n>.blp (256 px, row by row): left, top, right and bottom on the map.\n"
+    write_lua("Cities", "-- The city maps, Media/Cities/<city>_<n>.blp (256 px, row by row; Media/Plain: without names): left, top, right and bottom on the map.\n"
               "-- The art is 1002 x 668 of their 1024 x 768. early: it comes in sooner. inside: it's\n"
               "-- under the ground, and Media/Inside has the game's own pictures of it, cut the same. banner: Media/Banners/<city>.blp, its\n"
               "-- zone's name for it: left, top, right and bottom on the map, and how much of the file is used, across and down.\n\nlocal _, ns = ...\n\nns.Cities = {\n" + "\n".join(lines) + "\n}\n")

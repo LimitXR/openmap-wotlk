@@ -5,7 +5,7 @@
 The addon letters them over the terrain, where the ones painted on the zones' maps are gone. A zone's are the client's
 tables': the area each explored piece of its map is for (WorldMapOverlay, AreaTable), in the middle of where the
 client's own map names it under the mouse. The tables have none for the cities: theirs are read off the cities' maps,
-where they're too small to read, so bake.py takes them off those (`unlettered`) and the addon letters them there too.
+where they're too small to read, so bake.py makes copies without them (`unlettered`), for when the addon letters them there too.
 """
 import os
 import sys

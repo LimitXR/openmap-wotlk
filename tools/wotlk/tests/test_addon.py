@@ -43,8 +43,8 @@ class Files(unittest.TestCase):
 class Settings(wow.Game):
     def test_defaults(self):
         self.start()
-        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "showLevels", "showCoords", "scale", "mapAddon")],
-                         ["show", "player", True, True, True, 1, None])
+        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "placeNames", "showLevels", "showCoords", "scale", "mapAddon")],
+                         ["show", "player", True, False, True, True, 1, None])
 
     def test_damaged_saves_fall_back(self):
         self.start("""OpenMapDB = { unexplored = 5, openAt = "moon", terrain = "yes", scale = 0/0, mapAddon = {}, names = 3, old = 1 }
@@ -591,7 +591,7 @@ class PanelTest(wow.Game):
     def test_its_tabs_have_upstreams_rows(self):
         self.begin()
         self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog"})
-        self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain"}, set(self.rows("look")))
+        self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain", "placeNames"}, set(self.rows("look")))
         self.assertTrue(self.P.sliders.shown)
         self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))
         self.assertFalse(self.P.sliders.shown)

@@ -24,7 +24,7 @@ class CheckArtTest(unittest.TestCase):
     def setUpClass(cls):
         cls.made = tempfile.TemporaryDirectory()
         media, data = (os.path.join(cls.made.name, n) for n in ("Media", "Data"))
-        for d in ("Tiles", "Far", "Shore", "Lands", "World", "Fog", "Bare", "Cities", "Banners", "Names"):
+        for d in ("Tiles", "Far", "Shore", "Lands", "World", "Fog", "Bare", "Cities", "Plain", "Banners", "Names"):
             os.makedirs(os.path.join(media, d))
         os.makedirs(data)
         bake.blp.write(os.path.join(media, "Tiles", "0_0.blp"), solid())
@@ -35,7 +35,8 @@ class CheckArtTest(unittest.TestCase):
         bake.blp.write(os.path.join(media, "Fog", "Meadow_border.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Stain.blp"), solid())
         for n in range(1, 13):
-            bake.blp.write(os.path.join(media, "Cities", "Town_%d.blp" % n), solid(200, 256))
+            for d in ("Cities", "Plain"):
+                bake.blp.write(os.path.join(media, d, "Town_%d.blp" % n), solid(200, 256))
         bake.blp.write(os.path.join(media, "Banners", "Town.blp"), solid(200, 64))
         bake.blp.write(os.path.join(media, "Names", "en_1_0_0.blp"), solid(200, 512))
         for name, text in {

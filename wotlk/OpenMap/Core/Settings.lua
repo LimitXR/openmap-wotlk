@@ -7,6 +7,7 @@ local DEFAULTS = {
 	unexplored = "show",      -- land not explored yet: "show" (as upstream), "dark" or "hide"
 	openAt = "player",        -- what the map opens on: "player" or "last"
 	terrain = true,           -- the game's terrain, zoomed in
+	placeNames = false,       -- the places' names over the terrain and in the cities
 	showLevels = true,
 	showCoords = true,
 	playerArrow = true,

@@ -1,5 +1,5 @@
 -- The places' names over the terrain and on the cities' maps, in the game's font and at one size: the ones painted on the
--- zones' maps go when the terrain comes in, and the cities' were too small to read. Where they go is Data/Places.lua's; one that would run into another waits until
+-- zones' maps go when the terrain comes in, and the cities' are too small to read. Only if the player asks for them. Where they go is Data/Places.lua's; one that would run into another waits until
 -- there's room.
 
 local _, ns = ...
