@@ -1,74 +1,58 @@
-# OpenMap
+# OpenMap for WoW 3.3.5a
 
-**OpenMap is an open-source, seamless world map addon for WoW Forever that keeps the original Vanilla art style.** Zoom and pan across the whole world map with a truly open-source, community-built map addon.
+**An unofficial port of [OpenMap](https://github.com/openmap-world/openmap), the open-source, seamless world map addon for WoW Forever, to Wrath of the Lich King 3.3.5a (build 12340).** In English and Spanish.
 
-Help us build it as a community into the best world map, while staying true to the classic spirit.
+OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones, and it keeps the look of Blizzard's own maps.
 
-There are already a bunch of map addons for Forever, and some of them are great. What I couldn't find was one that's seamless (lets you zoom and pan through the entire world), open source, and keeps the map looking like Blizzard's original map.
+The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
 
-OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones. It lives inside the normal world map, so your quest log, the map's buttons, Questie and the rest of the standard map work as intended.
-
-> **This fork ports OpenMap to WoW 3.3.5a (Wrath of the Lich King).** The port is in [wotlk/](wotlk/README.md) and its tools in `tools/wotlk/`. Everything below is the original addon's, for WoW Forever.
-
-## Support OpenMap
-
-OpenMap is free and always will be. If you'd like to support it, you can buy me a coffee on [Ko-fi](https://ko-fi.com/jigrobbulus).
+> **Work in progress (0.3.1).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
 
 ## What it does
 
-- **One seamless map.** Zoom from the whole world down to street level, toward your cursor. It uses the map art from the game files, with the game's minimap blended in for extra detail at the closest zoom, without breaking the map's look.
-- **Zone borders that blend.** Neighbouring zones fade into each other, and the border mountains are colour-matched.
-- **The whole map made visible.** Land Forever has no zone map for (Gilneas, the ridges round Orgrimmar, the mountains west of Searing Gorge, the edges of Stonetalon, Feralas, Silithus and more) is drawn from Blizzard's own classic and pre-Cataclysm maps of it, which ship with the game but the game doesn't show. Land no map ever drew is left as clean parchment, like an unfinished map.
-- **Ocean and continent names rebuilt** so they zoom properly, lettered in the game's own map font.
-- **Dungeon and raid entrances** with level ranges, coloured for your level. Click one and Blizzard's own map of that dungeon opens right in the map, every floor of it, with its bosses and its quests beside it (with Questie, Dungeon Journal or NeedRoll). With Dungeon Journal, an entrance can open its page there instead. For loot, OpenMap recommends [NeedRoll](https://www.curseforge.com/wow/addons/needroll): every boss's drops, what you've collected and a wishlist.
-- **Boats, zeppelins and airships**, WoW Forever's own too: click one to jump to the other end (the airships to Zephras Isle open its map), and see their routes. Dungeons, boats and zeppelins each have their own switch.
-- **Underground.** Zoom into a cave, mine, crypt or a dungeon's entrance area and its map appears:
-  Blizzard's where it drew one, else the game's own minimap of it.
-- **Flight paths.** Learned ones in colour, the rest greyed out. Click two flight masters to see the route you'd fly and roughly how long it takes.
-- **Getting around.** Search for a zone, city, dungeon or flight master; a "Find me" button (or middle-click the map); choose how the map reopens; party and raid members are shown across the whole map. Or take your own arrow off the map and find your way old-school.
-- **Map pins and drawing.** Ctrl-click for as many pins as you like, each with a note and a colour, followed with Blizzard's waypoint (and TomTom's); share them with your group, guild or a friend. Draw on the map with a pen, lines, arrows, circles and raid marks, on its own or on a pin.
-- **Vendors, spirit healers and rares** (needs Questie): repair, innkeepers, trainers, bankers, auctioneers, stable masters, spirit healers and rare mobs. Questie's quest icons can be switched on or off from OpenMap's menu too. (Still working on performance here.)
-- **A map that fits your screen.** No more black bars at the sides: resize the window to any shape, or go full screen and the map fills it.
+- **One seamless map.** Drag to move, wheel to zoom toward the cursor. Up close, the game's own terrain images come in over the painted map, so you see the roads, trees and buildings.
+- **Zones that join up.** Neighbouring zones fade into each other. Ground the game never finished is covered with mountains painted in the colours of the land round it.
+- **3.3.5a's own world.** The zones, cities and coasts are where this client has them, the draenei and blood elf lands included.
+- **Unexplored land your way.** Shown, darkened, or hidden under its zone's blank map.
+- **You and your group.** Your arrow, your group in class colours, coordinates, the zone under the cursor with its levels, and a search box.
+- **Quests.** Your quest log beside the map and, with Questie (Questie-335), its icons, tooltips and clicks.
+- **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
+- **Resizable or full screen,** and it opens in combat.
 
-Everything is in the **OpenMap** menu on the map (or type `/openmap`, or use the minimap's AddOns list or OpenMap's optional minimap button). OpenMap works alongside other map addons: on its seamless map the map art and the zoom are OpenMap's, and the rest of theirs keeps working (their icons too, from every zone in view). If one of their options still fights OpenMap's window, OpenMap names it at login. Addon authors: [docs/api.md](docs/api.md) has OpenMap's API.
+Not in yet from the original: Outland, Northrend up close, flight paths, dungeons, caves, map pins and drawing. [wotlk/README.md](wotlk/README.md) has the details.
 
-## Original game art
+## Install
 
-Every map and icon OpenMap uses is Blizzard's own art, loaded from the game, except OpenMap's own icon, which zloyeb drew for it. The few textures the addon ships are cut or masked from Blizzard's map art (the sea, blank parchment, coastlines, the border) or are plain paper grain made from noise. The zone data, dungeon entrances and levels, boat routes and flight network come from the game's data files; zone level ranges come from the Warcraft Wiki, and townsfolk and spirit healers from Questie.
+1. Close the game: it only finds new files at start-up.
+2. Download this repository (**Code**, then **Download ZIP**) from the `wotlk-3.3.5a` branch.
+3. Copy the `OpenMap` folder that's inside **`wotlk`** into your client's `Interface/AddOns`. Not the `OpenMap` folder at the top: that one is the original, for other clients.
+
+The world map key opens it. `/openmap` does too.
+
+With Python, from the repository's folder:
+
+```bash
+python tools/wotlk/package.py "<your client>/Interface/AddOns"
+```
+
+## What's in this repository
+
+- `wotlk/OpenMap`: the 3.3.5a addon.
+- `tools/wotlk`: the scripts that make its data and textures from a 3.3.5a client's files, and their tests.
+- Everything else is the original project's, kept as it is so this fork can follow it: its addon (`OpenMap/`), [how its map works](ARCHITECTURE.md), and its docs, which are about the original and not this port.
 
 ## Help build it
 
-I'd love help making this the best map addon for Forever. Bug reports, ideas, code and fixes are all welcome. The map is tricky to get looking right everywhere, so even a screenshot of a spot that looks off really helps. There's a "Report a problem" button right on the map: draw on the spot (a dungeon's map too), add a note, and paste the code into a GitHub issue.
+Pull requests are welcome, and so is a screenshot of a spot that looks off. [wotlk/README.md](wotlk/README.md) says how to build and test the port. Please don't report 3.3.5a problems to the original project: they're this fork's.
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to help, and what makes a change easy to review
-- [docs/development.md](docs/development.md): setting up, the check loop, regenerating data, pitfalls
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the map works
-- [docs/testing.md](docs/testing.md): the in-game check before a release; [docs/releasing.md](docs/releasing.md): publishing one
-- [docs/maintaining.md](docs/maintaining.md): triage, reviews, repository settings
-- [SECURITY.md](SECURITY.md): reporting security problems privately; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+Playing WoW Forever? Get [the original](https://github.com/openmap-world/openmap). To support its author, there's their [Ko-fi](https://ko-fi.com/jigrobbulus).
 
 ## About Claude
 
-I'm using Claude (Anthropic's AI) as a coding partner: it helps write and review code and helps me run the open-source side (reviewing pull requests and so on). It doesn't make any of the art or content. Everything you see on the map comes from Blizzard's game files.
+The port is written with Claude (Anthropic's AI) as a coding partner, as the original is. The map's art is Blizzard's, not AI's.
 
-## Early days
+## Licence and credits
 
-This is a first release, so expect rough edges. If something looks wrong, let me know with an issue here or the "Report a problem" button.
+The code, data tables and tools are MIT, see [LICENSE](LICENSE). The map art, minimap images and icons are Blizzard Entertainment's and aren't covered by it: [wotlk/OpenMap/Media/NOTICE.md](wotlk/OpenMap/Media/NOTICE.md) lists each texture and the script that makes it. Full credits are in [wotlk/CREDITS.md](wotlk/CREDITS.md).
 
-## Also by the same author
-
-[OpenGroup](https://www.curseforge.com/wow/addons/opengroup), a group finder for WoW Forever that shows groups from every shard, not just yours. It's in beta and gets more useful the more people use it.
-
-## Install (development)
-
-Link the `OpenMap` folder into the game's AddOns folder. In PowerShell (as admin or with developer mode on), from the repo root:
-
-```powershell
-New-Item -ItemType SymbolicLink -Path "C:\Program Files (x86)\World of Warcraft\_classic_beta_\Interface\AddOns\OpenMap" -Target "$PWD\OpenMap"
-```
-
-Restart the game after adding new texture files; `/reload` is enough for Lua changes.
-
-## Licence
-
-The code, data tables and tools are MIT, see [LICENSE](LICENSE). Bundled libraries keep their own licences (`OpenMap/LICENSES`). The map itself is Blizzard's: the zone and continent art is loaded from the game at run time, and the few textures OpenMap ships that are cut from that art (the sea, the blank paper, coastlines, masks) remain Blizzard's and aren't covered by the MIT licence. [OpenMap/Media/Textures/Forever/NOTICE.md](OpenMap/Media/Textures/Forever/NOTICE.md) (and retail's, [Retail/NOTICE.md](OpenMap/Media/Textures/Retail/NOTICE.md)) list them and the scripts that make them.
+This is a fan project, not affiliated with or endorsed by Blizzard Entertainment or the OpenMap project.
