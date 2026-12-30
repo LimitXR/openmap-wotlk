@@ -1,14 +1,15 @@
--- The player's arrow and their group, by class colour, with their names under the cursor.
+-- The player's arrow, their group, by class colour, with their names under the cursor, and their body while they're dead.
 
 local _, ns = ...
 
 local Units = {}
 ns.Units = Units
 
-local ARROW, DOT = 32, 14
+local ARROW, DOT = 32, 28                    -- (the dot itself is a little over half of its picture)
+local CORPSE = 24                            -- as upstream (Map/PadView.lua), as is the picture: the game's tombstone
 local EVERY = 0.1                            -- seconds between looks for the player
 local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- ... for the group on the player's map, and anywhere
-local REACH = 9                              -- px from a dot its name shows
+local REACH = 10                             -- px from a dot its name shows
 
 local Window = ns.Window
 local layer = CreateFrame("Frame", nil, Window.canvas)
@@ -18,6 +19,14 @@ local arrow = layer:CreateTexture(nil, "OVERLAY")
 arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 arrow:Hide()
 Units.arrow = arrow
+
+local corpse = layer:CreateTexture(nil, "ARTWORK")
+corpse:SetTexture("Interface\\Minimap\\POIIcons")
+corpse:SetTexCoord(0.56640625, 0.6328125, 0.001953125, 0.03515625)
+corpse:SetWidth(CORPSE)
+corpse:SetHeight(CORPSE)
+corpse:Hide()
+Units.corpse = corpse
 
 local px, py, facing                         -- the player's last place known
 local dots, spare = {}, {}                   -- unit -> its dot
@@ -55,9 +64,15 @@ local function Place()
 		dot:SetHeight(DOT * ns.Get("iconSize"))
 		Put(dot, dot.x, dot.y)
 	end
+	if corpse.x then Put(corpse, corpse.x, corpse.y) else corpse:Hide() end
 end
 Window.OnDraw(Place)
 for _, key in ipairs({ "playerArrow", "arrowSize", "iconSize" }) do ns.OnSetting(key, Place) end
+
+local function ReadCorpse()
+	corpse.x, corpse.y = ns.Position.Corpse()
+	if corpse.x then Put(corpse, corpse.x, corpse.y) else corpse:Hide() end
+end
 
 local function Drop(unit)
 	dots[unit]:Hide()
@@ -100,6 +115,12 @@ local function Name()
 			local sx, sy = Window.view:ToScreen(dot.x, dot.y)
 			if (sx - cx) ^ 2 + (sy - cy) ^ 2 <= REACH ^ 2 then names[#names + 1] = dot end
 		end
+		if corpse.x then
+			local sx, sy = Window.view:ToScreen(corpse.x, corpse.y)
+			if (sx - cx) ^ 2 + (sy - cy) ^ 2 <= (CORPSE / 2) ^ 2 then
+				names[#names + 1] = { name = CORPSE_RED, colour = { r = 1, g = 1, b = 1 } }
+			end
+		end
 		table.sort(names, function(a, b) return (a.name or "") < (b.name or "") end)
 		for _, dot in ipairs(names) do text = text .. (dot.name or "") .. "," end
 	end
@@ -117,9 +138,10 @@ end
 
 function Units.PlayerPlace() return px, py end
 
-local since, sinceGroup, sinceFar
+local since, sinceGroup, sinceFar, sinceCorpse
 local function Forget()
-	since, sinceGroup, sinceFar = EVERY, GROUP_EVERY, FAR_EVERY
+	since, sinceGroup, sinceFar, sinceCorpse = EVERY, GROUP_EVERY, FAR_EVERY, FAR_EVERY
+	corpse.x, corpse.y = nil, nil
 	px, py, facing = nil, nil, nil           -- (they may be far away by the next time)
 	for unit in pairs(dots) do Drop(unit) end
 	if named then
@@ -150,6 +172,11 @@ Window.OnTick(function(dt)
 				Place()
 			end
 		end
+	end
+	sinceCorpse = sinceCorpse + dt
+	if sinceCorpse >= FAR_EVERY then
+		sinceCorpse = 0
+		ReadCorpse()
 	end
 	if not ns.Get("group") then
 		for unit in pairs(dots) do Drop(unit) end

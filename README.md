@@ -21,8 +21,8 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **3.3.5a's own world.** The zones, cities and coasts are where this client has them, the draenei and blood elf lands included.
 - **Place names, if you want them.** Readable up close, in the zones and the cities. Off until you turn them on in the menu.
 - **Unexplored land your way.** Shown, darkened, or hidden under its zone's blank map.
-- **You and your group.** Your arrow, your group in class colours, coordinates, the zone under the cursor with its levels, and a search box.
-- **Quests.** Your quest log beside the map and, with Questie (Questie-335), its icons, tooltips and clicks.
+- **You and your group.** Your arrow, your group in class colours, your body while you're a ghost, coordinates, the zone under the cursor with its levels, and a search box.
+- **Quests.** Your quest log beside the map, with each quest's goals, story and rewards, and, with Questie (Questie-335), its icons, tooltips and clicks.
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Resizable or full screen,** and it opens in combat.
 

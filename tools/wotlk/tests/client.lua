@@ -43,11 +43,16 @@ function Widget:CreateTexture(_, layer) local t = New("Texture", nil, self); t.l
 -- the game's own fonts: their size and colour
 local FONTS = { GameFontNormal = { 12, 1, 0.82, 0 }, GameFontNormalSmall = { 10, 1, 0.82, 0 }, GameFontHighlight = { 12, 1, 1, 1 },
 	GameFontHighlightSmall = { 10, 1, 1, 1 }, GameFontDisable = { 12, 0.5, 0.5, 0.5 }, GameFontDisableSmall = { 10, 0.5, 0.5, 0.5 },
-	GameFontNormalLarge = { 16, 1, 0.82, 0 } }
+	GameFontNormalLarge = { 16, 1, 0.82, 0 }, NumberFontNormalSmall = { 12, 1, 1, 1 },
+	QuestTitleFont = { 18, 0, 0, 0, "Fonts\\MORPHEUS.TTF" }, QuestFont = { 13, 0, 0, 0 }, QuestFontNormalSmall = { 12, 0, 0, 0 } }
+function Widget:SetFontObject(font)
+	local f = assert(FONTS[font], font)
+	self.font, self.ink = { f[5] or "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
+end
 function Widget:CreateFontString(_, layer, font)
 	local fs = New("FontString", nil, self)
 	local f = font and assert(FONTS[font], font) or { 12, 1, 1, 1 }
-	fs.layer, fs.font, fs.ink = layer, { "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
+	fs.layer, fs.font, fs.ink = layer, { f[5] or "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
 	return fs
 end
 function Widget:SetJustifyH(v) self.justify = v end
@@ -176,6 +181,7 @@ end
 function Widget:SetTexCoord(...) self.coord = { ... } end
 function Widget:GetTexCoord() return unpack(self.coord or { 0, 0, 0, 1, 1, 0, 1, 1 }) end
 function Widget:SetOwner() T.tooltip = {} end
+function Widget:SetHyperlink(link) T.tooltip[#T.tooltip + 1] = link end
 function Widget:AddLine(text) T.tooltip[#T.tooltip + 1] = text end
 
 UIParent = New("Frame")
@@ -215,7 +221,11 @@ local function Log()
 	end
 	return out
 end
-function GetNumQuestLogEntries() return #Log(), 0 end
+function GetNumQuestLogEntries()
+	local n = 0
+	for _, q in ipairs(T.quests) do if not q.header then n = n + 1 end end
+	return #Log(), n
+end
 function GetQuestLogTitle(i)
 	local q = Log()[i]
 	if not q then return nil end
@@ -225,6 +235,23 @@ function GetNumQuestLeaderBoards(i) return #(Log()[i].goals or {}) end
 function GetQuestLogLeaderBoard(j, i) local g = Log()[i].goals[j]; return g[1], "monster", g[2] end
 function ExpandQuestHeader(i) Log()[i].collapsed = nil; T.Fire("QUEST_LOG_UPDATE") end
 function CollapseQuestHeader(i) Log()[i].collapsed = true; T.Fire("QUEST_LOG_UPDATE") end
+-- its text and rewards are the selected entry's: { story =, asked =, money =, xp =, choices = { { name, icon, many, quality } }, given = }
+T.entry = 0
+function GetQuestLogSelection() return T.entry end
+function SelectQuestLogEntry(i) T.entry = i end
+local function Picked() return Log()[T.entry] or {} end
+function GetQuestLogQuestText() return Picked().story, Picked().asked end
+function GetQuestLogRewardMoney() return Picked().money or 0 end
+function GetQuestLogRewardXP() return Picked().xp or 0 end
+function GetNumQuestLogChoices() return #(Picked().choices or {}) end
+function GetNumQuestLogRewards() return #(Picked().given or {}) end
+function GetQuestLogChoiceInfo(i) return unpack(Picked().choices[i]) end
+function GetQuestLogRewardInfo(i) return unpack(Picked().given[i]) end
+function GetQuestLogItemLink(kind, i) return kind .. ":" .. i end
+function GetCoinTextureString(v) return ("%dg %ds %dc"):format(v / 10000, v / 100 % 100, v % 100) end
+BACK, FAILED, TRACK_QUEST_ABBREV, QUEST_DESCRIPTION, QUEST_REWARDS = "Back", "Failed", "Track", "Description", "Rewards"
+REWARD_CHOICES, REWARD_ITEMS = "You will be able to choose one of these rewards:", "You will also receive:"
+REWARD_ITEMS_ONLY, EXPERIENCE_COLON = "You will receive:", "Experience:"
 function IsQuestWatched(i) return T.watched[Log()[i].id] end
 function AddQuestWatch(i) T.watched[Log()[i].id] = 1 end
 function RemoveQuestWatch(i) T.watched[Log()[i].id] = nil end
@@ -288,6 +315,14 @@ function GetPlayerMapPosition(unit)
 	if u and T.sel.c == u.c and T.sel.z == 0 then return u.cx, u.cy end
 	return 0, 0
 end
+function UnitIsGhost(u) return T.corpse and u == "player" and 1 or nil end
+function GetCorpseMapPosition()
+	local at = T.corpse
+	if at and at.file == File(T.sel) then return at.x, at.y end
+	if at and T.sel.c == at.c and T.sel.z == 0 then return at.cx, at.cy end
+	return 0, 0
+end
+CORPSE_RED = "|cffff2020Corpse|r"
 T.overlays = {}
 function GetNumMapOverlays() return #T.overlays end
 function GetMapOverlayInfo(i)

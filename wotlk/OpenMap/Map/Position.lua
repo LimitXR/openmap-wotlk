@@ -38,9 +38,9 @@ local function Kept(fn)
 	if not ok then geterrorhandler()(err) end
 end
 
--- a unit on the selected map, or nil
-local function Look(unit)
-	local mx, my = GetPlayerMapPosition(unit)
+-- a unit on the selected map, or nil; get: what's asked of the client instead (their corpse)
+local function Look(unit, get)
+	local mx, my = (get or GetPlayerMapPosition)(unit)
 	if not mx or (mx == 0 and my == 0) then return nil end
 	return ns.Geometry.FromZone(GetMapInfo(), mx, my)
 end
@@ -105,6 +105,23 @@ function Position.Group(far)
 		end)
 	end
 	return found, units
+end
+
+-- where the player's body lies, while they're a ghost, or nil: on the selected map, else on a continent's
+function Position.Corpse()
+	if not UnitIsGhost("player") then return nil end
+	local x, y = Look(nil, GetCorpseMapPosition)
+	if not x and Position.CanSelect() then
+		Kept(function()
+			for _, c in ipairs(CONTINENTS) do
+				if not x then
+					SetMapZoom(c)
+					x, y = Look(nil, GetCorpseMapPosition)
+				end
+			end
+		end)
+	end
+	return x, y
 end
 
 -- fn(name) with each zone's map selected in turn, a couple a frame, learning their names; then done()

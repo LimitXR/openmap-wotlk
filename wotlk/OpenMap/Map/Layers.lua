@@ -13,7 +13,8 @@ local EDGE = 1 / 512                         -- the px of a tile's picture past 
 local AHEAD = 6                              -- units past the view the fine pictures are loaded, for when it's moved
 local NEAR_FROM = 5                          -- the scale from which the fine pictures are used
 -- ... where a city's map comes in, and where its zone's name banner for it goes; and those of the early ones
-local CITY, CITY_EARLY = { 8, 14, 9.5, 15 }, { 4, 10, 10, 17 }
+-- (the banner goes just as the map comes in, not after it as upstream's does: there's never two of them, nor none)
+local CITY, CITY_EARLY = { 9, 10.5, 8.5, 9.75 }, { 8, 9.5, 7.5, 8.75 }
 local CITY_OUT = { 13.5, 17 }                -- times the whole map's view a city's map gives way to the terrain at: later than the zones'
 local SHORE_IN = 0.2                         -- the terrain's share of the map by which its shore is all in
 local PLACES_IN = { 0.5, 0.8 }               -- ... and between which the zones' places' names come in, as the painted ones go

@@ -3,7 +3,8 @@
     python tools/wotlk/tests/shot.py <out.png> <zone> <px a unit> [option=value ...]
 
 Options: any setting; explored=all; screen=1400x900 (in the interface's units); locale=esES; window=1 (the map in its
-window, not over the whole screen); menu=show|look|more (that tab of the menu open); lua=<file> (run before the addon loads).
+window, not over the whole screen); menu=show|look|more (that tab of the menu open);
+quest=<n> (that line of the quest log clicked); lua=<file> (run before the addon loads).
 Needs OPENMAP_WOTLK, a client's folder, for the game's own images and font. Not the client: what it draws of the
 game's templates and backdrops is only what the addon uses.
 """
@@ -43,14 +44,14 @@ class Shot:
         return np.asarray(Image.open(source).convert("RGBA")) / 255.0
 
     @functools.lru_cache(None)
-    def font(self, size):
-        return ImageFont.truetype(io.BytesIO(self.files.read("Fonts\\FRIZQT__.TTF")), max(1, round(size)))
+    def font(self, size, file="Fonts\\FRIZQT__.TTF"):
+        return ImageFont.truetype(io.BytesIO(self.files.read(file)), max(1, round(size)))
 
     #---------------------------------------------------------------- layout
     def lines(self, fs, width):
         """[[(word, colour)]] as it wraps in that width (0: it doesn't)"""
         ink, out, line, used = None, [], [], 0
-        font = self.font(fs.font[2])
+        font = self.font(fs.font[2], fs.font[1])
         for bit in re.split(r"(\|c[0-9a-fA-F]{8}|\|r|\s+)", fs.text_ or ""):
             if re.fullmatch(r"\|c[0-9a-fA-F]{8}", bit):
                 ink = tuple(int(bit[i:i + 2], 16) / 255 for i in (4, 6, 8))
@@ -290,7 +291,7 @@ def main(out, zone, scale, *options):
     if "lua" in options:
         with open(options.pop("lua"), encoding="utf-8") as f:
             before += f.read()
-    menu, window = options.pop("menu", None), options.pop("window", None)
+    menu, window, quest = options.pop("menu", None), options.pop("window", None), options.pop("quest", None)
     with client.Client(os.environ["OPENMAP_WOTLK"]) as files:
         shot = Shot(game, files)
         game.start(before, measure=lambda text, size: shot.font(size).getlength(re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text)))
@@ -302,6 +303,8 @@ def main(out, zone, scale, *options):
             game.ns.Set(key, {"true": True, "false": False}.get(value, value))
         game.open()
         game.W.SetFull(not window)
+        if quest:
+            game.script(game.ns.Quests.rows[int(quest)], "OnClick", "LeftButton")
         game.look(*game.zone(zone), float(scale), 3)
         if menu:
             game.ns.Panel.SetOpen(True)

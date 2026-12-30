@@ -242,7 +242,7 @@ class Cities(wow.Game):
         self.start()
         self.ns.Set("terrain", False)
         alpha = self.ns.Layers.CityAlpha
-        self.assertEqual([alpha("Stormwind", s, 1) for s in (4, 8, 11, 14, 32)], [0, 0, 0.5, 1, 1])
+        self.assertEqual([alpha("Stormwind", s, 1) for s in (4, 8, 9.75, 14, 32)], [0, 0, 0.5, 1, 1])
         self.open()
         self.look(*self.zone("Stormwind"), 16)
         self.assertEqual(len(self.textures("\\Cities\\Stormwind_")), 12)
@@ -260,6 +260,16 @@ class Cities(wow.Game):
             self.assertAlmostEqual(self.banners()[city].alpha, 1, msg=city)
             self.look(*self.zone(city), 20)
             self.assertEqual(self.banners(), {}, city)                  # (its own name's on its own map)
+
+    def test_never_two_names_nor_none(self):
+        """the zone's banner for a city and the one on the city's own map"""
+        self.start()
+        self.ns.Set("terrain", False)
+        for city in ("Ogrimmar", "Stormwind", "ThunderBluff"):
+            for at in range(60, 140):
+                zones, own = self.ns.Layers.BannerAlpha(city, at / 10), self.ns.Layers.CityAlpha(city, at / 10, 1)
+                self.assertLess(min(zones, own), 0.35, (city, at / 10))
+                self.assertGreater(max(zones, own), 0.25, (city, at / 10))
 
     def test_a_banner_is_hidden_with_its_zone(self):
         self.start()

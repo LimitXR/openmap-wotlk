@@ -11,7 +11,7 @@ local Window, Look = ns.Window, ns.Look
 local EVERY = 1                              -- seconds between looks at its list
 local MOST = 400                             -- icons at once
 local FROM, FULL = 2.5, 3.5                  -- times the whole map's view they come in at
-local SIZE, FAR = 22, 0.75                   -- px; ... and how much of that where they come in
+local SIZE, FAR = 16.5, 0.75                  -- px; ... and how much of that where they come in
 local ZONE = 4.2                             -- times it at which one zone fills it, for the icons only a zone's map has
 local TOGETHER = 9                           -- px: icons this near share a tooltip
 
@@ -154,8 +154,6 @@ local function Pin(i)
 	pin.texture:SetAllPoints(pin)
 	pin.mark = pin:CreateTexture(nil, "OVERLAY")
 	pin.mark:SetAllPoints(pin)
-	pin.badge = pin:CreateTexture(nil, "OVERLAY")
-	pin.badge:SetPoint("TOPRIGHT", pin, "TOPRIGHT", 0, 0)
 	pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	pin:SetScript("OnEnter", Enter)
 	pin:SetScript("OnLeave", Leave)
@@ -200,12 +198,15 @@ local function Draw()
 				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
 				pin:SetFrameLevel(level + (at.over and 2 or 1))
-				local file = tex:GetTexture()
+				-- (a quest an object or an item starts: Questie draws a gear or a bag, the quest's own mark small in
+				-- its corner. Here it's that mark, as any other quest's: its tooltip says what starts it)
+				local mine = tex.questBadge and tex.questBadge:GetTexture()
+				local file = mine or tex:GetTexture()
 				if pin.file ~= file then
 					pin.file = file
 					pin.texture:SetTexture(file)
 				end
-				pin.texture:SetTexCoord(tex:GetTexCoord())
+				if mine then pin.texture:SetTexCoord(0, 1, 0, 1) else pin.texture:SetTexCoord(tex:GetTexCoord()) end
 				pin.texture:SetVertexColor(tex.r or 1, tex.g or 1, tex.b or 1, (tex.a or 1) * alpha)
 				local colour = lit and { 1, 0.9, 0.4 } or not at.over and Glow(at.icon, profile)
 				if colour then
@@ -219,14 +220,6 @@ local function Draw()
 				mark = mark and mark:IsShown() and mark:GetTexture()
 				if mark then pin.mark:SetTexture(mark) end
 				Look.Show(pin.mark, mark)
-				-- (a quest a chest or an item starts: that's the picture, the quest's own is in its corner)
-				local badge = tex.questBadge and tex.questBadge:GetTexture()
-				if badge then
-					pin.badge:SetTexture(badge)
-					pin.badge:SetAlpha(alpha)
-					Look.Size(pin.badge, s * 0.62)
-				end
-				Look.Show(pin.badge, badge)
 				pin:Show()
 				if n >= MOST then break end
 			end

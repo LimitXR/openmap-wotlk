@@ -55,6 +55,12 @@ class Settings(wow.Game):
         self.assertEqual((self.W.frame.w, self.W.frame.h), (1200, 700))
         self.assertFalse(self.W.IsFull())
 
+    def test_icons_keep_their_size_when_the_scale_changes(self):
+        self.start("OpenMapDB = { iconSize = 0.75 }")               # (as 0.3.3 saved it)
+        self.assertAlmostEqual(self.ns.Get("iconSize"), 1)
+        self.start("OpenMapDB = { iconSize = 0.75, iconsFrom100 = true }")
+        self.assertEqual(self.ns.Get("iconSize"), 0.75)
+
     def test_saves_that_are_not_tables(self):
         self.start("OpenMapDB, OpenMapCharDB = 'x', 4")
         self.open()
@@ -477,6 +483,25 @@ class PeopleOnTheMap(wow.Game):
         self.assertEqual(set(self.ns.Units.dots), set())
         self.assertEqual(self.T.SelectedFile(), "Elwynn")
 
+    def test_the_players_body(self):
+        self.start('T.corpse = { file = "Elwynn", x = 0.4, y = 0.6, c = 2 }')
+        self.open()
+        mark = self.ns.Units.corpse
+        self.assertTrue(mark.shown)
+        sx, sy = self.W.view.ToScreen(self.W.view, *self.zone("Elwynn", 0.4, 0.6))
+        self.near(self.place(mark), (sx, -sy))
+        self.T.cursor = self.lua.table(sx, 900 - sy)
+        self.tick()
+        self.assertEqual(list(self.T.tooltip.values()), ["|cffff2020Corpse|r"])
+        self.do("T.corpse = { file = 'Durotar', c = 1, cx = 0.6, cy = 0.45 }")       # (they've come far: the continent's map has it)
+        self.tick(2.1)
+        self.assertTrue(mark.shown)
+        self.near((mark.x, mark.y), self.ns.Geometry.FromZone("Kalimdor", 0.6, 0.45))
+        self.assertEqual(self.T.SelectedFile(), "Elwynn")
+        self.do("T.corpse = nil")
+        self.tick(2.1)
+        self.assertFalse(mark.shown)
+
     def cursor(self, x, y):
         """over that spot of the map (the stand-in has the map's corner at the screen's)"""
         sx, sy = self.W.view.ToScreen(self.W.view, x, y)
@@ -681,7 +706,8 @@ class PanelTest(wow.Game):
 
 
 class QuestList(wow.Game):
-    LOG = """T.quests = { { "Elwynn Forest", header = true }, { "Wolves Across the Border", level = 5, id = 33, goals = { { "Tough Wolf Meat: 3/8" }, { "Seen", 1 } } },
+    LOG = """T.quests = { { "Elwynn Forest", header = true }, { "Wolves Across the Border", level = 5, id = 33, goals = { { "Tough Wolf Meat: 3/8" }, { "Seen", 1 } },
+            asked = "Bring meat.", story = "I hate wolves!", money = 250, xp = 90, choices = { { "Boots", "x", 1 }, { "Gloves", "x", 1 } }, given = { { "Bread", "x", 5 } } },
         { "Report to Gryan", level = 10, id = 109, complete = 1 }, { "Westfall", header = true, collapsed = true }, { "Red Bandanas", level = 15, id = 153 } }"""
 
     def shown(self):
@@ -691,28 +717,49 @@ class QuestList(wow.Game):
         self.start(self.LOG)
         self.open()
         got = self.shown()
-        self.assertEqual(len(got), 4)
-        self.assertEqual((got[0], got[3]), ("Elwynn Forest", "Westfall"))
+        self.assertEqual(len(got), 6)
+        self.assertEqual((got[0], got[5]), ("Elwynn Forest", "Westfall"))
         self.assertIn("[5] Wolves Across the Border", got[1])
-        self.assertIn("Complete", got[2])
+        self.assertEqual(got[2:4], ["Tough Wolf Meat: 3/8", "Seen"])
+        self.assertIn("Complete", got[4])
         w = self.W.view.w
         self.ns.Set("questLog", False)
         self.assertGreater(self.W.view.w, w + 200)
         self.assertFalse(self.ns.Quests.panel.shown)
 
-    def test_a_quests_goals(self):
+    def test_a_quests_page(self):
+        self.start(self.LOG)
+        self.do("T.entry = 5")
+        self.open()
+        quests = self.ns.Quests
+        self.script(quests.rows[2], "OnClick", "LeftButton")
+        self.assertTrue(quests.page.shown)
+        self.assertFalse(quests.list.shown)
+        said = [t.text_ for t in quests.texts.values() if t.shown]
+        for text in ("Wolves Across the Border", "Bring meat.", "- Tough Wolf Meat: 3/8", "- Seen (Complete)", "I hate wolves!", "0g 2s 50c", "Experience: 90"):
+            self.assertIn(text, said)
+        self.assertEqual([b.name.text_ for b in quests["items"].values() if b.shown], ["Boots", "Gloves", "Bread"])
+        self.assertEqual(self.T.entry, 5)                           # (the game's own log is as it was)
+        self.script(quests["items"][2], "OnEnter")
+        self.assertEqual(list(self.T.tooltip.values()), ["choice:2"])
+        self.script(quests.track, "OnClick")
+        self.assertEqual(dict(self.T.watched), {33: 1})
+        self.script(quests.back, "OnClick")
+        self.assertEqual((quests.page.shown, quests.list.shown, len(self.shown())), (False, True, 6))
+
+    def test_a_page_goes_with_its_quest(self):
         self.start(self.LOG)
         self.open()
-        rows = self.ns.Quests.rows
-        self.script(rows[2], "OnClick", "LeftButton")
-        self.assertEqual([t.replace("|cff999999", "").replace("|r", "").strip("- ") for t in self.shown()[2:4]], ["Tough Wolf Meat: 3/8", "Seen"])
-        self.script(rows[2], "OnClick", "LeftButton")
-        self.assertEqual(len(self.shown()), 4)
+        self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
+        self.do("table.remove(T.quests, 2); T.Fire('QUEST_LOG_UPDATE')")
+        self.tick()
+        self.assertFalse(self.ns.Quests.page.shown)
+        self.assertTrue(self.ns.Quests.list.shown)
 
     def test_headers_fold_and_shift_tracks(self):
         self.start(self.LOG)
         self.open()
-        self.script(self.ns.Quests.rows[4], "OnClick", "LeftButton")
+        self.script(self.ns.Quests.rows[6], "OnClick", "LeftButton")
         self.assertIn("Red Bandanas", self.shown()[-1])
         self.T.shift = True
         self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
@@ -839,11 +886,11 @@ class QuestieIcons(wow.Game):
 
     def test_the_mark_of_a_quest_a_thing_starts(self):
         self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "available" }); local b = T.a:CreateTexture(); b:SetTexture("quest"); T.a.texture.questBadge = b')
-        self.assertEqual((self.pin().badge.file, self.pin().badge.shown), ("quest", True))
+        self.assertEqual(self.pin().texture.file, "quest")
         self.do("T.a.texture.questBadge = nil")
         self.W.Redraw()
         self.tick(0.1)
-        self.assertFalse(self.pin().badge.shown)
+        self.assertEqual(self.pin().texture.file, "Interface\\Icons\\available")
 
     def test_the_icon_entered_is_the_one_left(self):
         self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "one" })')

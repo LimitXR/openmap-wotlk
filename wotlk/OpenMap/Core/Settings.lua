@@ -82,6 +82,13 @@ frame:SetScript("OnEvent", function(self, _, name)
 	if type(OpenMapDB) ~= "table" then OpenMapDB = {} end
 	if type(OpenMapCharDB) ~= "table" then OpenMapCharDB = {} end
 	db, ns.char = OpenMapDB, OpenMapCharDB
+	-- (until 0.3.4 icons were a third larger at the same setting)
+	if not db.iconsFrom100 then
+		if ns.IsNumber(db.iconSize, 0, 9) then
+			db.iconSize = math.max(RANGES.iconSize[1], math.min(RANGES.iconSize[2], db.iconSize / 0.75))
+		end
+		db.iconsFrom100 = true
+	end
 	local explored = Table(ns.char, "explored")
 	for zone, pieces in pairs(explored) do
 		if type(pieces) ~= "table" then explored[zone] = nil end
