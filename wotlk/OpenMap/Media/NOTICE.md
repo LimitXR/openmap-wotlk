@@ -14,7 +14,8 @@ and `bake.py` write the images.
 - `World/`, `Lands/`: the world map and the maps of Kalimdor, the Eastern Kingdoms and Northrend, on one sea, without
   the big names lettered on them, which the addon letters itself. What was under the letters is mended from the art
   round them (`lettering.py`) and, for Kalimdor and part of the Eastern Kingdoms, from OpenMap's own cleaned copies
-  of Blizzard's maps (`tools/upstream/art`).
+  of Blizzard's maps (`tools/upstream/art`). `world.py` bends their coasts onto the game's own, and takes away Gilneas,
+  which this client's world hasn't got.
 - `Names/`: the names of the continents and seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
   in English and Spanish.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.

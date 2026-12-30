@@ -82,6 +82,25 @@ def empty_paper(rgb, there, small=60):
     return bare | (size < small * F * F)[lab]
 
 
+def warm(rgb):
+    """where a map's ground is, or its brown ink, not its sea (0..1)"""
+    return smooth((rgb[..., 0] - rgb[..., 2]) / np.maximum(rgb[..., 0], 0.02), 0.4, 0.6)
+
+
+# (units: left, top, right, bottom) Stormwind's harbour, which Elwynn's map, older than it, has hills on: it's kept as sea is, not as a
+# bay with its islets; and where the edge of a zone's sheet shows as a line in the sea, off Hillsbrad
+HARBOUR = 694, 446, 708, 468
+SEAMS = ((713.8, 291, 715.8, 300),)
+
+
+def past_the_coast(raw, sea, off):
+    """how much of the zones' own art goes (0..1): land they paint a good way past the game's coast. raw: the zones alone
+    (uint8 RGBA); sea: what of them is their sea (0..1); off: units from the coast"""
+    ground_ = warm(raw[..., :3].astype(np.float32) / 255) * (raw[..., 3] > 150) * (1 - sea)
+    ground_ = ndimage.binary_opening(ndimage.gaussian_filter(ground_, 0.5 * F) > 0.5, iterations=F)      # (not a rock, nor a name)
+    return ndimage.gaussian_filter(ndimage.binary_dilation(ground_, iterations=2).astype(np.float32), 0.4 * F) * smooth(off, 0.2, 0.8)
+
+
 def no_land(rgb, land, known):
     """what of the land (bool) is only the sea's brown paper: apart from any land the zones' masks know, and no ground on it"""
     warm = (rgb[..., 0] - rgb[..., 2]) / np.maximum(rgb[..., 0], 0.02) > 0.66
@@ -159,6 +178,21 @@ def fields(work):
              land=np.round(np.clip(colours, 0, 1) * 255).astype(np.uint8), own_sea=np.round(np.clip(own_sea, 0, 1) * 255).astype(np.uint8))
 
 
+def meadow(land, raw, hole):
+    """land's colours (uint8) with what's painted over and under it carried on into where a banner on open ground was
+    (hole, 0..1), each to its middle: grass and mountains as they are there, not one flat colour"""
+    gone = hole > 0.01
+    out, rows = land.copy(), np.arange(land.shape[0], dtype=np.float32)
+    for x in np.flatnonzero(gone.any(0)):
+        ys = np.flatnonzero(gone[:, x])
+        top, end = ys[0] - 1, ys[-1] + 1
+        y = rows[top + 1:end]
+        w = smooth(y, *(top + (end - top) * np.array((0.3, 0.7))))[:, None]
+        over, under = (raw[np.clip(at, 0, len(rows) - 1).astype(int), x, :3] for at in (2 * top - y, 2 * end - y))
+        out[top + 1:end, x] = np.round(over * (1 - w) + under * w)
+    return out
+
+
 def pieces(need):
     """the parts of a map (bool, F px a unit) mountains are needed in, apart enough to be woven on their own: (slices, mask)"""
     lab, n = ndimage.label(ndimage.binary_dilation(need, iterations=4 * F))
@@ -225,7 +259,7 @@ class Ground:
 
     def __init__(self, work):
         d = np.load(os.path.join(work, "fields.npz"))
-        self.away, self.sea, self.land, self.empty = d["away"], d["sea"], d["land"], d["empty"]
+        self.painted, self.land, self.empty = d["away"], d["land"], d["empty"]
         self.own_sea = d["own_sea"] @ np.array((0.3, 0.59, 0.11), np.float32)
         shape = bake.HEIGHT, bake.WIDTH
         self.high, self.lit = noise(shape, 16, 21).astype(np.float32), noise(shape, 26, 22).astype(np.float32)
@@ -233,10 +267,21 @@ class Ground:
         self.mottle = np.asarray(Image.open(os.path.join(work, "sea.png")).convert("RGB")).astype(np.float32) / 255
         self.mottle /= self.mottle.mean((0, 1))
         with np.load(os.path.join(work, "made.npz")) as m:            # (made.py's: the land as the game's terrain has it)
-            self.coast_at, self.hide, self.terrain, self.paint, self.off, self.bay = (m[n] for n in ("away", "hide", "terrain", "paint", "off", "bay"))
-        self.show = ndimage.maximum_filter(np.maximum(self.away, self.coast_at) > 0, size=24 * F)     # (where close up differs)
+            self.away, self.hide, self.terrain, self.paint, self.off, self.bay = (m[n] for n in ("away", "hide", "terrain", "paint", "off", "bay"))
+        # one coast at every zoom, the terrain's: what the zones paint past it is sea
+        bay = self.bay.astype(np.float32) / 255
+        self.sea = np.round(np.maximum(d["sea"] / np.float32(255), smooth(-self.away, -0.1, 0.5)) * (1 - bay) * 255).astype(np.uint8)
+        kept = bay.copy()
+        l, t, r, b = (v * F for v in HARBOUR)
+        kept[t:b, l:r] = 0
+        gone = past_the_coast(d["raw"], d["sea"] / np.float32(255), -self.away) * (1 - kept)
+        for l, t, r, b in ((round(v * F) for v in box) for box in SEAMS):
+            gone[t:b, l:r] = 1
+        self.empty = np.maximum(self.empty, np.round(np.clip(gone, 0, 1) * 255).astype(np.uint8))
+        self.show = ndimage.maximum_filter(np.maximum(self.painted, self.away) > 0, size=24 * F)     # (where close up differs)
         self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
-        self.holes = np.load(os.path.join(work, "holes.npy"))[0].astype(np.float32)          # (banners.py's)
+        self.holes, wooded = np.load(os.path.join(work, "holes.npy")).astype(np.float32)          # (banners.py's)
+        self.land = meadow(self.land, d["raw"], self.holes * (wooded < 0.02))
         with np.load(os.path.join(work, "north.npz")) as d:
             self.north, self.north_at = d["art"], d["at"]
         self.waves = np.asarray(Image.open(WAVE_FILE).convert("RGBA"))[..., 3].astype(np.float32) / 255
@@ -260,9 +305,9 @@ class Ground:
         paper = self._tiled(self.mottle, xs, ys, 21, 21) * self._tiled(self.mottle, xs, ys, 55, 55, 0.37)
         return self._at(self.water, xs, ys, 1) * paper
 
-    def coast(self, xs, ys, water, away=None):
+    def coast(self, xs, ys, water):
         """the sea off a coast: pale at the edge, a thin line round that, then waves dying out"""
-        off = -self._at(self.away if away is None else away, xs, ys, F)
+        off = -self._at(self.away, xs, ys, F)
         w = (1 - smooth(off, 0.45, 1.15))[..., None] * 0.42
         water = water * (1 - w) + SHALLOWS * w
         waves = self._tiled(self.waves, xs, ys, *HATCH) * smooth(off, 1.0, HATCH_TO[0]) * (1 - smooth(off, 3, HATCH_TO[1])) * 0.55
@@ -300,7 +345,8 @@ class Ground:
             theirs = np.maximum(self._at(self.own_sea, xs, ys, F, 1 / 255), 0.06)
             waves = np.clip((top @ np.array((0.3, 0.59, 0.11), np.float32)) / theirs, 0.05, 1.5)[..., None]
             waves = waves ** np.array((0.85, 1, 1.15), np.float32) * self._at(self.water, xs, ys, 1)
-            out = smooth(off, 5, 9)[..., None]                                      # (no stray patches of its waves out at sea)
+            open_ = np.minimum(off, -self._at(self.painted, xs, ys, F))
+            out = smooth(open_, 5, 9)[..., None]                                    # (no stray patches of its waves out at sea)
             top = top * (1 - sea) + (waves * (1 - out) + water * out) * sea
             if holes:
                 a = a * (1 - self._at(self.holes, xs, ys, F)[..., None])
@@ -313,8 +359,7 @@ class Ground:
         terrain's colours, over what the game never finished; and how much of it shows (0..1). drawn: draw()'s there"""
         water = self.open_sea(xs, ys)
         drawn = water * (1 - drawn[..., 3:]) + drawn[..., :3] * drawn[..., 3:]
-        near, off = self.coast(xs, ys, water, self.coast_at)
-        painted = -self._at(self.away, xs, ys, F)
+        near, off = self.coast(xs, ys, water)
         terrain, paint = (self._at(v, xs, ys, F, 1 / 255) for v in (self.terrain, self.paint))
         put = np.zeros((*drawn.shape[:2], 1), np.float32)
         for left, top, right, bottom, *south in WORDS:
@@ -324,7 +369,7 @@ class Ground:
                 put = np.maximum(put, word)
                 drawn = drawn * (1 - word) + paint * self.mountains(xs, ys + (south[0] if south else RANGE)) * word
         land = matched(drawn, paint, terrain, self._at(self.off, xs, ys, F))
-        beach = smooth(painted, -0.4, 0.2)[..., None] * (1 - put)
+        beach = self._at(self.sea, xs, ys, F, 1 / 255)[..., None] * (1 - put)            # (the zones paint sea there)
         land = land * (1 - beach) + terrain * beach
         edge = np.exp(np.minimum(off, 0) / 0.5)[..., None] * 0.35
         land = land * (1 - edge) + INK * edge

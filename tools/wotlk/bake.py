@@ -7,15 +7,15 @@
     sea        Media/Stain.blp: the open sea's mottling, repeating
     cities     Media/Cities/<city>_<n>.blp: the city maps, cut down to the city, and Media/Banners: the zones' name
                banners for them (banners.py, Data/Cities.lua)
-    fields     where the land is, and its colours and the sea's (ground.py). Then run world.py
-    mountains  the ranges where no zone's map goes (ground.py). Then run made.py (after owner)
+    fields     where the land is, and its colours and the sea's (ground.py)
+    mountains  the ranges where no zone's map goes (ground.py)
     tiles      Media/Tiles/<i>_<j>.blp: the zones on that ground, clear out at sea. 16 px a unit, 31.875 units
                each (Data/Tiles.lua). Media/Shore: what goes over the terrain, close up: the sea, and mountains
                where the game never finished its ground
     far        Media/Far: the same at 4 px a unit, the sea under it, for zoomed out views
     fog        Media/Fog/<zone>_<n>.blp: each explored-area piece's darkness, and Media/Bare: the zone's own blank
                map there (Data/Fog.lua)
-    owner      Data/Owner.lua: whose land each 2 x 2 units is
+    owner      Data/Owner.lua: whose land each 2 x 2 units is. After fields; then run made.py, and world.py after it
 
 --only bakes just those near tiles, over the set there is. A set is replaced once the new one is whole.
 """
@@ -29,7 +29,7 @@ import sys
 import types
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,6 +55,8 @@ PLANE_PX = 2                            # px a unit what covers the whole map is
 FLAT_PX = 2                             # px a unit of the world's and the continents' maps (world.py)
 BARE_PX = 8                             # px a unit of the zones' blank maps
 SEA_IN_PIECES = {1957}                  # (Quel'Danas: its pieces are whole squares, sea and all)
+# Gilneas, as Blizzard's maps paint it: the game has no land there past the hills behind the Greymane Wall (corners, units)
+GONE = ((660, 285), (686.8, 289), (687, 296), (690, 298), (698, 300.2), (703, 298.5), (706, 292), (709, 289.5), (713.5, 293), (713.5, 340), (660, 340))
 WORKERS = 4                             # (each keeps the art of the zones it draws: about 1 GB)
 
 
@@ -202,6 +204,13 @@ def lay(img, *rect):
     left, top, right, bottom = max(0, x0), max(0, y0), min(out.shape[1], x1), min(out.shape[0], y1)
     out[top:bottom, left:right] = a[top - y0:bottom - y0, left - x0:right - x0]
     return out
+
+
+def gone(px):
+    """where the maps paint land the game hasn't got (bool, the whole map at px a unit)"""
+    out = Image.new("1", (int(WIDTH * px), int(HEIGHT * px)))
+    ImageDraw.Draw(out).polygon([(x * px, y * px) for x, y in GONE], fill=1)
+    return np.asarray(out)
 
 
 def units(m):
@@ -393,12 +402,11 @@ def fog(work):
     names, lines, g = zone_names(), [], renderer(work)
     zones, land_there = {m["id"]: m for m in g["zones"]}, lands(work, g)[1]
     shape = land_there.shape
+    # the land as it's drawn (ground.py): to the game's own coast, whatever the zones' maps paint past it
+    with np.load(os.path.join(work, "made.npz")) as d:
+        drawn = d["away"][1::2, 1::2]
+    land_there = (land_there & (drawn > -2)) | (drawn > 0)
     coast = np.clip(1.5 - ndimage.distance_transform_edt(~land_there) / PLANE_PX / 4, 0, 1)     # (gone 6 units off it)
-
-    # the ground drawn past that (mountains no zone's map has, crooked coasts) is dark too
-    with np.load(os.path.join(work, "fields.npz")) as d:
-        away = d["away"][1::2, 1::2]
-    land_there = land_there | (away > 0)
     bare = np.zeros((HEIGHT * BARE_PX, WIDTH * BARE_PX, 4), np.uint8)
     for name in os.listdir(os.path.join(work, "bare")):
         i, j = (int(v) * STEP for v in name[:-4].split("_"))
@@ -526,6 +534,7 @@ def owner(work):
     for m in g["maps"]:
         if m["kind"] == 2:
             land |= squares(g["field_img"](m)[..., 3], m)
+    land &= ~gone(1)[1::OWNER_STEP, 1::OWNER_STEP][:h, :w]
     for m in g["zones"]:                # the zone it's deepest in, or, for land no zone has, the nearest
         own = squares(g["own_land"](m), m) if g["reveal"].get(m["art"]) else np.zeros((h, w), bool)
         if m["id"] in SEA_IN_PIECES:

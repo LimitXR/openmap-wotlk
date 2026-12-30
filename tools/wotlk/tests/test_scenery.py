@@ -84,6 +84,20 @@ class Islets(unittest.TestCase):
         self.assertFalse(got[:, :110].any() or got[:, 200:].any())
 
 
+class Meadow(unittest.TestCase):
+    def test_a_banners_place_is_filled_with_whats_round_it(self):
+        raw, hole = np.zeros((40, 60, 3), np.uint8), np.zeros((40, 60), np.float32)
+        raw[:20], raw[20:] = (60, 120, 20), (90, 150, 30)
+        raw[14:26, 10:50], hole[14:26, 10:50] = (250, 200, 90), 1            # (the banner)
+        land = np.full_like(raw, 77)
+        got = ground.meadow(land, raw, hole)
+        np.testing.assert_array_equal(got[14, 30], (60, 120, 20))
+        np.testing.assert_array_equal(got[25, 30], (90, 150, 30))
+        self.assertLess(got[14:26, 10:50, 0].max(), 91)
+        self.assertTrue((got[hole == 0] == 77).all())
+        np.testing.assert_array_equal(ground.meadow(land, raw, hole * 0), land)
+
+
 class Colours(unittest.TestCase):
     def test_a_colour_is_carried_on_past_where_its_seen(self):
         rgb, seen = np.zeros((60, 200, 3), np.float32), np.zeros((60, 200), bool)

@@ -150,5 +150,36 @@ class NamesTest(unittest.TestCase):
             self.assertTrue(-names.PAD < float(top) < world.bake.HEIGHT, name)
 
 
+
+class Coasts(unittest.TestCase):
+    """the far maps' lands on the game's own coast"""
+    def test_the_sea_under_a_land_by_the_papers_edge(self):
+        rgb = np.full((60, 200, 3), 0.5, np.float32)
+        rgb[:, :12] = 0.05                                          # (the torn edge, dark)
+        land = np.zeros((60, 200), bool)
+        land[20:40, 30:90] = True
+        rgb[land] = 1
+        out = world.without(rgb, land)
+        self.assertLess(np.abs(out[20:40, 30:90] - 0.5).max(), 0.02)
+
+    def test_a_coast_goes_to_the_games(self):
+        y, x = np.mgrid[0:120, 0:120]
+        mask, goal = np.hypot(x - 60, y - 60) < 30, np.hypot(x - 64, y - 60) < 32
+        here, there = world.coast_moves(mask, goal)
+        off = np.abs(np.hypot(there[:, 0] - 64, there[:, 1] - 60) - 32)
+        self.assertLess(off.mean(), 1.5)
+        self.assertLess(np.linalg.norm(there - here, axis=1).max(), world.NEAR + 1)
+
+    def test_gilneas_is_short_and_off_the_map(self):
+        for name, (away, _, _) in world.GILNEAS.items():
+            middle = np.mean(away, axis=0).round().astype(int)
+            rgb = np.full((668, 1002, 3), 0.3, np.float32)
+            rgb[world.drawn_in(away) > 0] = 1
+            self.assertLess(world.without_gilneas(rgb, name)[middle[1] + 8, middle[0], 0], 0.5, name)
+        gone = world.bake.gone(1)
+        self.assertTrue(gone[320, 690])
+        self.assertFalse(gone[280, 690] or gone[295, 720])         # (Silverpine, Hillsbrad's islet)
+
+
 if __name__ == "__main__":
     unittest.main()

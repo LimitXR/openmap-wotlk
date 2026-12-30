@@ -2,7 +2,8 @@
 
     python tools/wotlk/made.py <client folder> <work folder>
 
-Run it after bake.py's `fields` and `owner`, and minimap.py after it; writes <work>/made.npz, which bake.py's `tiles` and minimap.py use.
+Run it after bake.py's `fields` and `owner`, and world.py and minimap.py after it; writes <work>/made.npz, which
+bake.py's `tiles`, world.py and minimap.py use.
 
 Between its zones the game has ground nobody was meant to see: flat plates of one texture with nothing on them, land
 of no zone, zones never opened, places its minimap has no picture of. The game's own terrain files
@@ -33,6 +34,8 @@ SEA = -1.5                              # yards: ground this far down is under t
 NOTHING = -999.0                        # the height of what isn't there
 REACH = 4                               # units between things that stand on the ground: closer than that it's all finished
 PLATE = 0.55                            # units: the narrowest plate that's covered (half of it)
+ROCK = 0.6, 4, 1.0                      # square units: the smallest rock in the sea that's drawn, where Blizzard's maps have it, and
+                                        # where they don't; and the yards it stands out of the water
 OWN = 0.55                              # how much of what a bare hill lies against is finished ground, for it to be too
 SCRAP = 150                             # square units: less finished ground than that in the middle of nothing goes
 SHUT = {616}                            # Hyjal: not open in 3.3.5a
@@ -160,6 +163,17 @@ def finished(things, bare, void, sea):
     near = ndimage.maximum_filter(lab, footprint=disk(1))
     ring, wet = (np.bincount(near[m], minlength=len(size)) for m in (around, around & sea))
     keep = (size > SCRAP) | (wet > 0.8 * ring) & (size > 1)
+    keep[0] = False
+    return keep[lab]
+
+
+def rocks(height, sea, drawn):
+    """the small rocks and islets that stand out of the sea (bool): the Westfall lighthouse's, those off Booty Bay.
+    drawn: how much of each spot is land's colour on the zones' own maps"""
+    lab, size = pieces(~sea & (height > SEA))
+    top = ndimage.maximum(height, lab, np.arange(len(size)))
+    share = ndimage.mean(drawn, lab, np.arange(len(size)))
+    keep = (size >= ROCK[0]) & (size < 40) & (top > ROCK[2]) & ((share > 0.3) | (size >= ROCK[1]))
     keep[0] = False
     return keep[lab]
 
@@ -332,7 +346,9 @@ def run(folder, work):
     land = ~sea & (made | (painted > -0.8))
     land = opened(ndimage.binary_fill_holes(land), 0.5)
     lab, size = pieces(land)
-    land = as_painted(land & (size > 2)[lab], painted)
+    land = as_painted(land & (size > 2)[lab], painted) 
+    islets = rocks(got["height"], sea, ground.warm(low / 255) * (there[..., 0] > 0.6)) & ~void
+    land, made = land | islets, made | islets
     away = ndimage.gaussian_filter((ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)).astype(np.float32) / F, 1.2)
 
     # its edge is made crooked, as the coasts are
