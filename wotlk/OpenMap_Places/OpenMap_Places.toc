@@ -4,7 +4,7 @@
 ## Notes-esES: Dónde están los vendedores, posaderos, instructores y demás, para OpenMap
 ## Notes-esMX: Dónde están los vendedores, posaderos, instructores y demás, para OpenMap
 ## Author: AzerothCore and Questie-335, put together for OpenMap by LimitXR
-## Version: 0.3.8
+## Version: 0.3.4
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/LimitXR/openmap-wotlk
 ## Dependencies: OpenMap
