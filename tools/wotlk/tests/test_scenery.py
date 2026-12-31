@@ -86,16 +86,32 @@ class Islets(unittest.TestCase):
 
 class Meadow(unittest.TestCase):
     def test_a_banners_place_is_filled_with_whats_round_it(self):
-        raw, hole = np.zeros((40, 60, 3), np.uint8), np.zeros((40, 60), np.float32)
-        raw[:20], raw[20:] = (60, 120, 20), (90, 150, 30)
-        raw[14:26, 10:50], hole[14:26, 10:50] = (250, 200, 90), 1            # (the banner)
-        land = np.full_like(raw, 77)
+        raw, hole = np.full((40, 60, 4), 255, np.uint8), np.zeros((40, 60), np.float32)
+        raw[:20, :, :3], raw[20:, :, :3] = (60, 120, 20), (90, 150, 30)
+        raw[14:26, 10:50, :3], hole[14:26, 10:50] = (250, 200, 90), 1            # (the banner)
+        land = np.full_like(raw[..., :3], 77)
         got = ground.meadow(land, raw, hole)
         np.testing.assert_array_equal(got[14, 30], (60, 120, 20))
         np.testing.assert_array_equal(got[25, 30], (90, 150, 30))
         self.assertLess(got[14:26, 10:50, 0].max(), 91)
         self.assertTrue((got[hole == 0] == 77).all())
         np.testing.assert_array_equal(ground.meadow(land, raw, hole * 0), land)
+
+    def test_only_the_banners_places_are(self):
+        raw, hole = np.zeros((60, 30, 4), np.uint8), np.zeros((60, 30), np.float32)
+        raw[:, :20], hole[10:16, 5:25], hole[40:46, 5:25] = (60, 120, 20, 255), 1, 1       # (two in a column, and no art past 20)
+        got = ground.meadow(np.full((60, 30, 3), 77, np.uint8), raw, hole)
+        self.assertTrue((got[16:40] == 77).all())
+        self.assertTrue((got[:, 20:] == 77).all())
+        self.assertTrue((got[12, 5:20] == (60, 120, 20)).all())
+
+
+class Inland(unittest.TestCase):
+    def test_a_shore_painted_on_dry_land_goes(self):
+        dry = ground.inland((668 * ground.F, 1002 * ground.F))
+        self.assertTrue(dry[180 * ground.F, 803 * ground.F])         # west of Deatholme,
+        self.assertFalse(dry[162 * ground.F, 805 * ground.F])        # not Windrunner Spire
+        self.assertLess(dry.mean(), 0.001)
 
 
 class Colours(unittest.TestCase):

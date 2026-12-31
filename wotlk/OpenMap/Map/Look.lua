@@ -33,12 +33,18 @@ end
 -- the border round f, its title bar 24 px high, over what's in f; the frame it's on
 function Look.Metal(f)
 	local bar = Piece(f, "BACKGROUND", "Interface\\PaperDollInfoFrame\\UI-GearManager-Title-Background")
+	bar:SetVertexColor(0.62, 0.44, 0.30)
 	bar:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -7)
 	bar:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -8, -24)
 	local edge = CreateFrame("Frame", nil, f)
 	edge:SetAllPoints(f)
-	local function Corner(point, l, r)
+	local function Edge(l, r)
 		local tex = Piece(edge, "OVERLAY", METAL, l, r, 0, 1)
+		tex:SetVertexColor(1, 0.72, 0.46)        -- (Forever's windows are edged in copper)
+		return tex
+	end
+	local function Corner(point, l, r)
+		local tex = Edge(l, r)
 		Look.Size(tex, 64)
 		tex:SetPoint(point, edge, point, 0, 0)
 		return tex
@@ -46,7 +52,7 @@ function Look.Metal(f)
 	local tl, tr = Corner("TOPLEFT", 0.501953125, 0.625), Corner("TOPRIGHT", 0.625, 0.75)
 	local bl, br = Corner("BOTTOMLEFT", 0.751953125, 0.875), Corner("BOTTOMRIGHT", 0.875, 1)
 	local function Side(l, r, from, fromPoint, to, toPoint, point1, point2)
-		local tex = Piece(edge, "OVERLAY", METAL, l, r, 0, 1)
+		local tex = Edge(l, r)
 		Look.Size(tex, 64)
 		tex:SetPoint(point1, from, fromPoint, 0, 0)
 		tex:SetPoint(point2, to, toPoint, 0, 0)

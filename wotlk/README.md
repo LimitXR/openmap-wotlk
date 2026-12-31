@@ -11,8 +11,8 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 - Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
 - Your arrow, your group in class colours, your body while you're a ghost, the zone under the cursor with its levels, coordinates and a search box.
-- Your quest log beside the map, each quest with its goals. Click one to read it, with its rewards, and, with Questie,
-  to go to where its goals are.
+- Your quest log beside the map, each quest with its goals: search it, tick a quest to track it, and set its letters' size in
+  the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are.
 - Questie's icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too.
 - The OpenMap tab on the map's edge opens the menu, as in the original: what the map shows, its look, sizes and zoom.
   A star on any of it puts a tab of its own on the map.

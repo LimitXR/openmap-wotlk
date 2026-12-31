@@ -6,9 +6,10 @@ writes Media/World (the world map) and Media/Lands (the continents' maps on its 
 <work>/water.npy, the open sea's colour, which ground.py paints the closer views' sea with. As in OpenMap, the zones
 only come in once you're close; until then it's these.
 
-The world map's continents aren't quite where the plane has them: they're lifted off the sea and bent a little so that
-their coasts are the game's own, as made.py has them (run it first), and the sea under them stays as it's drawn. What
-the game hasn't got (Gilneas, behind its wall) isn't kept. The names lettered on the art go (names.py letters them, in the player's language).
+The world map's continents aren't quite where the plane has them: they're lifted off the sea and each is moved whole, a
+little larger, to where its coasts lie on the game's own, and the sea under them stays as it's drawn. Nothing is bent:
+Blizzard's lands keep their shapes. What the game hasn't got (Gilneas, behind its wall) isn't kept: the land ends where
+the game's does (made.py has that; run it first). The names lettered on the art go (names.py letters them, in the player's language).
 """
 import concurrent.futures
 import io
@@ -17,7 +18,7 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import interpolate, ndimage, spatial
+from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
@@ -28,21 +29,9 @@ import scenery  # noqa: E402
 
 PX = 2
 W, H = bake.WIDTH, bake.HEIGHT
-# spots of the world map's art (its px), and where they go on the plane (units)
-BENT = (
-    # Kalimdor: north, Azshara's tip, the south-east, the south, the south-west, the west
-    ((270, 196), (265, 184)), ((342, 292), (371, 264)), ((295, 555), (312, 556)), ((205, 612), (196, 610)), ((116, 600), (125, 604)), ((115, 335), (130, 312)),
-    ((149, 176), (158, 150)), ((48, 225), (62, 195)), ((62, 268), (55, 245)), ((93, 270), (108, 242)),     # Teldrassil, the draenei isles
-    # the Eastern Kingdoms: Quel'Danas, Quel'Thalas's north, the east, Gilneas, Westfall, Booty Bay, the Blasted Lands, Tirisfal
-    ((861, 107), (833, 44)), ((848, 145), (815, 82)), ((906, 245), (877, 196)), ((733, 370), (690, 331)), ((735, 535), (688, 508)), ((775, 620), (735, 600)),
-    ((868, 540), (828, 525)), ((712, 268), (671, 226)), ((880, 400), (853, 378)),
-    # Northrend, a little smaller and in the middle between the two (it's drawn nearer the east), as its own map lies on NORTHREND
-    ((363, 152), (366, 133)), ((412, 208), (406, 186)), ((553, 21), (533, 25)), ((640, 84), (606, 77)), ((663, 205), (629, 178)), ((640, 242), (608, 214)), ((515, 173), (505, 163)), ((428, 72), (419, 69)),
-    # ... and the maelstrom stays, and the picture's edges
-    ((510, 340), (510, 340)),
-    ((0, 0), (0, 0)), ((334, 0), (334, 0)), ((668, 0), (668, 0)), ((1001, 0), (1001, 0)), ((0, 667), (0, 667)), ((334, 667), (334, 667)), ((668, 667), (668, 667)),
-    ((1001, 667), (1001, 667)), ((0, 334), (0, 334)), ((1001, 334), (1001, 334)), ((1001, 167), (1001, 167)), ((1001, 500), (1001, 500)), ((0, 167), (0, 167)), ((0, 500), (0, 500)),
-)
+# the world map's lands: how much larger each is on the plane, across and down, and where its art's corner goes (units).
+# Measured against the game's own coasts: half of each is within 1.7 units of them
+BLOCKS = {"Kalimdor": (1.047, 1.052, 8.4, -30.5), "Azeroth": (1.054, 1.067, -78.5, -65.5), "Northrend": (0.877, 0.855, 47.6, 7.0)}
 NORTHREND = (339.6, 12.4, 331.7, 221.2)  # units: its map's left, top, width and height: as far from Kalimdor as from the Eastern Kingdoms
 # the seas' names: the art they're lettered on, and each word's left, right, foot and capitals' height there (px)
 PAPER, TORN = 20, 11                     # px of its worn edge, and of what's torn and dark in it
@@ -58,16 +47,12 @@ NORTH = ((356, 140), (372, 130), (396, 130), (398, 108), (410, 95), (428, 84), (
 # isles that move whole, as they're drawn: their corners there (px; none: the draenei's, above), their middle, where that goes, and how much larger
 WHOLE = ((ISLES, (67, 248), (78, 220), 1.135),
          (((149, 140), (170, 144), (190, 158), (194, 178), (188, 198), (170, 212), (148, 216), (126, 210), (110, 194), (106, 178), (110, 160), (126, 146)), (149, 178), (165.5, 153), 1.17))
-# Gilneas, which the game hasn't got, taken out of Blizzard's maps: the piece that goes, sea put under it (corners, px), and the tip of
-# it, with its own shore, that goes back on where the game's land ends (corners, and how far it moves)
+# Gilneas, which the game hasn't got: where Blizzard's maps have it, from its wall down (corners, px)
 GILNEAS = {
-    "World": (((727, 326), (706, 340), (706, 360), (721, 377), (732, 388), (745, 379), (755, 364), (755, 347), (749, 341), (744, 338), (738, 330)),
-              ((707, 359), (721, 375), (732, 386), (744, 377), (753, 365), (752, 356), (744, 352), (724, 352)), (5, -35)),
-    "Azeroth": (((406, 290), (394, 292), (377, 308), (377, 338), (398, 360), (412, 360), (428, 347), (428, 317), (420, 310), (425, 303)),
-                ((383, 334), (386, 342), (399, 358), (412, 358), (425, 347), (425, 326), (418, 320), (392, 327)), (8, -41)),
+    "World": ((722, 317), (706, 332), (698, 344), (698, 366), (716, 384), (732, 398), (750, 388), (760, 372), (755, 354), (748, 345), (747, 334), (739, 322)),
+    "Azeroth": ((400, 286), (384, 292), (366, 306), (366, 342), (390, 370), (416, 372), (440, 352), (438, 318), (425, 312), (424, 292), (418, 288)),
 }
-NEAR, ALONG = 16, 12                     # units: how far a coast is moved to the game's at most, and over which its moves are evened out
-NORTH_TO, NORTH_FROM = 260, (340, 690)    # px: what of the world map is Northrend, whose zones aren't here yet
+PALE = {"World": 5.5, "Azeroth": 4}     # how wide the pale water by those maps' shores is (px)
 SEA_IN = 8                               # units from the map's edge, at least
 SEAS = (
     ("Kalimdor", "The Veiled Sea", ((166, 211, 239, 13), (143, 235, 264, 17), (166, 213, 287, 17))),
@@ -91,51 +76,52 @@ def drawn_in(corners, soft=0):
     return ndimage.gaussian_filter(np.asarray(out).astype(np.float32) / 255, soft)
 
 
-def without_gilneas(rgb, name):
-    """a map's art with Gilneas as long as the game's land goes there, and sea past it"""
-    away, tip, (dx, dy) = GILNEAS[name]
-    out = without(rgb, drawn_in(away) > 0)
-    put = drawn_in([(x + dx, y + dy) for x, y in tip], 1.5)[..., None]
-    return out * (1 - put) + np.roll(rgb, (dy, dx), (0, 1)) * put
+def on_art(coast, scale_x, scale_y, left, top):
+    """how far each px of a map's art is from the game's coast (px, more on land). coast: that, 1 px a unit (units)"""
+    y, x = np.mgrid[0:668, 0:1002].astype(np.float32)
+    return ndimage.map_coordinates(coast, [y * scale_y + top - 0.5, x * scale_x + left - 0.5], order=1, mode="nearest") / scale_x
 
 
-def outline(mask):
-    """a land's edge: spots about 3 px apart, and which way is out from each"""
-    away = ndimage.gaussian_filter((ndimage.distance_transform_edt(~mask) - ndimage.distance_transform_edt(mask)).astype(np.float32), 2)
-    y, x = np.nonzero(mask & ~ndimage.binary_erosion(mask))
-    pick = (x // 3 * 7919 + y // 3 * 104729) % 1000003
-    _, first = np.unique(pick, return_index=True)
-    y, x = y[first], x[first]
-    out = np.column_stack([ndimage.sobel(away, 1)[y, x], ndimage.sobel(away, 0)[y, x]])
-    return np.column_stack([x, y]).astype(float), out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
-
-
-def coast_moves(mask, goal, turns=6):
-    """how a map's coast has to move to lie on the game's: [(spot, where it goes)] (px). Even along it, and never far"""
-    start, out = outline(mask)
-    there, theirs = outline(goal)
-    tree, at = spatial.cKDTree(there), start.copy()
-    say = np.exp(-spatial.distance.cdist(start, start) ** 2 / 2 / ALONG ** 2)
-    for _ in range(turns):
-        off, n = tree.query(at)
-        good = (off < NEAR) & ((out * theirs[n]).sum(1) > 0.5)
-        w = say * good[None]
-        at += (w @ (there[n] - at)) / np.maximum(w.sum(1, keepdims=True), 1)
-    return start, at
-
-
-def onto(picture, mask, goal):
-    """a picture on the plane (PX px a unit) with its land's coast (mask, 1 px a unit) moved to the game's (goal)"""
-    here, there = coast_moves(mask, goal)
-    ends = np.array([(x, y) for x in np.linspace(0, W - 1, 9) for y in np.linspace(0, H - 1, 7)])
-    ends = ends[spatial.cKDTree(here).query(ends)[0] > 45]                    # (what's far from it stays)
-    move = interpolate.RBFInterpolator(np.vstack([there, ends]), np.vstack([here - there, ends * 0]), kernel="linear", smoothing=3, neighbors=60)
-    ys, xs = np.meshgrid(np.arange(0, H + 4, 4), np.arange(0, W + 4, 4), indexing="ij")
-    grid = move(np.column_stack([xs.ravel(), ys.ravel()])).reshape(*xs.shape, 2)
-    y, x = np.meshgrid((np.arange(H * PX) + 0.5) / PX, (np.arange(W * PX) + 0.5) / PX, indexing="ij")
-    dx, dy = (ndimage.map_coordinates(ndimage.gaussian_filter(grid[..., c], 1.5), [y / 4, x / 4], order=1) for c in (0, 1))
-    return np.dstack([ndimage.map_coordinates(picture[..., c], [(y + dy) * PX - 0.5, (x + dx) * PX - 0.5], order=3 if c < 3 else 1, mode="nearest")
-                      for c in range(picture.shape[2])]).clip(0, 1)
+def without_gilneas(rgb, name, coast):
+    """a map's art with land there only as far as the game has it. That's painted as the map's own is: the ground of the
+    land next to it, the grain of what was drawn there, and the same dark edge and pale shore as the coast up from it.
+    coast: on_art's"""
+    here = drawn_in(GILNEAS[name])
+    lab, n = ndimage.label(warm(rgb))                                         # (its paper's torn edges are as warm)
+    edge = np.unique(np.concatenate([lab[:3].ravel(), lab[-3:].ravel(), lab[:, :3].ravel(), lab[:, -3:].ravel()]))
+    land = (lab > 0) & ~np.isin(lab, edge)
+    land |= (coast > 4) & (drawn_in(GILNEAS[name], 3) < 0.05)                 # (Silverpine's green isn't warm)
+    off = ndimage.distance_transform_edt(here < 0.5)
+    was = ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)
+    was = np.where(was > 0, was - 0.5, was + 0.5)
+    corners = np.array(GILNEAS[name])
+    left, top, middle = corners[:, 0].min(), corners[:, 1].min(), corners[:, 0].mean()
+    y, x = np.mgrid[0:rgb.shape[0], 0:rgb.shape[1]]
+    out = (here < 0.5) & (off < 90)
+    clear = ~land & out & (was < -SHORE)
+    # the ground: the colour of the land it goes on from, and the grain it has a little way in
+    inland = land & (was > 7) & (y > top - 26) & (y < top + 3) & (np.abs(x - middle) < 24)
+    light = rgb.mean(2)
+    grain = np.roll(light / np.maximum(ndimage.gaussian_filter(light, 3), 0.03), (24, -8), (0, 1)).clip(0.88, 1.12)[..., None]
+    ground_ = scenery.spread(rgb, inland, 7)
+    # the sea: its colours there, and the waves drawn beside it, row by row, to and fro
+    waves, wide = rgb / np.maximum(ndimage.gaussian_filter(rgb, (8, 8, 0)), 0.03), 20
+    fold = np.abs((x - left) % (2 * wide) - wide).astype(int)
+    sea = scenery.spread(rgb, clear, 8) * waves[y, left - 2 - wide + fold]
+    # its shore, as it is just up from there: the ground darker toward it, and a band of pale water with a line round it
+    like = out & (y < top - 2) & (x < middle + 14)
+    dark = np.median(rgb[like & (was > 0) & (was < 3) & warm(rgb)], axis=0)
+    pale = np.median(rgb[like & (was < -2) & (was > -PALE[name] + 0.5)], axis=0)
+    rough = np.random.default_rng(5).standard_normal(rgb.shape[:2])
+    c = ndimage.gaussian_filter(coast, 1.2) + ndimage.gaussian_filter(rough, 1.3) * 1.6                 # (uneven, as a pen's)
+    brown = np.exp(-(np.maximum(c, 0) / 4) ** 2)[..., None] * 0.92
+    land_ = (ground_ * (1 - brown) + dark * brown) * grain
+    band = np.clip(c + PALE[name] + 0.5, 0, 1)[..., None]
+    line = np.exp(-((c + PALE[name] + 0.6) / 0.7) ** 2)[..., None] * 0.6
+    water = (sea * (1 - band) + pale * band) * (1 - line) + np.array((0.4, 0.25, 0.12)) * line
+    put = np.where((c > 0)[..., None], land_, water)
+    a = ndimage.gaussian_filter(here, 1.5)[..., None]
+    return (rgb * (1 - a) + put * a).clip(0, 1)
 
 
 def whole(rgb, corners, middle, there, size):
@@ -146,23 +132,11 @@ def whole(rgb, corners, middle, there, size):
     return np.dstack([ndimage.map_coordinates(top[..., c], at, order=3 if c < 3 else 1, mode="constant") for c in range(4)]).clip(0, 1)
 
 
-def bend(rgb, pairs=BENT):
-    """the world map's art on the plane, PX px a unit"""
-    there, here = (np.array([p[i] for p in pairs], float) for i in (1, 0))
-    move = interpolate.RBFInterpolator(there, here - there, kernel="linear", smoothing=0.5)
-    ys, xs = np.meshgrid(np.arange(0, H + 8, 8), np.arange(0, W + 8, 8), indexing="ij")
-    grid = move(np.column_stack([xs.ravel(), ys.ravel()])).reshape(*xs.shape, 2)
+def shifted(top, scale_x, scale_y, left, top_):
+    """a map's art (h, w, c) made that much larger and moved whole, on the plane, PX px a unit"""
     y, x = np.meshgrid((np.arange(H * PX) + 0.5) / PX, (np.arange(W * PX) + 0.5) / PX, indexing="ij")
-    dx, dy = (ndimage.map_coordinates(ndimage.gaussian_filter(grid[..., c], 1.5), [y / 8, x / 8], order=1) for c in (0, 1))
-    return np.dstack([ndimage.map_coordinates(rgb[..., c], [y + dy - 0.5, x + dx - 0.5], order=3, mode="constant") for c in range(rgb.shape[2])]).clip(0, 1)
-
-
-def large(land, least=250):
-    """a land's great pieces, without its spits and its lakes"""
-    lab, n = ndimage.label(ndimage.binary_opening(ndimage.binary_fill_holes(land), iterations=2))
-    size = np.bincount(lab.ravel())
-    size[0] = 0
-    return (size > least)[lab]
+    at = [(y - top_) / scale_y - 0.5, (x - left) / scale_x - 0.5]
+    return np.dstack([ndimage.map_coordinates(top[..., c], at, order=3 if c < 3 else 1, mode="constant") for c in range(top.shape[2])]).clip(0, 1)
 
 
 def warm(rgb):
@@ -216,34 +190,49 @@ def without(rgb, land):
     return out
 
 
-def moved(rgb, pairs=BENT, isles=(), goal=None):
+def split(land):
+    """which of BLOCKS each of the world map's lands goes with: name -> (bool). The isles out at sea are in none: they stay"""
+    north = drawn_in(NORTH) > 0.5
+    lab, n = ndimage.label(land & ~north)
+    x = np.nonzero(land)[1] if n == 0 else np.arange(land.shape[1])
+    out = {"Northrend": land & north}
+    for name, side in (("Kalimdor", x < 330), ("Azeroth", x > 700)):
+        here = np.unique(lab[:, side])
+        out[name] = np.isin(lab, here[here > 0])
+    return out
+
+
+def over(under, top):
+    """rgba over rgba"""
+    a, b = top[..., 3:], under[..., 3:] * (1 - top[..., 3:])
+    return np.dstack([(top[..., :3] * a + under[..., :3] * b) / np.maximum(a + b, 1e-3), a + b])
+
+
+def moved(rgb, blocks=BLOCKS, isles=()):
     """the world map on the plane, PX px a unit: its lands and their shores where the plane has them, on its sea as it is.
-    isles: WHOLE's; goal: the game's own land (bool, 1 px a unit)"""
+    isles: WHOLE's"""
     land = lands_of(rgb)
+    parts = split(land)
     alpha = np.clip(ndimage.distance_transform_edt(land) / 5, 0, 1)
     for corners, *_ in isles:
         alpha = alpha * (1 - drawn_in(corners, 2))
-    if goal is None:
-        top = bend(np.dstack([rgb, alpha]), pairs)
-    else:
-        ground_ = ndimage.binary_opening(lands_of(rgb, 1) & (alpha > 0.9), iterations=2)
-        ground_[:NORTH_TO, NORTH_FROM[0]:NORTH_FROM[1]] = False
-        top = bend(np.dstack([rgb, alpha, ground_]), pairs)
-        top = onto(top[..., :4], large(top[::PX, ::PX, 4] > 0.5), large(goal))
+    stay = np.clip(ndimage.gaussian_filter(sum(p.astype(np.float32) for p in parts.values()), 1), 0, 1)
+    top = shifted(np.dstack([rgb, alpha * (1 - stay)]), 1, 1, 0, 0)
+    for name, part in parts.items():
+        top = over(top, shifted(np.dstack([rgb, alpha * part]), *blocks[name]))
     for isle in isles:
-        put = whole(rgb, *isle)
-        a = put[..., 3:]
-        top = np.dstack([(top[..., :3] * top[..., 3:] * (1 - a) + put[..., :3] * a) / np.maximum(top[..., 3:] * (1 - a) + a, 1e-3), top[..., 3:] * (1 - a) + a])
-    y, x = np.meshgrid((np.arange(H * PX) + 0.5) / PX - 0.5, (np.arange(W * PX) + 0.5) / PX - 0.5, indexing="ij")
-    sea = without(rgb, land)
-    sea = np.dstack([ndimage.map_coordinates(sea[..., c], [y, x], order=3, mode="nearest") for c in range(3)]).clip(0, 1)
+        top = over(top, whole(rgb, *isle))
+    sea = shifted(without(rgb, land), 1, 1, 0, 0)
     return sea * (1 - top[..., 3:]) + top[..., :3] * top[..., 3:]
 
 
-def placed(points, pairs=BENT):
-    """where spots of the world map's art are on the plane (units)"""
-    there, here = (np.array([p[i] for p in pairs], float) for i in (1, 0))
-    return np.asarray(points, float) + interpolate.RBFInterpolator(here, there - here, kernel="linear", smoothing=0.5)(np.asarray(points, float))
+def placed(points):
+    """where spots of the world map's lands are on the plane (units)"""
+    points = np.asarray(points, float)
+    x, y = points.T
+    name = np.where((y < 260) & (x > 340) & (x < 690), "Northrend", np.where(x < 500, "Kalimdor", "Azeroth"))
+    by = np.array([BLOCKS[n] for n in name])
+    return points * by[:, :2] + by[:, 2:]
 
 
 def names(rects):
@@ -346,8 +335,8 @@ def write(name, rgb):
                 bake.blp.write(os.path.join(out, "%d_%d.blp" % (i, j)), np.round(sheet[y:y + bake.TILE, x:x + bake.TILE] * 255).astype(np.uint8))
 
 
-def laid(name, art_, rect, lands, coast, water):
-    """a continent's map on the plane (rgba), its coast the game's"""
+def laid(name, art_, rect, lands, water):
+    """a continent's map on the plane (rgba)"""
     l, t, r, b = rect
     ys, xs = np.meshgrid(t + (np.arange(668) + 0.5) / 668 * (b - t), l + (np.arange(1002) + 0.5) / 1002 * (r - l), indexing="ij")
     land = ndimage.map_coordinates(lands.astype(np.float32), [ys, xs], order=1) > 0.4
@@ -356,10 +345,7 @@ def laid(name, art_, rect, lands, coast, water):
     land |= warm(art_) & ndimage.binary_dilation(land, iterations=10) & (y > 14) & (y < 636)        # (the art's own coast is a little off the masks')
     top = continent(at_sea(art_, land & half, sea_at(water, l, t, r, b)), land & half)
     top[..., 3] *= np.clip((y - 10) / 5, 0, 1) * np.clip((645 - y) / 8, 0, 1)                       # (none of its paper's torn edges)
-    put = on_plane(top, l, t, r, b)
-    side = (np.arange(W) < 500) == (name == "Kalimdor")
-    there = warm(put[::PX, ::PX, :3]) & (put[::PX, ::PX, 3] > 0.9) & ndimage.binary_dilation(lands, iterations=6) & side        # (as this map draws it)
-    return onto(put, large(there), large(coast & side))
+    return on_plane(top, l, t, r, b)
 
 
 def run(folder, work):
@@ -369,11 +355,12 @@ def run(folder, work):
         north = land_on(client, "Northrend")
     with concurrent.futures.ProcessPoolExecutor(3) as pool:
         arts = dict(zip(arts, pool.map(lettering.unlettered, arts, arts.values())))
-    for name in GILNEAS:
-        arts[name] = without_gilneas(arts[name], name)
-    with np.load(os.path.join(work, "made.npz")) as d:       # (made.py's: the game's own coast)
-        coast = d["away"].reshape(H, 4, W, 4).mean((1, 3)) > 0
-    world = moved(arts["World"], isles=WHOLE, goal=coast & (np.arange(W) > 100))
+    with np.load(os.path.join(work, "made.npz")) as d:       # (made.py's: how far each spot is from the game's own coast)
+        coast = d["away"].reshape(H, 4, W, 4).mean((1, 3))
+    l, t, r, b = rects["Azeroth"]
+    for name, where in (("World", BLOCKS["Azeroth"]), ("Azeroth", ((r - l) / 1002, (b - t) / 668, l, t))):
+        arts[name] = without_gilneas(arts[name], name, on_art(coast, *where))
+    world = moved(arts["World"], isles=WHOLE)
 
     lands = np.asarray(Image.fromarray(np.load(os.path.join(work, "lands.npy"))[1]).resize((W, H), Image.BOX)) > 0
     lands = lands & ~bake.gone(1)
@@ -383,7 +370,7 @@ def run(folder, work):
 
     out = world.copy()
     with concurrent.futures.ProcessPoolExecutor(2) as pool:
-        jobs = [pool.submit(laid, n, arts[n], rects[n], lands, coast, water) for n in ("Kalimdor", "Azeroth")]
+        jobs = [pool.submit(laid, n, arts[n], rects[n], lands, water) for n in ("Kalimdor", "Azeroth")]
         for put in (job.result() for job in jobs):
             out = out * (1 - put[..., 3:]) + put[..., :3] * put[..., 3:]
     l, t, w, h = NORTHREND

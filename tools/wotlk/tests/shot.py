@@ -300,7 +300,7 @@ def main(out, zone, scale, *options):
                 lists = ", ".join("{ %s }" % k.replace(":", ",") for k in pieces if k != "border")
                 game.do("T.explored.%s = { %s }" % (name, lists))
         for key, value in options.items():
-            game.ns.Set(key, {"true": True, "false": False}.get(value, value))
+            game.ns.Set(key, {"true": True, "false": False}.get(value, float(value) if re.fullmatch(r"[\d.]+", value) else value))
         game.open()
         game.W.SetFull(not window)
         if quest:

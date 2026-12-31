@@ -4,7 +4,7 @@
 ## Notes-esES: Un solo mapa continuo de Azeroth
 ## Notes-esMX: Un solo mapa continuo de Azeroth
 ## Author: LimitXR, from OpenMap by the OpenMap contributors
-## Version: 0.3.4
+## Version: 0.3.5
 ## X-Category: Map
 ## X-License: MIT (code); map art is Blizzard's
 ## X-Website: https://github.com/LimitXR/openmap-wotlk

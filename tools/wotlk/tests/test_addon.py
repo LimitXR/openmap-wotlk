@@ -720,8 +720,8 @@ class QuestList(wow.Game):
         self.assertEqual(len(got), 6)
         self.assertEqual((got[0], got[5]), ("Elwynn Forest", "Westfall"))
         self.assertIn("[5] Wolves Across the Border", got[1])
-        self.assertEqual(got[2:4], ["Tough Wolf Meat: 3/8", "Seen"])
-        self.assertIn("Complete", got[4])
+        self.assertEqual(got[2:4], ["- 3/8 Tough Wolf Meat", "- Seen"])
+        self.assertEqual(self.ns.Quests.rows[5].tag.text_, "(Complete)")
         w = self.W.view.w
         self.ns.Set("questLog", False)
         self.assertGreater(self.W.view.w, w + 200)
@@ -736,7 +736,7 @@ class QuestList(wow.Game):
         self.assertTrue(quests.page.shown)
         self.assertFalse(quests.list.shown)
         said = [t.text_ for t in quests.texts.values() if t.shown]
-        for text in ("Wolves Across the Border", "Bring meat.", "- Tough Wolf Meat: 3/8", "- Seen (Complete)", "I hate wolves!", "0g 2s 50c", "Experience: 90"):
+        for text in ("Wolves Across the Border", "Bring meat.", "Level 5  \u2022  Elwynn Forest", "\u2022 3/8 Tough Wolf Meat", "\u2022 Seen (Complete)", "I hate wolves!", "0g 2s 50c", "Experience: 90"):
             self.assertIn(text, said)
         self.assertEqual([b.name.text_ for b in quests["items"].values() if b.shown], ["Boots", "Gloves", "Bread"])
         self.assertEqual(self.T.entry, 5)                           # (the game's own log is as it was)
@@ -766,6 +766,37 @@ class QuestList(wow.Game):
         self.assertEqual(dict(self.T.watched), {33: 1})
         self.script(self.ns.Quests.rows[2], "OnClick", "LeftButton")
         self.assertEqual(dict(self.T.watched), {})
+
+    def test_a_box_tracks_a_quest(self):
+        self.start(self.LOG)
+        self.open()
+        self.script(self.ns.Quests.rows[2].box, "OnClick")
+        self.assertEqual(dict(self.T.watched), {33: 1})
+        self.assertTrue(self.ns.Quests.list.shown)
+
+    def test_the_search(self):
+        self.start(self.LOG)
+        self.open()
+        find = self.ns.Quests.find
+        for words, left in (("wolf", ["Elwynn Forest", "[5] Wolves Across the Border", "- 3/8 Tough Wolf Meat", "- Seen"]),
+                            ("GRYAN", ["Elwynn Forest", "[10] Report to Gryan"]), ("nothing", [])):
+            find.SetText(find, words)
+            self.tick()
+            self.assertEqual(self.shown(), left)
+        self.assertTrue(self.ns.Quests.empty.shown)
+        self.script(find, "OnEscapePressed")
+        self.tick()
+        self.assertEqual(len(self.shown()), 6)
+
+    def test_its_letters_grow(self):
+        self.start(self.LOG)
+        self.open()
+        row = self.ns.Quests.rows[2]
+        size, high = row.text.font[2], row.h
+        self.ns.Set("questText", 1.6)
+        self.tick()
+        self.assertEqual(row.text.font[2], int(size * 1.6 + 0.5))
+        self.assertGreater(row.h, high)
 
     def test_the_list_is_as_tall_as_the_window(self):
         self.start(self.LOG)

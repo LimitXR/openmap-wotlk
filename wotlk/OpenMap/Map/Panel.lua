@@ -121,6 +121,8 @@ local SLIDERS = {
 		tip = L["The whole window at this size, its text and buttons too."] },
 	{ key = "arrowSize", label = L["Arrow size"], icon = { texture = "Interface\\Minimap\\MinimapArrow" }, text = Percent, step = 0.05,
 		tip = L["Your own arrow on the world map at this size."] },
+	{ key = "questText", label = L["Quest text"], icon = Icon("INV_Misc_Book_08"), text = Percent, step = 0.05,
+		tip = L["The quest log's letters, beside the map, at this size."] },
 }
 
 --------------------------------------------------------------------------------
@@ -370,7 +372,7 @@ local function Box(n)
 end
 
 local sliders = CreateFrame("Frame", nil, menu)
-Look.Size(sliders, WIDTH - 2 * PAD, 22 + 2 * 48 + 26)
+Look.Size(sliders, WIDTH - 2 * PAD, 22 + math.ceil(#SLIDERS / 2) * 48 + 4)
 Panel.sliders, Panel.sliderRows = sliders, {}
 local detail = Look.Text(sliders, "GameFontNormal", L["Detail"])
 detail:SetTextColor(unpack(Look.HEAD))

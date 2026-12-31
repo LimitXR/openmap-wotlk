@@ -129,6 +129,7 @@ function Widget:SetAlpha(v) self.alpha = v end
 function Widget:SetVertexColor(r, g, b, a) T.colours = (T.colours or 0) + 1; self.colour = { r, g, b }; self.alpha = a or 1 end
 function Widget:SetDesaturated(v) self.grey = v and true or false; return 1 end
 function Widget:SetFont(file, size, flags) self.font = { file, size, flags }; return 1 end
+function Widget:GetFont() return unpack(self.font) end
 function Widget:SetTextColor(r, g, b, a) self.ink = { r, g, b, a or 1 } end
 function Widget:SetShadowColor(r, g, b, a) self.shade = { r, g, b, a or 1 } end
 function Widget:SetShadowOffset(x, y) self.shadeAt = { x, y } end
@@ -249,7 +250,7 @@ function GetQuestLogChoiceInfo(i) return unpack(Picked().choices[i]) end
 function GetQuestLogRewardInfo(i) return unpack(Picked().given[i]) end
 function GetQuestLogItemLink(kind, i) return kind .. ":" .. i end
 function GetCoinTextureString(v) return ("%dg %ds %dc"):format(v / 10000, v / 100 % 100, v % 100) end
-BACK, FAILED, TRACK_QUEST_ABBREV, QUEST_DESCRIPTION, QUEST_REWARDS = "Back", "Failed", "Track", "Description", "Rewards"
+BACK, FAILED, TRACK_QUEST_ABBREV, QUEST_DESCRIPTION, QUEST_REWARDS, LEVEL, DAILY = "Back", "Failed", "Track", "Description", "Rewards", "Level", "Daily"
 REWARD_CHOICES, REWARD_ITEMS = "You will be able to choose one of these rewards:", "You will also receive:"
 REWARD_ITEMS_ONLY, EXPERIENCE_COLON = "You will receive:", "Experience:"
 function IsQuestWatched(i) return T.watched[Log()[i].id] end

@@ -20,16 +20,30 @@ class Names(unittest.TestCase):
         self.lettered = self.plain.copy()
         self.lettered[lettering.strokes((90, 120), "K", (50, 33, 70, 56), 3)] = 0.2
 
+    def hole(self, words):
+        laid = lettering.lettering(self.lettered, words)
+        return world.ndimage.distance_transform_edt(~lettering.inked(self.lettered, laid)) < lettering.INK
+
     def test_a_letter_is_found_a_little_off_where_its_said_to_be(self):
-        hole = lettering.lettering(self.lettered, (("K", ((52, 72),), 34, 34, 57),))
+        hole = self.hole((("K", ((52, 72),), 34, 34, 57),))
         self.assertTrue(hole[self.lettered[..., 0] == np.float32(0.2)].all())
         self.assertLess(hole.mean(), 0.05)
 
     def test_the_waves_carry_on_where_it_was(self):
-        hole = lettering.lettering(self.lettered, (("K", ((50, 70),), 33, 33, 56),))
+        hole = self.hole((("K", ((50, 70),), 33, 33, 56),))
         got = lettering.mend(self.lettered, hole)
         self.assertLess(np.abs(got - self.plain).mean(axis=2)[hole].mean(), 0.02)
         np.testing.assert_array_equal(got[~hole], self.lettered[~hole])
+
+    def test_what_a_letters_glow_lets_through_comes_back(self):
+        rng = np.random.default_rng(3)
+        art = np.repeat(world.ndimage.gaussian_filter(rng.random((90, 120)), 1.5)[..., None], 3, 2).astype(np.float32)
+        off = world.ndimage.distance_transform_edt(~lettering.strokes((90, 120), "K", (50, 33, 70, 56), 3))
+        lit = np.where(((off > 1) & (off < 6))[..., None], art * 0.85 + 0.12, art).astype(np.float32)
+        by = (off > 2.5) & (off < 5.5)
+        got = lettering.unlit(lit, off)
+        self.assertLess(np.abs(got - art)[by].mean(), np.abs(lit - art)[by].mean() / 2)
+        np.testing.assert_array_equal(got[off > lettering.GLOW + 1], art[off > lettering.GLOW + 1])
 
     def test_every_letter_of_the_names_can_be_drawn(self):
         for words in lettering.LETTERED.values():
@@ -51,14 +65,22 @@ class Moved(unittest.TestCase):
     def test_the_seas_waves_stay_straight_where_land_is_moved(self):
         rgb = np.full((world.H, world.W, 3), (0.5, 0.5, 0.42), np.float32)
         rgb[::6] *= 0.6                                                          # (waves)
-        rgb[300:360, 400:480] = (0.85, 0.5, 0.1)
-        pairs = (((440, 330), (400, 300)), ((0, 0), (0, 0)), ((1001, 0), (1001, 0)), ((0, 667), (0, 667)), ((1001, 667), (1001, 667)), ((600, 330), (600, 330)))
-        got = world.moved(rgb, pairs)
+        rgb[300:360, 200:280] = (0.85, 0.5, 0.1)
+        rgb[200:460, 800:860] = (0.85, 0.5, 0.1)                                 # (the Eastern Kingdoms')
+        got = world.moved(rgb, {"Kalimdor": (1, 1, 0, 0), "Azeroth": (1, 1, -40, -30), "Northrend": (1, 1, 0, 0)})
         light = got.mean(2)
-        for x in (300, 520, 700):                                                # every row off the land is one colour
-            self.assertLess(np.abs(light[:, x * 2] - light[:, 1700]).max(), 0.02)
-        self.assertGreater(got[600, 800, 0], 0.75)                               # the land's where it was sent
-        self.assertLess(np.abs(light[640:720, 940] - light[640:720, 1700]).max(), 0.05)     # and sea where it was
+        for x in (120, 520, 960):                                                # every row off the land is one colour
+            self.assertLess(np.abs(light[:, x * 2] - light[:, 1200]).max(), 0.02)
+        self.assertGreater(got[600, 1580, 0], 0.75)                              # the land's where it was sent,
+        self.assertGreater(got[600, 480, 0], 0.75)                               # (the other where it was,)
+        self.assertLess(np.abs(light[880:910, 1660] - light[880:910, 1200]).max(), 0.05)     # and sea where it was
+
+    def test_a_land_keeps_its_shape(self):
+        for line in (((150, 400), (200, 450), (250, 500)), ((760, 300), (780, 400), (800, 500)), ((400, 100), (500, 140), (600, 180))):
+            a, b, c = world.placed(line)
+            np.testing.assert_allclose((a + c) / 2, b, atol=1e-6)
+        for across, down, *_ in world.BLOCKS.values():
+            self.assertLess(abs(across / down - 1), 0.04)
 
 
 class Northrend(unittest.TestCase):
@@ -162,20 +184,23 @@ class Coasts(unittest.TestCase):
         out = world.without(rgb, land)
         self.assertLess(np.abs(out[20:40, 30:90] - 0.5).max(), 0.02)
 
-    def test_a_coast_goes_to_the_games(self):
-        y, x = np.mgrid[0:120, 0:120]
-        mask, goal = np.hypot(x - 60, y - 60) < 30, np.hypot(x - 64, y - 60) < 32
-        here, there = world.coast_moves(mask, goal)
-        off = np.abs(np.hypot(there[:, 0] - 64, there[:, 1] - 60) - 32)
-        self.assertLess(off.mean(), 1.5)
-        self.assertLess(np.linalg.norm(there - here, axis=1).max(), world.NEAR + 1)
+    def test_gilneas_is_as_far_as_the_games(self):
+        y, x = np.mgrid[0:668, 0:1002]
+        for name, corners in world.GILNEAS.items():
+            (left, top), (right, foot) = np.min(corners, axis=0), np.max(corners, axis=0)
+            rgb = np.full((668, 1002, 3), (0.45, 0.45, 0.38), np.float32)
+            drawn = (x > left - 5) & (x < right + 30) & (y > top - 80) & (y < foot - 8)       # (its land, and Silverpine's up from it)
+            rgb[drawn] = (0.7, 0.5, 0.1)
+            land = drawn & (y < top + 25)
+            coast = (world.ndimage.distance_transform_edt(land) - world.ndimage.distance_transform_edt(~land)).astype(np.float32)
+            got = world.without_gilneas(rgb, name, coast)
+            self.assertTrue(np.isfinite(got).all())
+            middle = int(np.mean(corners, axis=0)[0])
+            self.assertTrue(world.warm(got)[top + 8, middle], name)
+            self.assertFalse(world.warm(got)[top + 40, middle], name)
+            np.testing.assert_allclose(got[top - 30], rgb[top - 30], atol=0.01)
 
-    def test_gilneas_is_short_and_off_the_map(self):
-        for name, (away, _, _) in world.GILNEAS.items():
-            middle = np.mean(away, axis=0).round().astype(int)
-            rgb = np.full((668, 1002, 3), 0.3, np.float32)
-            rgb[world.drawn_in(away) > 0] = 1
-            self.assertLess(world.without_gilneas(rgb, name)[middle[1] + 8, middle[0], 0], 0.5, name)
+    def test_what_the_games_land_isnt(self):
         gone = world.bake.gone(1)
         self.assertTrue(gone[320, 690])
         self.assertFalse(gone[280, 690] or gone[295, 720])         # (Silverpine, Hillsbrad's islet)

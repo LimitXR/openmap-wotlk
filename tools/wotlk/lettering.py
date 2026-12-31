@@ -2,7 +2,8 @@
 player's language).
 
 Upstream painted the names out by hand on the same pictures (tools/upstream/art): where 3.3.5a's art is the same, that's
-used. Where it's another picture, the letters' strokes are mended from what's drawn round them.
+used. Where it's another picture, the glow round the letters is taken off what shows through it, and only their ink is
+mended from what's drawn round them.
 """
 import os
 
@@ -29,6 +30,15 @@ LETTERED = {
         ("EASTERN", ((356, 372), (381, 402), (411, 426), (432, 448), (456, 470), (479, 497), (503, 524)), 419, 423, 444),
         ("KINGDOMS", ((413, 433), (443, 449), (456, 476), (483, 505), (513, 531), (539, 563), (569, 596), (605, 620)), 452, 456, 477)),
 }
+# art: its zones' borders where a name runs over them, along what shows of them between its letters (px)
+BORDERS = {
+    "Azeroth": (((462, 455), (468, 459), (476, 461), (485, 461.5), (492, 460), (499, 458), (506, 458.5), (512, 457), (521, 459), (530, 461), (540, 461.5), (550, 460), (557, 463)),
+                ((423, 446), (422, 452), (425, 457), (430, 456), (436, 458.5)),
+                ((419, 483), (424, 478), (432, 477), (437, 478.5), (441, 479), (446, 476), (450, 474.5)),
+                ((458, 439), (463, 437), (470, 436), (476, 433), (483, 430), (490, 429), (497, 427), (501, 430)),
+                ((454, 438), (455, 447), (454, 452), (455, 460), (451, 468), (450, 474))),
+}
+BORDER = 0.33, 0.21, 0.04               # their ink
 # the letters' strokes, in a box 0..1 across and down
 _ROUND = [(0.5 + 0.5 * np.sin(k * np.pi / 8), 0.5 - 0.5 * np.cos(k * np.pi / 8)) for k in range(17)]
 STROKES = {
@@ -47,10 +57,11 @@ STROKES = {
     "S": (((0.92, 0.08), (0.5, 0), (0.12, 0.18), (0.25, 0.42), (0.75, 0.58), (0.92, 0.8), (0.5, 1), (0, 0.92)),),
     "T": (((0, 0), (1, 0)), ((0.5, 0), (0.5, 1))),
 }
-PEN = 8.0                               # px: how wide a stroke is mended (its ink, serifs and glow)
-WASHED = {"Azeroth"}
+PEN = 1.6                               # px: how wide a stroke is laid on its ink
+SERIF, INK, GLOW = 4.5, 1.6, 8          # px: how far off that its ink is looked for; and off the ink, as far as it hides the art, and as
+#                                         far as its glow, which lets the art through, lightens it
 SHADE = 0.12                            # how much lighter or darker a mending piece may be made
-PATCH, LOOK = 4, 34                     # a mending piece's reach round its middle, and how far off it's looked for (px)
+PATCH, LOOK = 3, 26                     # a mending piece's reach round its middle, and how far off it's looked for (px)
 
 
 def strokes(shape, letter, box, wide):
@@ -82,19 +93,38 @@ def lettering(rgb, words):
                      for dx in range(-2, 3) for dy in range(-2, 3) for w in (-1, 0, 1)]
             best = max(boxes, key=lambda b: part[strokes(part.shape, letter, b, 1.6)].mean())
             out[up:foot + 9, left:x1 + 9] |= strokes(part.shape, letter, best, PEN)
-    return ndimage.binary_closing(out, iterations=3)     # (a scrap left between two strokes is of no use)
+    return out
 
 
-def wash(rgb, hole):
-    """the picture with the hole filled in with the colour round it and the paper's own grain"""
-    colour = scenery.spread(rgb, ~hole, 2)
-    grain = rgb - ndimage.gaussian_filter(rgb, (2, 2, 0))
-    grain[ndimage.binary_dilation(hole, iterations=3) | (np.abs(grain).max(2) > 0.07)] = 0     # (no ink)
-    for step in (17, 29, 41, 53):                        # (from a little further up the sheet, where that's plain)
-        bare = (grain == 0).all(2)
-        grain[bare] = np.roll(grain, step, 0)[bare]
-    w = np.clip(ndimage.gaussian_filter(hole.astype(np.float32), 0.8) * 1.6, 0, 1)[..., None]
-    return rgb * (1 - w) + np.clip(colour + grain, 0, 1) * w
+def inked(rgb, laid):
+    """the letters' ink itself (bool). laid: their strokes, near enough"""
+    off = ndimage.distance_transform_edt(~laid)
+    ink = np.median(rgb[laid], axis=0)
+    like = np.abs(rgb - ink).max(2) < 0.13
+    lab, n = ndimage.label((like & (off < SERIF)) | (off < 1))
+    return np.isin(lab, np.unique(lab[laid]))
+
+
+def unlit(rgb, off):
+    """the picture without the letters' glow. off: px from their strokes. How much of the art it lets through, and what it
+    adds, is read off the picture: how its colours by the letters go with those further out"""
+    round_it = scenery.spread(rgb, off > GLOW, 3)
+    at = np.arange(INK, GLOW)
+    lets, adds = np.ones((len(at) + 1, 3)), np.zeros((len(at) + 1, 3))
+    for n, lo in enumerate(at):
+        ring = (off >= lo) & (off < lo + 1)
+        for c in range(3):
+            x, y = round_it[ring][:, c], rgb[ring][:, c]
+            lets[n, c] = np.clip(((x - x.mean()) * (y - y.mean())).mean() / max(x.var(), 1e-6), 0.8, 1)
+            adds[n, c] = y.mean() - lets[n, c] * x.mean()
+    steps = np.append(at + 0.5, GLOW + 1)
+    a, b = (np.dstack([np.interp(off, steps, v[:, c]) for c in range(3)]) for v in (lets, adds))
+    out = np.where((off < GLOW)[..., None], np.clip((rgb - b) / a, 0, 1), rgb).astype(np.float32)
+    # (the glow's own specks: a px unlike those round it, but for one, so not a bit of a line)
+    flat = ndimage.median_filter(out, (3, 3, 1))
+    alike = sum((np.abs(out - np.roll(out, (y, x), (0, 1))).max(2) < 0.08).astype(int) for y in (-1, 0, 1) for x in (-1, 0, 1) if y or x)
+    speck = (np.abs(out - flat).max(2) > 0.07) & (alike < 2) & (off < GLOW)
+    return np.where(speck[..., None], flat, out)
 
 
 def mend(rgb, hole):
@@ -103,7 +133,7 @@ def mend(rgb, hole):
     out, left = rgb.copy(), hole.copy()
     sure = (~hole).astype(np.float32)
     r, side = PATCH, 2 * PATCH + 1
-    inky = ndimage.binary_dilation(hole, iterations=3)   # (nothing's taken from right by a letter: its glow, or a bit of its ink)
+    inky = ndimage.binary_dilation(hole, iterations=1)   # (nothing's taken from right by a letter: a bit of its ink)
     while left.any():
         light = out.mean(2)
         best = None
@@ -123,7 +153,7 @@ def mend(rgb, hole):
         off = want.transpose(2, 0, 1) - many
         shade = np.einsum("abcde,de->abc", off, seen)    # (a piece is taken a shade lighter or darker, to sit in where it goes)
         shade = np.clip(shade, -SHADE, SHADE)
-        diff = np.einsum("abcde,de->ab", (off - shade[..., None, None]) ** 2, seen) + (shade ** 2).sum(2) * 0.3
+        diff = np.einsum("abcde,de->ab", (off - shade[..., None, None]) ** 2, seen) + (shade ** 2).sum(2) + np.ptp(shade, axis=2) ** 2 * 3        # (nor from sea to land)
         a, b = np.unravel_index(np.where(whole, diff, np.inf).argmin(), diff.shape)
         want[gap] = np.clip(area[a:a + side, b:b + side][gap] + shade[a, b], 0, 1)
         sure[here][gap] = sure[here].mean()
@@ -146,15 +176,12 @@ def unlettered(name, rgb):
             w = np.clip(ndimage.gaussian_filter(differs.astype(np.float32), 1.2) * 2.5, 0, 1)[..., None]
             out[y0:y1, x0:x1] = a * (1 - w) + b * w
     if name in LETTERED:
-        hole = lettering(rgb, LETTERED[name])
-        out, plain = mend(out, hole), wash(out, hole)
-        # (on land the pieces' own colour gives way to what's round the letters: one from a shore or a range shows)
-        round_it, soft = scenery.spread(rgb, ~hole, 3), ndimage.gaussian_filter(out, (3, 3, 0))
-        warm = ndimage.gaussian_filter(((round_it[..., 0] - round_it[..., 2]) / np.maximum(round_it[..., 0], 1e-3) > 0.55).astype(np.float32), 1.5)
-        inner = np.clip(ndimage.gaussian_filter(hole.astype(np.float32), 1) * 1.6, 0, 1) * np.clip(warm * 2 - 1, 0, 1)
-        out = np.clip(out + (round_it - soft) * inner[..., None], 0, 1)
-        if name in WASHED:                               # (its land's many zones: pieces of one don't go in another)
-            tone = scenery.spread(rgb, ~hole, 3)
-            land = ndimage.gaussian_filter(((tone[..., 0] - tone[..., 2]) / np.maximum(tone[..., 0], 1e-3) > 0.45).astype(np.float32), 1)[..., None]
-            out = out * (1 - land) + plain * land
+        off = ndimage.distance_transform_edt(~inked(rgb, lettering(rgb, LETTERED[name])))
+        out = mend(unlit(out, off), off < INK)
+        for line in BORDERS.get(name, ()):
+            img = Image.new("L", (rgb.shape[1] * 4, rgb.shape[0] * 4))
+            ImageDraw.Draw(img).line([(x * 4 + 2, y * 4 + 2) for x, y in line], fill=255, width=7, joint="curve")
+            w = np.asarray(img.resize((rgb.shape[1], rgb.shape[0]), Image.BOX)).astype(np.float32) / 255
+            w = np.clip(ndimage.gaussian_filter(w, 0.6), 0, 1) * 0.8 * (off < GLOW)
+            out = out * (1 - w[..., None]) + np.array(BORDER, np.float32) * w[..., None]
     return out

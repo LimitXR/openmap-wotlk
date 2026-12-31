@@ -14,7 +14,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -91,6 +91,23 @@ def warm(rgb):
 # bay with its islets; and where the edge of a zone's sheet shows as a line in the sea, off Hillsbrad
 HARBOUR = 694, 446, 708, 468
 SEAMS = ((713.8, 291, 715.8, 300),)
+# (corners, units) shores a zone's map paints where the game has dry land: the Ghostlands', west of Deatholme;
+# half a gate their sheet's edge cuts through, below the Thalassian Pass; and Elwynn's blank paper, north of Stormwind
+INLAND = (((794, 167.5), (806, 167.5), (806.8, 169), (805, 172), (804.9, 176.5), (811, 178.4), (811, 183), (794, 183)),
+          ((826, 180.6), (836, 180.6), (836, 183.5), (826, 183.5)),
+          ((701.5, 446.5), (729, 446.5), (727, 449), (722.5, 451), (718.5, 454), (709, 454.5), (704, 451)))
+# (units) names that reach out over the sea, kept whole: Windrunner Spire, the Zoram Strand, Theramore, Menethil Harbor, Westfall Lighthouse;
+# and Theramore's docks
+NAMES = ((801.6, 164.2, 812, 167), (168, 290.1, 182, 292.8), (288.5, 457.4, 301.7, 459.4), (743.4, 350.7, 755.1, 352.4), (680.8, 523.4, 687.8, 525.5),
+         (293.5, 459.4, 302.6, 466.2))
+
+
+def inland(shape):
+    """INLAND, 0 or 1 at F px a unit"""
+    dry = Image.new("L", shape[::-1])
+    for corners in INLAND:
+        ImageDraw.Draw(dry).polygon([(x * F, y * F) for x, y in corners], fill=1)
+    return np.asarray(dry)
 
 
 def past_the_coast(raw, sea, off):
@@ -181,15 +198,17 @@ def fields(work):
 def meadow(land, raw, hole):
     """land's colours (uint8) with what's painted over and under it carried on into where a banner on open ground was
     (hole, 0..1), each to its middle: grass and mountains as they are there, not one flat colour"""
-    gone = hole > 0.01
-    out, rows = land.copy(), np.arange(land.shape[0], dtype=np.float32)
-    for x in np.flatnonzero(gone.any(0)):
-        ys = np.flatnonzero(gone[:, x])
-        top, end = ys[0] - 1, ys[-1] + 1
-        y = rows[top + 1:end]
-        w = smooth(y, *(top + (end - top) * np.array((0.3, 0.7))))[:, None]
-        over, under = (raw[np.clip(at, 0, len(rows) - 1).astype(int), x, :3] for at in (2 * top - y, 2 * end - y))
-        out[top + 1:end, x] = np.round(over * (1 - w) + under * w)
+    lab, n = ndimage.label(hole > 0.01)
+    out = land.copy()
+    for i, (down, across) in enumerate(ndimage.find_objects(lab)):              # (one at a time: a column can cross two cities)
+        for x in range(across.start, across.stop):
+            ys = down.start + np.flatnonzero(lab[down, x] == i + 1)
+            top, end = ys[0] - 1, ys[-1] + 1
+            y = np.arange(top + 1, end, dtype=np.float32)
+            w = smooth(y, *(top + (end - top) * np.array((0.3, 0.7))))[:, None]
+            over, under = (raw[np.clip(at, 0, len(land) - 1).astype(int), x] for at in (2 * top - y, 2 * end - y))
+            there = np.minimum(over[:, 3:], under[:, 3:]) > 250                                         # (nothing painted: no colour)
+            out[top + 1:end, x] = np.where(there, np.round(over[:, :3] * (1 - w) + under[:, :3] * w), out[top + 1:end, x])
     return out
 
 
@@ -219,7 +238,10 @@ def weave(work, box, seed):
 
 def mountains(work, workers=8):
     d = np.load(os.path.join(work, "fields.npz"))
-    need = (d["away"] > -1) & ((d["raw"][..., 3] < 252) | (d["empty"] > 2) | (np.load(os.path.join(work, "holes.npy"))[1] > 0.05))
+    with np.load(os.path.join(work, "made.npz")) as m:
+        away = np.maximum(d["away"], m["away"])          # (to the coast as it's drawn)
+    need = (away > -1) & ((d["raw"][..., 3] < 252) | (d["empty"] > 2) | (np.load(os.path.join(work, "holes.npy"))[1] > 0.05)
+                                 | (ndimage.maximum_filter(inland(d["away"].shape), 2 * F) > 0))
     need = ndimage.binary_opening(need, iterations=2)
     grown = ndimage.binary_dilation(need, iterations=F)
     np.save(os.path.join(work, "want.npy"), grown)
@@ -260,6 +282,7 @@ class Ground:
     def __init__(self, work):
         d = np.load(os.path.join(work, "fields.npz"))
         self.painted, self.land, self.empty = d["away"], d["land"], d["empty"]
+        self.sea_there = d["own_sea"]
         self.own_sea = d["own_sea"] @ np.array((0.3, 0.59, 0.11), np.float32)
         shape = bake.HEIGHT, bake.WIDTH
         self.high, self.lit = noise(shape, 16, 21).astype(np.float32), noise(shape, 26, 22).astype(np.float32)
@@ -277,6 +300,12 @@ class Ground:
         gone = past_the_coast(d["raw"], d["sea"] / np.float32(255), -self.away) * (1 - kept)
         for l, t, r, b in ((round(v * F) for v in box) for box in SEAMS):
             gone[t:b, l:r] = 1
+        gone = np.maximum(gone, ndimage.gaussian_filter(inland(gone.shape) * (self.away > 0.3).astype(np.float32), 0.35 * F))
+        self.names = np.zeros(gone.shape, np.float32)
+        for l, t, r, b in ((round(v * F) for v in box) for box in NAMES):
+            self.names[t:b, l:r] = 1
+        self.names = ndimage.gaussian_filter(self.names, 0.8)
+        gone *= 1 - self.names
         self.empty = np.maximum(self.empty, np.round(np.clip(gone, 0, 1) * 255).astype(np.uint8))
         self.show = ndimage.maximum_filter(np.maximum(self.painted, self.away) > 0, size=24 * F)     # (where close up differs)
         self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
@@ -321,7 +350,7 @@ class Ground:
         ix = np.clip((xs * bake.PX).astype(int), 0, self.sheet.shape[1] - 1)
         iy = np.clip((ys * bake.PX).astype(int), 0, self.sheet.shape[0] - 1)
         strokes = self.sheet[iy[:, None], ix].astype(np.float32) / QUILT
-        rise = 0.85 + 0.3 * np.clip(self._at(self.high, xs, ys, 1), -1.4, 1)            # (not one even carpet: high ranges and low ones)
+        rise = 1.3 + 0.35 * np.clip(self._at(self.high, xs, ys, 1), -1.4, 1)            # (not one even carpet: high ranges and low ones)
         strokes = np.maximum(strokes, 0.05) ** rise * (1 + 0.07 * np.clip(self._at(self.lit, xs, ys, 1), -1.5, 1.5))
         return np.maximum(strokes, 0.05)[..., None] ** np.array((0.95, 1.05, 1.25), np.float32)
 
@@ -345,8 +374,12 @@ class Ground:
             theirs = np.maximum(self._at(self.own_sea, xs, ys, F, 1 / 255), 0.06)
             waves = np.clip((top @ np.array((0.3, 0.59, 0.11), np.float32)) / theirs, 0.05, 1.5)[..., None]
             waves = waves ** np.array((0.85, 1, 1.15), np.float32) * self._at(self.water, xs, ys, 1)
+            names = self._at(self.names, xs, ys, F)[..., None]
+            if names.any():                              # (a name keeps its colours, on the sea's as it is here)
+                lit = np.clip(top / np.maximum(self._at(self.sea_there, xs, ys, F, 1 / 255), 0.06), 0, 1.6) * self._at(self.water, xs, ys, 1)
+                waves = waves * (1 - names) + lit * names
             open_ = np.minimum(off, -self._at(self.painted, xs, ys, F))
-            out = smooth(open_, 5, 9)[..., None]                                    # (no stray patches of its waves out at sea)
+            out = smooth(open_, 5, 9)[..., None] * (1 - names)                                    # (no stray patches of its waves out at sea)
             top = top * (1 - sea) + (waves * (1 - out) + water * out) * sea
             if holes:
                 a = a * (1 - self._at(self.holes, xs, ys, F)[..., None])
