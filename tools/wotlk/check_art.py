@@ -44,7 +44,7 @@ def outland(path, listed):
     zones = {n: tuple(map(float, r.split(","))) for n, r in re.findall(r"^\t(\w+) = \{ \d+, ([\d., ]+?)(?:, city = true)? \}", table("Zones"), re.M)}
     wrong = ["%s: in only one of zones.json and Outland.lua" % n for n in sorted(set(zones) ^ set(listed))]
     want, near = set(), 0
-    for kind, folder in (("near", "Tiles"), ("far", "Far"), ("shore", "Shore"), ("lands", "Lands")):
+    for kind, folder in (("near", "Tiles"), ("shore", "Shore"), ("lands", "Lands")):
         px, keys = re.search(r"^\t%s = \{ px = ([\d.]+), .*?list = \{([\d, ]*)\}" % kind, text, re.M).groups()
         near = float(px) if kind == "near" else near
         want |= {"%s/%d_%d.blp" % (folder, *divmod(int(k), 256)) for k in keys.split(",") if k.strip()}

@@ -5,8 +5,8 @@ addon shows one or the other.
 
 writes Media/Outland and Data/Outland.lua, all from Blizzard's own archives:
     Lands   the game's map of Outland, as it is but for its name, which the addon letters in the player's language (names.py)
-    Far     the zones' maps joined where the client's tables put them, on that map's starry void: 2.5 px a unit
-    Tiles   the same at 10 px a unit, nearer their own size (8.7) than Azeroth's 16
+    Tiles   the zones' maps joined where the client's tables put them, on that map's starry void: 10 px a unit, nearer their own
+            size (8.7) than Azeroth's 16, and few enough to have no coarser ones for further out
     Shore   what goes over the terrain up close: the void, which the game's own pictures leave black
     Fog     each explored piece's darkness, and Bare, the zone's own blank map there
     Cities  Shattrath's map, and Plain, that without its names
@@ -37,7 +37,7 @@ import scenery  # noqa: E402
 LEFT, TOP = 1224.0, 204.0               # units: whole tiles of every kind
 SCALE = 0.02242                         # units a yard: as Azeroth
 W, H = 1002, 668
-PX, FAR_PX, LANDS_PX = 10, 2.5, 2.5
+PX, LANDS_PX = 10, 2.5
 EDGE = 24, 44                           # art px from a zone's map's edge where it's gone, and whole (its torn paper)
 ISLET = 25                              # square units: smaller bits of rock adrift are left out
 THIN = 0.7                              # units: half the width of what's too thin to be land, unless it joins two (a bridge)
@@ -470,11 +470,11 @@ def run(folder, work, media=os.path.join(bake.MEDIA, "Outland"), data=bake.DATA)
             jobs.append(pool.submit(bake.blp.write, path, rgba))
 
         world = placed(client)
-        folders = {n: os.path.join(out, n) for n in ("Lands", "Far", "Tiles", "Shore", "Fog", "Bare", "Cities", "Plain")}
+        folders = {n: os.path.join(out, n) for n in ("Lands", "Tiles", "Shore", "Fog", "Bare", "Cities", "Plain")}
         for f in folders.values():
             os.makedirs(f)
-        # (whole pixels of the far tiles too)
-        shape = tuple(math.ceil((world.rect[i + 2] - world.rect[i]) * FAR_PX) * int(PX / FAR_PX) for i in (1, 0))
+        # (whole pixels of the game's map's tiles too)
+        shape = tuple(math.ceil((world.rect[i + 2] - world.rect[i]) * LANDS_PX) * int(PX / LANDS_PX) for i in (1, 0))
         pictures, kept = terrain(client, world, PX, shape)
         seen = ndimage.binary_erosion(ndimage.binary_closing(pictures.max(2) > 14, iterations=3), iterations=5)
         ours = np.zeros(shape, bool)                     # (there's a stray bit past every zone's map)
@@ -499,8 +499,7 @@ def run(folder, work, media=os.path.join(bake.MEDIA, "Outland"), data=bake.DATA)
         ground = grained(whole(ground, PX, shape), arts.values(), PX)
         full, blank, empty, cover, whose, mine = joined(world, arts, land, ground, PX, shape)
         Image.fromarray(np.round(full * 255).astype(np.uint8)).save(os.path.join(work, "outland.png"))
-        tiles.append(("far", FAR_PX, split(opaque(small(full, 4)), FAR_PX, (LEFT, TOP), folders["Far"], write)))
-        tiles.append(("near", PX, split(opaque(full), PX, (LEFT, TOP), folders["Tiles"], write, cover > 0.02)))
+        tiles.append(("near", PX, split(opaque(full), PX, (LEFT, TOP), folders["Tiles"], write)))
         # over the terrain: all but the land, a little of its rim too
         inner = ndimage.gaussian_filter(land.astype(np.float32), PX * 0.18)
         over = np.clip((0.95 - inner) / 0.4, 0, 1)

@@ -87,9 +87,23 @@ class Outland(wow.Game):
         self.assertEqual(self.ns.Layers.failed, 0)
         for world, prefix in (("Elwynn", ""), ("Hellfire", "Outland\\")):
             self.look(*self.zone(world), 8, 3)
+            if world == "Hellfire":
+                self.assertFalse(self.textures("Outland\\Far"))
             shown = {t.file for t in self.textures("\\Media\\") if t.shown and re.search(r"\\(Tiles|Far)\\", t.file)}
             self.assertTrue(shown, world)
             self.assertEqual({"Outland" in s for s in shown}, {bool(prefix)})
+
+    def test_sharp_from_the_first_step_in(self):
+        self.start(THERE)
+        self.open()
+        v = self.W.view
+        x0, y0, x1, y1 = self.bounds("outland")
+        for steps in (1, 2, 3):
+            self.look((x0 + x1) / 2, (y0 + y1) / 2, v.MinScale(v) * 1.25 ** steps, 3)
+            fine = [t for t in self.textures("Outland\\Tiles\\") if t.shown]
+            self.assertTrue(fine, steps)
+            self.assertTrue(all(t.alpha == 1 for t in fine), steps)
+            self.assertFalse([t for t in self.textures("Outland\\Lands\\") if t.shown], steps)     # (nor the whole map through them)
 
     def test_out_from_a_zone_to_the_cosmic_map(self):
         self.start(THERE)

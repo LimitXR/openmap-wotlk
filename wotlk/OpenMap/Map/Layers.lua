@@ -22,7 +22,8 @@ local BUDGET = 16                            -- what may be loaded in one frame:
 local SHADE = { 13 / 255, 15 / 255, 20 / 255 }
 -- in times the whole map's view: where the continents' maps come in over the world's, then the zones' over those,
 -- a hint of them first
-local LANDS_IN, HINT_IN, ZONES_IN, HINT = { 1.3, 1.7 }, { 1.8, 3 }, { 3, 4.5 }, 0.3
+local LANDS_IN, HINT = { 1.3, 1.7 }, 0.3
+local HINT_IN, ZONES_IN = { azeroth = { 1.8, 3 }, outland = { 2.6, 3.1 } }, { azeroth = { 3, 4.5 }, outland = { 2.6, 3.1 } }      -- (all in by the wheel's first step)
 local STAIN_FROM, STAIN_FULL, STAIN = 5, 9, 0.8     -- the scales the open sea's mottling comes in at, and the most of it
 local STAIN_PX = 256                         -- ... and the least it's drawn at: it keeps its size, however close
 
@@ -146,7 +147,7 @@ local function Times(view) return view:Times() end
 
 -- how much the zones' own maps show
 function Layers.ZonesAlpha(times)
-	return HINT * Ramp(times, HINT_IN) + (1 - HINT) * Ramp(times, ZONES_IN)
+	return HINT * Ramp(times, HINT_IN[place]) + (1 - HINT) * Ramp(times, ZONES_IN[place])
 end
 
 -- the open sea's mottling, in two sizes, the wider giving way to the finer as you zoom in
@@ -210,22 +211,25 @@ end
 
 -- what's under everything. What hides all under it comes first; what's faint, only after what's under it is in
 local function DrawBase(view, zones, x0, y0, x1, y1)
-	if zones == 1 and DrawKind(view, "far", far, 1, x0, y0, x1, y1) == 0 then return end
+	-- (Outland's fine pictures are few enough to do from the first: it has no coarse ones)
+	local kind = tiles[place].far and "far" or "near"
+	if zones == 1 and DrawKind(view, kind, far, 1, x0, y0, x1, y1) == 0 then return end
 	local alpha = Ramp(Times(view), LANDS_IN)
 	if alpha < 1 or DrawKind(view, "lands", lands, 1, x0, y0, x1, y1) > 0 then
 		DrawKind(view, "world", world, 1, x0, y0, x1, y1)
 		if alpha > 0 and alpha < 1 then DrawKind(view, "lands", lands, alpha, x0, y0, x1, y1) end
 	end
-	if zones > 0 and zones < 1 then DrawKind(view, "far", far, zones, x0, y0, x1, y1) end
+	if zones > 0 and zones < 1 then DrawKind(view, kind, far, zones, x0, y0, x1, y1) end
 end
 
 -- the zones' fine pictures, and the mottling between them and the coarse ones, whose land it mustn't lie on
 local stained = false
 local function DrawNear(view, x0, y0, x1, y1)
+	if not tiles[place].far then return end           -- (they're in already)
 	local missing = 0
 	if view.scale >= NEAR_FROM then missing = DrawKind(view, "near", near, 1, x0 - AHEAD, y0 - AHEAD, x1 + AHEAD, y1 + AHEAD) end
 	stained = missing == 0 or stained and missing <= 2
-	if stained and place == "azeroth" then DrawStain(view, x0, y0, x1, y1) end
+	if stained then DrawStain(view, x0, y0, x1, y1) end
 end
 
 -- each zone's shades there still are, worked out once and again when more of it has been explored

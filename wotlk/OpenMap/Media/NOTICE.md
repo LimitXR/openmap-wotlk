@@ -17,7 +17,7 @@ and `bake.py` write the images.
   of Blizzard's maps (`tools/upstream/art`). `world.py` moves each land whole to where the game has it, and takes away
   Gilneas, which this client's world hasn't got.
 - `Outland/`: Outland, by `outland.py`, in folders as those above. `Lands/`: the game's map of it, whose lettered name is covered
-  with a piece of the same map's void, as the addon letters it itself. `Far/`, `Tiles/`: its zones' maps joined where the
+  with a piece of the same map's void, as the addon letters it itself. `Tiles/`: its zones' maps joined where the
   client has them and cut along the edge of the land in the game's own pictures (`textures\Minimap`), on that map's void. Where a
   zone's map stops short of that edge, the tone of the land next to it goes on. `Shore/`: that void alone, for over the terrain's black one. `Cities/`,
   `Plain/`: Shattrath's map, cut down to the city. `Fog/`, `Bare/`: as below.
