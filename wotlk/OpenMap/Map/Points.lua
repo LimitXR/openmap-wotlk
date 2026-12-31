@@ -283,7 +283,8 @@ end
 --------------------------------------------------------------------------------
 -- flight masters: your faction's
 --------------------------------------------------------------------------------
-local FLIGHT = { texture = "Interface\\Minimap\\Tracking\\FlightMaster" }
+-- (upstream's: green, as the game's own flight map shows one you can fly to)
+local FLIGHT = { texture = "Interface\\TaxiFrame\\UI-Taxi-Icon-Green" }
 Points.FLIGHT = FLIGHT
 local flights = { key = "flightMasters", from = ZONE, size = 22, stack = true, marks = {} }
 function flights.Tip(pin)
