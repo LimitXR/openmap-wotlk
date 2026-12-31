@@ -69,7 +69,7 @@ local function Rows(tab)
 	-- one of a setting's choices; unticked, it goes back to `none`
 	local function Choice(label, key, value, icon, none, get)
 		return { label, function() return (get or ns.Get)(key) == value end, function(v)
-			if v then ns.Set(key, value) elseif none then ns.Set(key, none) end
+			ns.Set(key, v and value or none)
 		end, id = key .. "." .. value, icon = icon }
 	end
 	if tab == "show" then
@@ -85,9 +85,10 @@ local function Rows(tab)
 			{ L["Quests"] },
 			Switch(L["Quest log beside the map"], "questLog", Icon("INV_Misc_Book_08")),
 		}
-		if ns.Questie.IsHere() or ns.Questie.IsLoaded() then
-			rows[#rows + 1] = Switch(L["Questie's quests"], "questie", { texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
-		end
+		-- (without Questie, those in the log, by what the client knows of them)
+		local theirs = ns.Questie.IsHere() or ns.Questie.IsLoaded()
+		rows[#rows + 1] = Switch(theirs and L["Questie's quests"] or L["Quests"], "questie",
+			{ texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
 		return rows
 	elseif tab == "people" then
 		local rows, all = {}, ns.Townsfolk.IsHere()
@@ -105,7 +106,11 @@ local function Rows(tab)
 			{ L["Unexplored areas"] },
 			Choice(L["Darken unexplored areas"], "unexplored", "dark", Icon("Spell_Shadow_Twilight"), "show"),
 			Choice(L["Hide unexplored areas"], "unexplored", "hide", Icon("Ability_Vanish"), "show"),
+			{ L["Style"] },
+			Choice("WoW Forever", "style", "forever", Look.OPENMAP, "dark"),
+			Choice("ElvUI", "style", "dark", Icon("INV_Misc_EngGizmos_30"), "forever"),
 			{ L["The map"] },
+			Switch(L["Fade while moving"], "fadeMoving", Icon("Ability_Rogue_Sprint")),
 			Switch(L["Zone levels"], "showLevels", Icon("Spell_ChargePositive")),
 			Switch(L["Coordinates"], "showCoords", Icon("INV_Misc_Spyglass_03")),
 			Switch(L["Terrain view"], "terrain", Icon("Spell_Nature_FarSight")),
@@ -117,11 +122,11 @@ local function Rows(tab)
 	end
 	return {
 		{ L["Reopen map (choose one)"] },
-		Choice(L["Center on player"], "openAt", "player", Icon("INV_Misc_Rune_01")),
-		Choice(L["Always remember"], "openAt", "last", Icon("INV_Misc_Rune_01")),
+		Choice(L["Center on player"], "openAt", "player", Icon("INV_Misc_Rune_01"), "last"),
+		Choice(L["Always remember"], "openAt", "last", Icon("INV_Misc_Rune_01"), "player"),
 		{ L["The map key opens"] },
-		Choice("OpenMap", "mapAddon", "openmap", Look.OPENMAP, nil, Key),
-		Choice(L["The game's map or another addon's"], "mapAddon", "other", Icon("INV_Misc_Map_01"), nil, Key),
+		Choice("OpenMap", "mapAddon", "openmap", Look.OPENMAP, "other", Key),
+		Choice(L["The game's map or another addon's"], "mapAddon", "other", Icon("INV_Misc_Map_01"), "openmap", Key),
 		{ L["The window"] },
 		Switch(L["Lock the map window"], "locked", Icon("INV_Misc_Key_13")),
 	}
@@ -139,6 +144,9 @@ local SLIDERS = {
 		tip = L["Your own arrow on the world map at this size."] },
 	{ key = "questText", label = L["Quest text"], icon = Icon("INV_Misc_Book_08"), text = Percent, step = 0.05,
 		tip = L["The quest log's letters, beside the map, at this size."] },
+	-- (the map shows how it looks while it's held)
+	{ key = "movingAlpha", label = L["Map while moving"], icon = Icon("Ability_Rogue_Sprint"), text = Percent, step = 0.05, only = "fadeMoving",
+		tip = L["How much of the map there is while you move."], live = function(held) ns.Fade.preview = held end },
 }
 
 --------------------------------------------------------------------------------
@@ -237,12 +245,14 @@ local function Tab(i)
 		if button == "RightButton" and IsShiftKeyDown() then return Star(b.entry.id) end
 		if button == "RightButton" and not b.entry.more then return end
 		Use(b.entry, button)
+		if not b.entry.run then b:Tip() end      -- (it says whether it's on)
 	end)
-	b:SetScript("OnEnter", function()
+	function b:Tip()
 		local e = b.entry
 		Look.Tip(b, "ANCHOR_LEFT", e[1], e.tip or State(e) == "on" and L["On: click to turn it off"] or L["Off: click to turn it on"],
 			e.more and Look.Keys(e.more), Look.Keys(L["Shift-right-click: take it off the map"]))
-	end)
+	end
+	b:SetScript("OnEnter", b.Tip)
 	b:SetScript("OnLeave", Look.NoTip)
 	rail.favs[i] = b
 	return b
@@ -292,6 +302,7 @@ local title = Look.Text(edge, "GameFontNormal", "OpenMap |cff998866" .. (GetAddO
 title:SetPoint("TOP", menu, "TOP", 0, -9)
 local close = CreateFrame("Button", nil, edge, "UIPanelCloseButton")
 close:SetPoint("TOPRIGHT", menu, "TOPRIGHT", 2, 1)
+Look.Close(close)
 close:SetScript("OnClick", function() Panel.SetOpen(false) end)
 
 local function Place()
@@ -321,7 +332,7 @@ for i, e in ipairs(ACTIONS) do
 	t:SetPoint("TOPLEFT", menu, "TOPLEFT", PAD + (i - 1) * (across + 6), y)
 	t.entry = e
 	Look.SetIcon(t.icon, e.icon)
-	t.label:SetText(e[1])
+	t:Name(e[1])
 	t:SetScript("OnClick", function(_, button) if button == "LeftButton" or e.more then Use(e, button) end end)
 	t:SetScript("OnEnter", function() Look.Tip(t, "ANCHOR_TOP", e[1], e.tip, e.more and Look.Keys(e.more)) end)
 	t:SetScript("OnLeave", Look.NoTip)
@@ -357,7 +368,7 @@ Panel.boxes = boxes
 
 local function Heading(n)
 	local h = Look.Text(menu, "GameFontNormal")
-	h:SetTextColor(unpack(Look.HEAD))
+	Look.Dress(function() h:SetTextColor(unpack(Look.HEAD)) end)
 	h.rule = Look.Rule(menu)
 	h.rule:SetPoint("LEFT", h, "RIGHT", 6, 0)
 	heads[n] = h
@@ -388,19 +399,17 @@ local function Box(n)
 end
 
 local sliders = CreateFrame("Frame", nil, menu)
-Look.Size(sliders, WIDTH - 2 * PAD, 22 + math.ceil(#SLIDERS / 2) * 48 + 4)
+sliders:SetWidth(WIDTH - 2 * PAD)
 Panel.sliders, Panel.sliderRows = sliders, {}
 local detail = Look.Text(sliders, "GameFontNormal", L["Detail"])
-detail:SetTextColor(unpack(Look.HEAD))
+Look.Dress(function() detail:SetTextColor(unpack(Look.HEAD)) end)
 detail:SetPoint("TOPLEFT", sliders, "TOPLEFT", 2, 0)
 local along = Look.Rule(sliders)
 along:SetPoint("LEFT", detail, "RIGHT", 6, 0)
 along:SetWidth(WIDTH - 2 * PAD - detail:GetStringWidth() - 10)
 for i, spec in ipairs(SLIDERS) do
 	spec.lo, spec.hi = ns.Range(spec.key)
-	local row = Look.Slider(sliders, COL, spec)
-	row:SetPoint("TOPLEFT", sliders, "TOPLEFT", (i - 1) % 2 * (COL + GAP), -22 - math.floor((i - 1) / 2) * 48)
-	Panel.sliderRows[i] = row
+	Panel.sliderRows[i] = Look.Slider(sliders, COL, spec)
 end
 Panel.defaults = Window.Button(sliders, L["Defaults"], function()
 	for _, spec in ipairs(SLIDERS) do ns.Reset(spec.key) end
@@ -463,7 +472,18 @@ local function FillMenu()
 	if tab == "look" then
 		sliders:ClearAllPoints()
 		sliders:SetPoint("TOPLEFT", menu, "TOPLEFT", PAD, top - height)
-		for _, row in ipairs(Panel.sliderRows) do row:Fill() end
+		local n = 0
+		for i, row in ipairs(Panel.sliderRows) do
+			local only = SLIDERS[i].only
+			Look.Show(row, not only or ns.Get(only))
+			if row:IsShown() then
+				row:SetPoint("TOPLEFT", sliders, "TOPLEFT", n % 2 * (COL + GAP), -22 - math.floor(n / 2) * 48)
+				row:Fill()
+				n = n + 1
+			end
+		end
+		-- (the buttons beside the last, or under two)
+		sliders:SetHeight(22 + math.ceil(n / 2) * 48 + (n % 2 == 0 and 24 or 4))
 		height = height + sliders:GetHeight() + 8
 	end
 	menu:SetHeight(height - top + 34)
@@ -503,6 +523,6 @@ Window.OnTick(function()
 		Panel.Refresh()
 	end
 end)
-for _, key in ipairs({ "questLog", "terrain", "unexplored", "questie" }) do
+for _, key in ipairs({ "questLog", "terrain", "unexplored", "questie", "style", "fadeMoving" }) do
 	ns.OnSetting(key, function() if Window.IsOpen() then Panel.Refresh() end end)
 end

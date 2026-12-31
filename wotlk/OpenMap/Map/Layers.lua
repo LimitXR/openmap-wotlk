@@ -359,6 +359,41 @@ local function DrawCities(view, x0, y0, x1, y1)
 	end
 end
 
+-- each layer's share of a faint map (Fade.lua): most of it is the topmost's that covers the view
+function Layers.Thin(at, view)
+	local mix = ns.Terrain.Mix(Times(view))
+	local fine = view.scale >= NEAR_FROM and tiles[place].far
+	local under_ = 1 - 0.7 * math.min(1, mix / 0.8)         -- (the painted map's, under the terrain)
+	local function Part(sheet, part) sheet.frame:SetAlpha(ns.Fade.Share(at, part)) end
+	for _, sheet in ipairs({ world, lands, far }) do Part(sheet, under_ * (fine and 0.6 or 1)) end
+	Part(near, under_ * 0.4)
+	for _, sheet in ipairs({ under, underGrey, over, overGrey }) do Part(sheet, 0.7) end
+	for _, sheet in ipairs({ shore, fog, inside, cities }) do Part(sheet, 0.5) end
+end
+
+-- on a faint map the open sea, which has no shore of its own, would let more through than the sea by it, in squares: there
+-- the coarse picture's piece goes in its place
+local function FillShore(view, alpha, x0, y0, x1, y1)
+	local near, coarse, there = tiles[place].shore, tiles[place].far, listed[place].shore
+	if not (near and coarse) then return end
+	local size, times = near.size, coarse.size / near.size
+	for i = math.max(0, math.floor(x0 / size)), math.floor(x1 / size) do
+		for j = math.max(0, math.floor(y0 / size)), math.floor(y1 / size) do
+			local a, b = math.floor(i / times), math.floor(j / times)
+			if not there[i * 256 + j] and listed[place].far[a * 256 + b] and not ns.Geometry.ZoneAt((i + 0.5) * size, (j + 0.5) * size) then
+				local tex = shore:Get("sea" .. i * 256 + j, MEDIA .. "Far\\" .. a .. "_" .. b, 0)
+				if tex then
+					local u, v, step = EDGE + (i / times - a) * (1 - 2 * EDGE), EDGE + (j / times - b) * (1 - 2 * EDGE), (1 - 2 * EDGE) / times
+					tex.cut = nil
+					tex:SetTexCoord(u, u + step, v, v + step)
+					tex:SetAlpha(alpha)
+					shore:Place(tex, view, i * size, j * size, (i + 1) * size, (j + 1) * size)
+				end
+			end
+		end
+	end
+end
+
 -- draws the view; true if there's more to load, so it has to be drawn again
 function Layers.Draw(view)
 	left, waiting, gen = BUDGET, false, gen + 1
@@ -374,6 +409,7 @@ function Layers.Draw(view)
 	local mix = ns.Terrain.Mix(Times(view))
 	if mix > 0 then
 		for _, kind in ipairs({ "shore", "northShore" }) do DrawKind(view, kind, shore, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
+		if ns.Fade.at < 1 then FillShore(view, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
 	end
 	DrawCities(view, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end

@@ -8,10 +8,9 @@ Blizzard drew later for the older dungeons, with the tables that say how they li
 own are used from the client. The ship is the later client's Interface/Garrison/ShipsCargoShipMap.blp, which upstream marks
 boats with. The cursors (NeticSoul's patch-y.mpq) are the later client's too: the vendors' mark. So is the sheet of
 map icons (its Interface/Minimap/ObjectIconsAtlas, as Questie-335's Icons/instance_icons.blp has it): the spirit healers'
-and rare mobs'. The dungeons' and raids' are on DragonUI's own sheet of them (its Textures/WorldMap/mappins.blp). Where the bosses are on the
-older ones is upstream's (tools/upstream/data).
+and rare mobs'. The dungeons' and raids' are on DragonUI's own sheet of them (its Textures/WorldMap/mappins.blp). The older
+ones' floors have upstream's names (tools/upstream/data).
 """
-import difflib
 import io
 import math
 import os
@@ -64,9 +63,6 @@ UNUSED = {169, 44, 598}                                     # instances nobody c
 EVENTS = {285, 286, 287, 288}                               # the dungeon finder's holiday bosses
 NAMES = {534: "Hyjal Summit", 269: "The Black Morass", 560: "Old Hillsbrad Foothills", 580: "Sunwell Plateau",
          543: "Hellfire Ramparts", 585: "Magisters' Terrace"}
-# the client's slips in its bosses' names (None: one that's there twice)
-SPELT = {"Ormrok the Tree-Shaper": None, "Overlrod Tyrannus": "Scourgelord Tyrannus", "Maiden of the Virtue": "Maiden of Virtue",
-         "Skarvold & Dalronn": "Skarvald & Dalronn", "Escaped from Arthas": "Escape from Arthas"}
 LATER = {"Lord Godfrey's Chamber"}                          # a floor's name from after 3.3.5a
 # flight masters friendly to both sides, though the table has one side's mount only:
 # https://warcraft.wiki.gg/wiki/Morlia_Doomwing, https://warcraft.wiki.gg/wiki/Grimwing
@@ -153,29 +149,10 @@ def _lua_table(name, key):
     return {int(m[1]): m[2] for m in re.finditer(r"^\t\[(\d+)\] = \{%s\n(.*?)^\t\}," % key, text, re.M | re.S)}
 
 
-def upstream_bosses():
-    """{ map: { boss: (floor's place in the list, x, y) } }"""
-    return {k: {m[1]: (int(m[2]), float(m[3]), float(m[4])) for m in re.finditer(r'\["(.+?)"\] = \{ (\d+), ([\d.]+), ([\d.]+) \}', body)}
-            for k, body in _lua_table("DungeonBosses.lua", "[^\n]*").items()}
-
-
 def upstream_floors():
     """{ map: [each floor's name, or None] }"""
     return {k: [(m := re.search(r'name = "(.+?)"', line)) and m[1] for line in body.strip().split("\n")]
             for k, body in _lua_table("DungeonMaps.lua", "[^\n]*").items()}
-
-
-def same(name, others):
-    """the one of `others` that's this name, spelt a little otherwise or cut short"""
-    plain = {o.casefold(): o for o in others}
-    want = name.casefold()
-    if want in plain:
-        return plain[want]
-    for o in plain:
-        if want.startswith(o + " ") or o.startswith(want + " "):
-            return plain[o]
-    near = difflib.get_close_matches(want, plain, 1, 0.85)
-    return plain[near[0]] if near else None
 
 
 class Later:
@@ -198,7 +175,7 @@ def pictures(name, floor):
 
 
 def dungeons(client, later):
-    """{ map: { name, raid, parts, file, floors, own, bosses } }"""
+    """{ map: { name, raid, parts, file, floors, own } }"""
     def has(path):
         return path.casefold() in later.files
 
@@ -210,15 +187,13 @@ def dungeons(client, later):
         except wow.Missing:
             return None
     areas = {r.int(1): r.text(3) for r in later.dbc("WorldMapArea")}
-    levels, finder, met = {}, {}, {}
+    levels, finder = {}, {}
     for r in later.dbc("DungeonMap"):
         levels.setdefault(r.int(1), set()).add(r.int(2))
     for r in client.dbc("LFGDungeons"):
         if r.int(26) in (1, 2) and r.int(24) == 0 and r.int(0) not in EVENTS:
             finder.setdefault(r.int(23), []).append((r.int(18), r.int(0), r.text(1), min(r.int(19), 80)))
-    for r in client.dbc("DungeonEncounter"):
-        met.setdefault(r.int(1), []).append((r.int(2) != 0, r.int(3), r.text(5).strip()))
-    places, floors_, out = upstream_bosses(), upstream_floors(), {}
+    floors_, out = upstream_floors(), {}
     for r in client.dbc("Map"):
         id_ = r.int(0)
         if r.int(2) not in (1, 2) or id_ in UNUSED or id_ not in finder:
@@ -226,18 +201,12 @@ def dungeons(client, later):
         file = areas.get(id_)
         drawn = {f: p for f in [0] + sorted(levels.get(id_, ())) if file and (p := picture(file, f))}
         floors = [f for f in drawn if f or drawn[0] != drawn.get(1)]     # (a few have their first floor twice)
-        bosses, known = [], places.get(id_, {})
-        for _, _, name in sorted(met.get(id_, []), key=lambda b: b[:2]):
-            name = SPELT.get(name, name)
-            if name and name not in [b[0] for b in bosses]:
-                spelt = same(name, known)
-                bosses.append((name, *known[spelt]) if spelt else (name,))
         names = floors_.get(id_, [])
         names = names if len(names) == len(floors) else []
         name = NAMES.get(id_) or r.text(5).split(": ", 1)[-1 if ":" in r.text(5) and id_ != 619 else 0]
         out[id_] = Dungeon(name=name, raid=r.int(2) == 2, parts=sorted(finder[id_]), file=file, floors=floors,
                            names=[n if n and n != name and n not in LATER else None for n in names] or [None] * len(floors),
-                           own=bool(floors) and has(pictures(file, floors[0])[0]), bosses=bosses,
+                           own=bool(floors) and has(pictures(file, floors[0])[0]),
                            door=(r.int(59), r.float(60), r.float(61)))
     return out
 
@@ -299,11 +268,11 @@ def points_lua(docked, flown, doors, buried):
 
 
 def dungeons_lua(found):
-    out = ["-- Generated by tools/wotlk/points.py from a 3.3.5a client's tables; regenerate rather than edit. Where the bosses are on",
-           "-- the older dungeons' maps is upstream's (Data/Forever/DungeonBosses.lua), as are those floors' names.",
+    out = ["-- Generated by tools/wotlk/points.py from a 3.3.5a client's tables; regenerate rather than edit. The",
+           "-- older dungeons' floors have upstream's names (Data/Forever/DungeonMaps.lua).",
            "-- By the game's number for the instance: its name; raid; its parts as the dungeon finder has them { number, name, from level, to };",
            "-- file: its map's name (GetMapInfo's); floors: the numbers in its pictures' names (0: none), and `names` theirs;",
-           "-- own: its pictures are in Media/Dungeons, not the client's; bosses: { name, which of its floors, x, y (0..1) }, or the name alone.",
+           "-- own: its pictures are in Media/Dungeons, not the client's.",
            "", "local _, ns = ...", "", "ns.Dungeons = {"]
     for id_, d in sorted(found.items()):
         out.append("\t[%d] = { name = %s,%s" % (id_, _q(d["name"]), " raid = true," if d["raid"] else ""))
@@ -311,8 +280,7 @@ def dungeons_lua(found):
         if d["floors"]:
             names = "" if not any(d["names"]) else ", names = { %s }" % ", ".join(_q(n) if n else "false" for n in d["names"])
             out.append("\t\tfile = %s, floors = { %s }%s%s," % (_q(d["file"]), ", ".join(map(str, d["floors"])), names, ", own = true" if d["own"] else ""))
-        out.append("\t\tbosses = { %s } }," % ", ".join(
-            "{ %s, %d, %.4f, %.4f }" % (_q(b[0]), *b[1:]) if len(b) > 1 else "{ %s }" % _q(b[0]) for b in d["bosses"]))
+        out[-1] = out[-1][:-1] + " },"
     return "\n".join(out + ["}", ""])
 
 

@@ -15,7 +15,12 @@ local PAD, TOP = 10, 34
 local WIDTH = Window.QUESTS - 2 * PAD - 12
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- the page's writing, that of what's done, and its titles'
-local INK, FADED, HEAD = { 0.20, 0.11, 0.05 }, { 0.31, 0.19, 0.09 }, { 0, 0, 0 }
+local PAPER = { { 0.20, 0.11, 0.05 }, { 0.31, 0.19, 0.09 }, { 0, 0, 0 } }
+local DARK = { { 0.90, 0.90, 0.90 }, { 0.55, 0.55, 0.55 }, { 1, 0.80, 0.10 } }      -- (... and in the dark style, with no paper)
+local INK, FADED, HEAD = unpack(PAPER)
+Look.Dress(function(dark) INK, FADED, HEAD = unpack(dark and DARK or PAPER) end)
+-- one quest's marks on the map are Questie's, or without it Goals.lua's
+local function Marks() return ns.Questie.IsHere() and ns.Questie or ns.Goals end
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local panel = CreateFrame("Frame", nil, Window.frame)
@@ -32,24 +37,28 @@ local function Sheet(layer, file, r, g, b, a)
 	return tex
 end
 -- a bar with the search over the list, and the list in a black well with a thin bronze edge
-Sheet("BACKGROUND", WHITE, 0.11, 0.085, 0.065, 1):SetAllPoints(panel)
+local ground = Sheet("BACKGROUND", WHITE, 0.11, 0.085, 0.065, 1)
+ground:SetAllPoints(panel)
 local well = CreateFrame("Frame", nil, panel)
 well:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -TOP + 3)
 well:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, 1)
-well:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
-	insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-well:SetBackdropColor(0.035, 0.03, 0.027, 1)
-well:SetBackdropBorderColor(0.72, 0.5, 0.32, 1)
+Look.Backdrop(well, { bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
+	insets = { left = 3, right = 3, top = 3, bottom = 3 } }, { 0.035, 0.03, 0.027, 1 }, { 0.72, 0.5, 0.32, 1 }, { 0.05, 0.05, 0.055, 1 })
 local grain = well:CreateTexture(nil, "BORDER")
 grain:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal-Desaturated")
 grain:SetVertexColor(0.3, 0.26, 0.23, 0.4)
 grain:SetPoint("TOPLEFT", well, "TOPLEFT", 4, -4)
 grain:SetPoint("BOTTOMRIGHT", well, "BOTTOMRIGHT", -4, 4)
+Look.Dress(function(dark)
+	Look.Show(grain, not dark)
+	ground:SetVertexColor(unpack(dark and Look.FACE or { 0.11, 0.085, 0.065, 1 }))
+end)
 -- the page's: the torn parchment of the game's own quest windows (Forever's too), as it's drawn. The window is taller, so
 -- its middle is laid an odd number of times, every other one upside down, for its stains to run on
 local SHEET, TORN, MIDDLE = 318, 60, 214       -- its width, and the heights of its ends and its middle (px)
 local FOOT = 27                                -- the buttons' room under it
 local paper = {}
+local function NoPaper() for _, pair in ipairs(paper) do for _, tex in ipairs(pair) do tex:Hide() end end end
 local function Paper(high)
 	local y, i = 0, 0
 	local function Strip(h, from, to)
@@ -88,14 +97,13 @@ Quests.find = find
 Look.Size(find, 166, 20)
 find:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 6, -6)
 find:SetAutoFocus(false)
+Look.Field(find)
 local hint = Look.Text(find, "GameFontDisable", L["Search quests..."])
 hint:SetPoint("LEFT", find, "LEFT", 2, 0)
 local tally = CreateFrame("Frame", nil, panel)
 Look.Size(tally, 104, 20)
 tally:SetPoint("LEFT", find, "RIGHT", 8, 0)
-tally:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-tally:SetBackdropColor(0.03, 0.025, 0.02, 1)
-tally:SetBackdropBorderColor(0.42, 0.31, 0.2, 1)
+Look.Backdrop(tally, Look.BOX, { 0.03, 0.025, 0.02, 1 }, { 0.42, 0.31, 0.2, 1 })
 local count = Look.Text(tally, "GameFontHighlightSmall")
 count:SetPoint("CENTER", tally, "CENTER", 0, 0)
 Quests.count = count
@@ -266,7 +274,7 @@ local function Click(row, button)
 		Track(line.index)
 	else
 		open = line.key
-		ns.Questie.GoTo(line.id)
+		Marks().GoTo(line.id)
 	end
 	Quests.Fill()
 end
@@ -274,9 +282,8 @@ end
 local function TrackBox(parent)
 	local box = CreateFrame("CheckButton", nil, parent)
 	Look.Size(box, 16)
-	box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	box:SetBackdropColor(0.09, 0.07, 0.055, 1)
-	box:SetBackdropBorderColor(0.52, 0.38, 0.25, 1)
+	Look.Backdrop(box, Look.BOX, { 0.09, 0.07, 0.055, 1 }, { 0.52, 0.38, 0.25, 1 })
+	Look.Dress(function(dark) if dark then box:SetBackdropBorderColor(0.3, 0.3, 0.3, 1) end end)
 	box:SetCheckedTexture(CHECK)
 	box:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
 	return box
@@ -285,7 +292,7 @@ end
 local function Row(i)
 	local row = CreateFrame("Button", nil, list.body)
 	row:SetWidth(WIDTH)
-	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	Look.Hover(row)
 	-- a zone's: a dark red bar, with a yellow - or + at its end
 	local function Part(layer, inset)
 		local tex = row:CreateTexture(nil, layer)
@@ -300,11 +307,15 @@ local function Row(i)
 		return tex
 	end
 	row.bar = { Part("BACKGROUND", 0), Part("BORDER", 1), Part("OVERLAY") }
-	row.bar[1]:SetVertexColor(0.42, 0.26, 0.16)
-	row.bar[2]:SetGradientAlpha("VERTICAL", 0.15, 0.055, 0.035, 1, 0.30, 0.12, 0.07, 1)
 	Look.Size(row.bar[3], 11, 2)
 	row.down = Part("OVERLAY")
 	Look.Size(row.down, 2, 11)
+	Look.Dress(function(dark)
+		row.bar[1]:SetVertexColor(unpack(dark and { 0, 0, 0 } or { 0.42, 0.26, 0.16 }))
+		if dark then row.bar[2]:SetGradientAlpha("VERTICAL", 0.11, 0.11, 0.125, 1, 0.11, 0.11, 0.125, 1)
+		else row.bar[2]:SetGradientAlpha("VERTICAL", 0.15, 0.055, 0.035, 1, 0.30, 0.12, 0.07, 1) end
+		for _, sign in ipairs({ row.bar[3], row.down }) do sign:SetVertexColor(unpack(dark and Look.ACCENT or { 1, 0.82, 0 })) end
+	end)
 	row.text = Look.Text(row, "GameFontHighlight")
 	row.tag = Look.Text(row, "GameFontHighlight")
 	row.tag:SetJustifyH("RIGHT")
@@ -320,12 +331,12 @@ local function Row(i)
 	row:SetScript("OnClick", Click)
 	row:SetScript("OnEnter", function()
 		if row.line.kind == "head" then return end
-		ns.Questie.Point(row.line.id)
+		Marks().Point(row.line.id)
 		Look.Tip(row, "ANCHOR_LEFT", row.line.title, L["Click: show what it asks for, and where."], L["Shift-click: track it or stop."],
 			L["Right-click: share, track or abandon it."])
 	end)
 	row:SetScript("OnLeave", function()
-		ns.Questie.Point(nil)
+		Marks().Point(nil)
 		Look.NoTip()
 	end)
 	rows[i] = row
@@ -353,7 +364,7 @@ local function FillList()
 			row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 9, -6)
 			row.text:SetWidth(WIDTH - 36)
 			row.text:SetText(line.text)
-			row.text:SetTextColor(0.84, 0.77, 0.66)
+			row.text:SetTextColor(unpack(Look.IsDark() and { 0.95, 0.95, 0.95 } or { 0.84, 0.77, 0.66 }))
 			h = math.ceil(row.text:GetStringHeight()) + 12
 		else
 			local x, room = quest and 12 or 22, 4
@@ -396,16 +407,19 @@ local page = Look.Scroll(well, WIDE, 100)
 page:SetPoint("TOPLEFT", panel, "TOPLEFT", 21, -TOP - 12)
 page.bar:SetPoint("TOPLEFT", page, "TOPRIGHT", 10, -Look.ARROW)
 page.bar:SetWidth(6)
-page.bar:SetBackdropColor(0.25, 0.14, 0.06, 0.28)
-page.bar:SetBackdropBorderColor(0, 0, 0, 0)
 page.bar:GetThumbTexture():SetWidth(4)
-page.bar:GetThumbTexture():SetVertexColor(0.34, 0.19, 0.09)
+Look.Dress(function(dark)
+	if dark then return end
+	page.bar:SetBackdropColor(0.25, 0.14, 0.06, 0.28)
+	page.bar:SetBackdropBorderColor(0, 0, 0, 0)
+	page.bar:GetThumbTexture():SetVertexColor(0.34, 0.19, 0.09)
+end)
 for _, arrow in ipairs(page.bar.arrows) do arrow:Hide() end
 Quests.page = page
 local texts, items = {}, {}
 local under = page.body:CreateTexture(nil, "ARTWORK")      -- the rule under its title
 under:SetTexture(WHITE)
-under:SetVertexColor(0.3, 0.17, 0.07, 0.6)
+Look.Dress(function(dark) under:SetVertexColor(unpack(dark and { 0.3, 0.3, 0.3, 1 } or { 0.3, 0.17, 0.07, 0.6 })) end)
 Look.Size(under, WIDE, 1)
 local xp = Look.Text(page.body, "NumberFontNormalSmall")        -- (white, as the game has it)
 Quests.texts, Quests.items, Quests.xp = texts, items, xp
@@ -439,6 +453,7 @@ local function Item(i)
 	plate:SetTexCoord(11 / 128, 117 / 128, 11 / 64, 53 / 64)
 	plate:SetPoint("TOPLEFT", b, "TOPLEFT", 38, 0)
 	plate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+	Look.Dress(function(dark) Look.Show(plate, not dark) end)
 	b.icon = Look.Framed(b, 38)
 	b.icon.slot:SetPoint("LEFT", b, "LEFT", 0, 0)
 	b.many = Look.Text(b, "NumberFontNormalSmall")
@@ -466,8 +481,10 @@ local function FillPage(line)
 		t = t + 1
 		local fs = texts[t] or Look.Text(page.body, "QuestFont")
 		texts[t] = fs
-		Sized(fs, font or "QuestFont", size)
-		fs:SetShadowColor(0, 0, 0, 0)            -- (ink on paper: a shadow makes it look twice printed)
+		-- (the page's own letters, or in the dark style the interface's)
+		local dark = Look.IsDark()
+		Sized(fs, dark and "GameFontHighlight" or font or "QuestFont", dark and font and size - 2 or size)
+		fs:SetShadowColor(0, 0, 0, dark and 1 or 0)            -- (ink on paper: a shadow makes it look twice printed)
 		fs:SetWidth(WIDE - (x or 0))
 		fs:SetText(text)
 		fs:SetTextColor(ink[1], ink[2], ink[3])
@@ -565,17 +582,37 @@ function Quests.Fill()
 		deeds.index = quest.index
 		Quests.track:SetText(TrackText(quest.watched))
 		if CanShare(quest.index) then Quests.share:Enable() else Quests.share:Disable() end
-		Paper(room + 5 - FOOT)
+		if Look.IsDark() then NoPaper() else Paper(room + 5 - FOOT) end
 		FillPage(quest)
 		if shown ~= quest.key then page.bar:SetValue(0) end
 	else
 		page.bar:Hide()
-		for _, pair in ipairs(paper) do for _, tex in ipairs(pair) do tex:Hide() end end
+		NoPaper()
 		count:SetText(L["Quests"] .. ": |cffffd100" .. quests .. "/" .. (MAX_QUESTLOG_QUESTS or 25) .. "|r")
 		FillList()
 	end
 	shown = quest and quest.key
 	Look.Show(empty, #lines == 0 and not quest)
+end
+
+-- a quest's page, by its id, beside the map even if the log wasn't there
+function Quests.Open(id)
+	open = id
+	ns.Set("questLog", true)
+	Quests.Fill()
+end
+
+-- the quest whose page is open, or nil
+function Quests.Reading() return panel:IsShown() and open or nil end
+
+-- faint with the map (Fade.lua): what's behind the writing lies in two or three layers
+function Quests.Thin(at)
+	local sheet = open and not Look.IsDark()
+	local fill = Look.IsDark() and { 0.05, 0.05, 0.055 } or { 0.035, 0.03, 0.027 }
+	ground:SetAlpha(ns.Fade.Share(at, sheet and 0.15 or 0.4) * (Look.IsDark() and Look.FACE[4] or 1))
+	well:SetBackdropColor(fill[1], fill[2], fill[3], ns.Fade.Share(at, sheet and 0.15 or 0.6))
+	grain:SetAlpha(at < 1 and 0 or 0.4)
+	for _, pair in ipairs(paper) do for _, tex in ipairs(pair) do tex:SetAlpha(ns.Fade.Share(at, 0.7)) end end
 end
 
 -- (the log's events come in bursts, and so do a resize's steps: once a frame is enough)
@@ -584,6 +621,7 @@ Window.OnTick(function() if stale then Quests.Fill() end end)
 panel:SetScript("OnShow", Stale)
 Window.OnChanged(Stale)
 ns.OnSetting("questText", Stale)
+ns.OnSetting("style", Stale)
 find:SetScript("OnTextChanged", function()
 	Look.Show(hint, find:GetText() == "")
 	list.bar:SetValue(0)

@@ -4,6 +4,7 @@
 local _, ns = ...
 
 ns.Levels = {
+	Hyjal = { 60, 60 },          -- (nobody can go in in 3.3.5a, and the source has none: the maintainer's, for the lore)
 	AzuremystIsle = { 1, 10 },
 	DunMorogh = { 1, 10 },
 	Durotar = { 1, 10 },

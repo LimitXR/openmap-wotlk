@@ -1,5 +1,5 @@
 -- The maps of dungeons and raids (upstream's Map/Dungeons.lua): the game's own pictures over the world's, a floor at a
--- time, with where the bosses are. A way in opens its map, as does the search; inside one, the map key does, with the player and their group on it.
+-- time. A way in opens its map, as does the search; inside one, the map key does, with the player and their group on it.
 
 local _, ns = ...
 local L = ns.L
@@ -12,7 +12,6 @@ local OUTSIDE = 6                            -- times the whole map its way in i
 local WIDTH, HEIGHT = 1002, 668              -- of a map's picture, in 12 pieces of 256
 local CLOSEST = 4                            -- times the whole picture
 local WHEEL = 1.25
-local PIN = 24
 local EVERY = 0.1                            -- seconds between looks for the group on the floor shown
 local ANEW = 1                               -- ... and for the floor the player is on
 local REACH = 10                             -- px from a dot its name shows
@@ -85,6 +84,7 @@ local ground = sheet:CreateTexture(nil, "BORDER")
 ground:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal-Desaturated")
 ground:SetVertexColor(0.30, 0.25, 0.20, 0.9)
 ground:SetAllPoints(sheet)
+Look.Dress(function(style) Look.Show(ground, not style) end)
 
 local clip = CreateFrame("ScrollFrame", nil, sheet)
 clip:SetPoint("TOPLEFT", sheet, "TOPLEFT", 0, 0)
@@ -109,25 +109,6 @@ DungeonMap.view = view
 --------------------------------------------------------------------------------
 -- the picture and what's on it
 --------------------------------------------------------------------------------
-local pins = {}
-DungeonMap.pins = pins
-local function Pin(i)
-	local pin = CreateFrame("Button", nil, marks)
-	pin.icon = pin:CreateTexture(nil, "ARTWORK")
-	pin.icon:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-HEROIC")
-	pin.icon:SetTexCoord(0, 0.625, 0, 0.625)
-	pin.icon:SetAllPoints(pin)
-	pin.number = Look.Text(pin, "GameFontNormalSmall")
-	pin.number:SetFont(Look.FONT, 11, "OUTLINE")
-	pin.number:SetPoint("CENTER", pin, "BOTTOMRIGHT", -2, 3)
-	pin:RegisterForClicks("RightButtonUp")
-	pin:SetScript("OnClick", function() DungeonMap.Close() end)
-	pin:SetScript("OnEnter", function() Look.Tip(pin, "ANCHOR_RIGHT", pin.boss .. ". " .. L[ns.Dungeons[shown].bosses[pin.boss][1]]) end)
-	pin:SetScript("OnLeave", Look.NoTip)
-	pins[i] = pin
-	return pin
-end
-
 local arrow = marks:CreateTexture(nil, "OVERLAY")
 arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 arrow:Hide()
@@ -140,23 +121,6 @@ local function Put(region, x, y)
 	region:ClearAllPoints()
 	region:SetPoint("CENTER", board, "TOPLEFT", sx, -sy)
 	region:Show()
-end
-
-local function PutPins()
-	local n = 0
-	if shown then
-		for i, boss in ipairs(ns.Dungeons[shown].bosses) do
-			if boss[2] == floor then
-				n = n + 1
-				local pin = pins[n] or Pin(n)
-				pin.boss = i
-				pin.number:SetText(tostring(i))
-				Look.Size(pin, PIN * ns.Get("iconSize"))
-				Put(pin, boss[3], boss[4])
-			end
-		end
-	end
-	for i = n + 1, #pins do pins[i]:Hide() end
 end
 
 local function PutUnits()
@@ -177,7 +141,6 @@ local function Draw()
 		tex:SetPoint("TOPLEFT", board, "TOPLEFT", x + (i - 1) % 4 * 256 * s, -y - math.floor((i - 1) / 4) * 256 * s)
 		Look.Size(tex, 256 * s)
 	end
-	PutPins()
 	PutUnits()
 end
 
@@ -305,6 +268,13 @@ function DungeonMap.Close()
 	ns.Info.over:Show()
 end
 
+-- faint, it's the picture itself that's seen (Fade.lua)
+function DungeonMap.Thin(at)
+	dark:SetAlpha(ns.Fade.Share(at, 0.1))
+	ground:SetAlpha(at < 1 and 0 or 0.9)
+	for _, tex in ipairs(pieces) do tex:SetAlpha(ns.Fade.Share(at, 0.9)) end
+end
+
 Window.OnGoing(DungeonMap.Close)
 Window.OnClosed(DungeonMap.Close)
 -- inside one the map opens on its own, or, as they've set it, on the world at its way in
@@ -326,8 +296,7 @@ Window.OnChanged(function()
 	Fit()
 	Draw()
 end)
-ns.OnSetting("iconSize", function() if shown then Draw() end end)
-ns.OnSetting("arrowSize", function() if shown then Draw() end end)
+for _, key in ipairs({ "iconSize", "arrowSize" }) do ns.OnSetting(key, function() if shown then Draw() end end) end
 
 Window.OnTick(function(dt)
 	if not shown then return end

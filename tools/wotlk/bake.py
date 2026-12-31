@@ -548,6 +548,10 @@ def owner(work):
     for m in g["zones"]:
         if not g["reveal"].get(m["art"]):
             grid[squares(g["M_ROUND"], m)] = m["id"]
+    for id_, outline in extract.LANDS.values():
+        picture = Image.new("L", (w, h))
+        ImageDraw.Draw(picture).polygon([(x / OWNER_STEP - 0.5, y / OWNER_STEP - 0.5) for x, y in outline], fill=1)
+        grid[np.asarray(picture) > 0] = id_
     write_lua("Owner", "-- Whose land each `step` x `step` units of the map is, row by row from the top: runs of \"count:zone id\".\n"
               "-- 0 is the sea, as is a row with nothing.\n\nlocal _, ns = ...\n\nns.Owner = { step = %d, rows = {\n%s\n} }\n"
               % (OWNER_STEP, "\n".join('\t"%s",' % r for r in pack_rows(grid))))

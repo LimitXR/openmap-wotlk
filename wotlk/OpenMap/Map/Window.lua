@@ -48,7 +48,9 @@ Window.view, Window.canvas, Window.area, Window.frame = view, canvas, area, fram
 ns.Layers.Create(canvas)
 
 local Look = ns.Look
-Look.Ground(frame, TOP)
+local ground = Look.Ground(frame, TOP)
+-- what's behind the map, or only under the path
+function Window.Ground(whole) ground(whole, TOP + STRIP) end
 local border = Look.Metal(frame)
 border:SetFrameLevel(ns.Layers.top + 24)
 Window.border = border
@@ -63,6 +65,7 @@ bar:RegisterForDrag("LeftButton")
 
 local title = Look.Text(bar, "GameFontNormal", WORLD_MAP)
 title:SetPoint("CENTER", bar, "CENTER", 0, -1)
+Look.Dress(function(dark) title:SetTextColor(unpack(dark and { 0.95, 0.95, 0.95 } or { 1, 0.82, 0 })) end)
 
 -- the game's map in the corner, where its windows have their portrait
 local face = bar:CreateTexture(nil, "ARTWORK")
@@ -73,10 +76,15 @@ local ring = bar:CreateTexture(nil, "OVERLAY")
 ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 Look.Size(ring, 104)
 ring:SetPoint("TOPLEFT", face, "TOPLEFT", -12, 12)
+Look.Dress(function(dark)
+	Look.Show(face, not dark)
+	Look.Show(ring, not dark)
+end)
 
 local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
 close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 2, 1)
 close:SetScript("OnClick", function() frame:Hide() end)
+Look.Close(close)
 
 -- a plain button as wide as its text
 function Window.Button(parent, text, onClick)
@@ -85,6 +93,7 @@ function Window.Button(parent, text, onClick)
 	b:SetScript("OnClick", onClick)
 	b:SetText(text)
 	b:SetWidth(b:GetTextWidth() + 24)
+	Look.Button(b)
 	return b
 end
 
@@ -95,6 +104,15 @@ fullButton:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-High
 fullButton:SetScript("OnClick", function() Window.SetFull(not full) end)
 fullButton:SetScript("OnEnter", function() Look.Tip(fullButton, "ANCHOR_LEFT", full and L["Window"] or L["Full screen"]) end)
 fullButton:SetScript("OnLeave", Look.NoTip)
+local square = CreateFrame("Frame", nil, fullButton)      -- (the dark style's: a small window's outline)
+square:SetPoint("CENTER", fullButton, "CENTER", 0, 0)
+square:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+square:SetBackdropBorderColor(1, 1, 1, 0.9)
+local function DressFull(dark)
+	Look.Faces(fullButton, not dark)
+	Look.Show(square, dark)
+	Look.Size(square, full and 8 or 10)
+end
 
 -- the path to what's in view, and the search
 local strip = CreateFrame("Frame", nil, frame)
@@ -173,9 +191,12 @@ local function Apply()
 	local picture = "Interface\\Buttons\\UI-Panel-" .. (full and "Smaller" or "Bigger") .. "Button-"
 	fullButton:SetNormalTexture(picture .. "Up")
 	fullButton:SetPushedTexture(picture .. "Down")
+	DressFull(Look.IsDark())
 	Fit()
 	placed = true
 end
+
+Look.Dress(function(dark) if placed then DressFull(dark) end end)
 
 local function Keep()
 	frame:StopMovingOrSizing()

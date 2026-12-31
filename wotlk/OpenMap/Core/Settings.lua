@@ -16,6 +16,9 @@ local DEFAULTS = {
 	boats = true,
 	zeppelins = true,
 	flightMasters = true,
+	fadeMoving = false,       -- the map faint while the player moves
+	movingAlpha = 0.5,        -- ... and how much of it there is then
+	style = "forever",        -- the interface's: "forever", or "dark" as ElvUI's
 	dungeonMap = true,        -- inside a dungeon the map opens on the dungeon's own
 	questLog = true,          -- the quest log beside the map
 	locked = false,           -- the window stays where it is
@@ -25,11 +28,13 @@ local DEFAULTS = {
 	arrowSize = 1,
 	questText = 1,            -- the quest log's letters
 }
-local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, arrowSize = { 0.5, 2 }, questText = { 0.8, 1.6 } }
+local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, arrowSize = { 0.5, 2 }, questText = { 0.8, 1.6 },
+	movingAlpha = { 0.2, 0.9 } }
 -- mapAddon: what the map key opens where another addon has a map too, "openmap" or "other"; nil: not asked yet
 local CHOICES = {
 	unexplored = { dark = true, hide = true, show = true },
 	openAt = { player = true, last = true },
+	style = { forever = true, dark = true },
 	mapAddon = { openmap = true, other = true },
 }
 

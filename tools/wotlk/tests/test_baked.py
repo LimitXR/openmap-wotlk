@@ -96,10 +96,12 @@ class BakedTilesTest(unittest.TestCase):
                 return 0
             a = np.asarray(Image.open(path).convert("RGBA"))[..., 3]
             return a[int((y - j * bake.SIZE) * 16) + 1, int((x - i * bake.SIZE) * 16) + 1] / 255
-        for name, x, y in (("south of Un'Goro", 215, 565), ("east of Feralas", 205, 497), ("west of Stonetalon", 145, 340), ("Hyjal", 262, 262),
+        for name, x, y in (("south of Un'Goro", 215, 565), ("east of Feralas", 205, 497), ("west of Stonetalon", 145, 340),
                            ("Dire Maul", 170, 465), ("south of Dun Morogh", 740, 415), ("the sea off Ratchet", 300, 405), ("Gilneas, which the game hasn't got", 690, 318), ("the sea off Darkshore", 170, 225)):
             self.assertGreater(cover(x, y), 0.97, name)
         self.assertLess(cover(292, 412), 0.03, "Fray Island")
+        self.assertLess(cover(262, 262), 0.03, "Hyjal, which is finished")
+        self.assertGreater(cover(254, 291), 0.97, "Hyjal's south, which isn't")
         self.assertLess(cover(686.7, 522.3), 0.5, "the Westfall lighthouse's rock")
         for zone in ("Barrens", "Elwynn", "Winterspring", "Tanaris", "UngoroCrater", "Desolace", "EversongWoods", "DunMorogh"):
             x0, y0, x1, y1 = rects()[zone]

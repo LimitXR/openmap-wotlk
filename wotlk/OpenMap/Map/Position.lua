@@ -196,6 +196,22 @@ function Position.On(name, fn)
 	return true
 end
 
+-- fn(map's name, floor) with each of those maps selected in turn, by WorldMapArea's numbers ({ [number] = true }), for the
+-- quests' places on them; false if that can't be done now
+function Position.OnMaps(ids, fn)
+	if not Position.CanSelect() then return false end
+	Kept(function()
+		for id in pairs(ids) do
+			SetMapByID(id)
+			fn(GetMapInfo(), GetCurrentMapDungeonLevel())
+		end
+	end)
+	-- (the client's list of them is the selected map's: the game's tracker goes by it)
+	QuestMapUpdateAllQuests()
+	QuestPOIUpdateIcons()
+	return true
+end
+
 local moved = {}
 -- fn() when the player may be on another map
 function Position.OnMoved(fn) moved[#moved + 1] = fn end

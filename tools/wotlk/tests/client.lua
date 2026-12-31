@@ -25,18 +25,39 @@ end
 local function New(kind, name, parent)
 	local w = setmetatable({ kind = kind, parent = parent, scripts = {}, events = {}, points = {}, kids = {}, shown = true, w = 0, h = 0,
 		scale = 1, alpha = 1, level = parent and (parent.level or 0) + 1 or 0, enabled = true }, Widget)
-	if name then _G[name] = w end
+	if name then _G[name], w.name = w, name end
 	T.frames[#T.frames + 1] = w
 	w.serial = #T.frames
 	if parent then parent.kids[#parent.kids + 1] = w end
 	return w
+end
+-- the frame that shades quests' areas: a quest's area = { x, y, across, down }, a round one on its map,
+-- or its poly = { { x, y }, ... }; asked in the map's parts
+local function QuestPOIFrame(w)
+	T.areas, w.drawn = w, {}
+	for _, set in ipairs({ "SetFillTexture", "SetBorderTexture" }) do rawset(w, set, Nothing) end
+	rawset(w, "DrawQuestBlob", function(_, id, on) w.drawn[id] = on or nil end)
+	rawset(w, "UpdateMouseOverTooltip", function(_, x, y)
+		T.asked = (T.asked or 0) + 1
+		for i, q in ipairs(T.quests) do
+			local a, p, odd = q.area, q.poly, false
+			for i = 1, p and #p or 0 do
+				local a, b = p[i], p[i % #p + 1]
+				if (a[2] <= y) ~= (b[2] <= y) and x < a[1] + (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) then odd = not odd end
+			end
+			if (a or p) and w.drawn[q.id] and T.SelectedFile() == q.place[2] and not (T.late and T.late > T.time)
+				and (p and odd or a and ((x - a[1]) / a[3]) ^ 2 + ((y - a[2]) / a[4]) ^ 2 <= 1) then return i, 1 end
+		end
+	end)
 end
 function CreateFrame(kind, name, parent, template)
 	assert(not template or template == "UIPanelCloseButton" or template == "UIPanelButtonTemplate" or template == "InputBoxTemplate", template)
 	assert(template ~= "InputBoxTemplate" or name, "InputBoxTemplate needs a name")
 	local w = New(kind, name, parent)
 	w.template = template
+	if kind == "QuestPOIFrame" then QuestPOIFrame(w) end
 	if template == "UIPanelCloseButton" then w.w, w.h = 32, 32 end
+	if template == "InputBoxTemplate" then for _, part in ipairs({ "Left", "Middle", "Right" }) do New("Texture", name .. part, w) end end
 	return w
 end
 function Widget:CreateTexture(_, layer) local t = New("Texture", nil, self); t.layer = layer; return t end
@@ -71,6 +92,14 @@ function Widget:GetValue() return self.value or 0 end
 function Widget:SetVerticalScroll(v) self.scroll = v end
 function Widget:GetVerticalScroll() return self.scroll or 0 end
 function Widget:SetScrollChild(c) self.child, c.scrolled = c, self end
+-- (its pictures: only whether they show matters here)
+for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+	Widget[get] = function(self)
+		self.faces = self.faces or {}
+		self.faces[get] = self.faces[get] or New("Texture", nil, self)
+		return self.faces[get]
+	end
+end
 function Widget:SetNormalTexture(file) self.normal = file end
 function Widget:SetHighlightTexture(file) self.highlight = file end
 function Widget:SetCheckedTexture(file) self.tick = file end
@@ -81,6 +110,7 @@ function Widget:SetBlendMode(v) self.blend = v end
 function Widget:SetGradientAlpha(way, ...) self.gradient = { way, ... } end
 function Widget:GetScript(name) return self.scripts[name] end
 function Widget:GetTexture() return self.file end
+function Widget:GetName() return self.name end
 function Widget:Click(button)
 	if self.kind == "CheckButton" then self.checked = not self.checked end
 	if self.enabled and self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end
@@ -143,7 +173,7 @@ function Widget:GetStringWidth()
 end
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 -- (the real client repeats a backdrop's picture across only: down, its last row is smeared. The addon's own never use it)
-function Widget:SetBackdrop(b) self.backdrop = { bgFile = b.bgFile, tileSize = b.tileSize, edgeFile = b.edgeFile, edgeSize = b.edgeSize } end
+function Widget:SetBackdrop(b) self.fill, self.edge = nil, nil; self.backdrop = b and { bgFile = b.bgFile, tileSize = b.tileSize, edgeFile = b.edgeFile, edgeSize = b.edgeSize } end
 function Widget:SetText(text)
 	self.text_ = text
 	if self.kind == "EditBox" and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
@@ -207,6 +237,9 @@ OKAY = "Okay"
 function PlaySound(name) T.sound = name end
 WORLD_MAP, PLAYER, QUEST_LOG, COMPLETE = "World Map", "Player", "Quest Log", "Complete"
 function ShowUIPanel(f) f:Show() end
+function GetUnitSpeed(unit) return unit == "player" and T.speed or 0 end
+function UnitOnTaxi() return T.taxi end
+function MouseIsOver() return T.over end
 function UnitLevel() return T.level or 12 end
 function GetQuestDifficultyColor(level)
 	local d = level - (T.level or 12)
@@ -234,6 +267,29 @@ function GetQuestLogTitle(i)
 	return q[1], q.level or 0, q.tag, 0, q.header and 1 or nil, q.collapsed and 1 or nil, q.complete, nil, q.id
 end
 function GetNumQuestLeaderBoards(i) return #(Log()[i].goals or {}) end
+-- the places the client has of them: a quest's place = { map's number, its file, x, y }
+function GetQuestWorldMapAreaID(id)
+	for _, q in ipairs(T.quests) do if q.id == id and q.place then return q.place[1], 0 end end
+	return 0, 0
+end
+function SetMapByID(id)
+	for _, q in ipairs(T.quests) do
+		for c, continent in ipairs(T.world) do
+			for z, zone in ipairs(continent) do if q.place and q.place[1] == id and zone[1] == q.place[2] then return SetMapZoom(c, z) end end
+		end
+	end
+end
+local visible = {}
+function QuestMapUpdateAllQuests()
+	visible = {}
+	for _, q in ipairs(T.quests) do if q.place and q.place[2] == T.SelectedFile() then visible[#visible + 1] = q end end
+	return #visible
+end
+function QuestPOIUpdateIcons() end
+function QuestPOIGetQuestIDByVisibleIndex(i) return visible[i] and visible[i].id, i end
+function QuestPOIGetIconInfo(id)
+	for _, q in ipairs(visible) do if q.id == id then return q.complete == 1, q.place[3], q.place[4], 1 end end
+end
 function GetQuestLogLeaderBoard(j, i) local g = Log()[i].goals[j]; return g[1], "monster", g[2] end
 function ExpandQuestHeader(i) Log()[i].collapsed = nil; T.Fire("QUEST_LOG_UPDATE") end
 function CollapseQuestHeader(i) Log()[i].collapsed = true; T.Fire("QUEST_LOG_UPDATE") end

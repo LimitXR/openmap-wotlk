@@ -21,13 +21,15 @@ end
 function Search.Find(text)
 	local out, want = {}, Plain(text or "")
 	if want == "" then return out end
-	for file in pairs(ns.Zones) do
-		local name = ns.Geometry.Name(file)
-		local at = Plain(name):find(want, 1, true)
-		if at then
-			local x0, y0, x1, y1 = ns.Geometry.Rect(file)
-			out[#out + 1] = { file = file, name = name, kind = ns.Cities[file] and "city" or "zone", first = at == 1,
-				x = (x0 + x1) / 2, y = (y0 + y1) / 2 }
+	for _, list in ipairs({ ns.Zones, ns.Lands }) do
+		for file in pairs(list) do
+			local name = ns.Geometry.Name(file)
+			local at = Plain(name):find(want, 1, true)
+			if at then
+				local x0, y0, x1, y1 = ns.Geometry.Rect(file)
+				out[#out + 1] = { file = file, name = name, kind = ns.Cities[file] and "city" or "zone", first = at == 1,
+					x = (x0 + x1) / 2, y = (y0 + y1) / 2 }
+			end
 		end
 	end
 	for id, d in pairs(ns.Dungeons) do
@@ -84,6 +86,7 @@ box:SetWidth(170)
 box:SetHeight(20)
 box:SetPoint("RIGHT", Window.strip, "RIGHT", -8, 0)
 box:SetAutoFocus(false)
+ns.Look.Field(box)
 local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 hint:SetPoint("LEFT", box, "LEFT", 2, 0)
 hint:SetText(L["Search a zone..."])
@@ -94,8 +97,9 @@ list:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
 list:SetWidth(230)
 list:SetFrameLevel(ns.Layers.top + 20)
 list:EnableMouse(true)
-list:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+ns.Look.Backdrop(list, { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } },
+	{ 1, 1, 1, 1 }, { 1, 1, 1, 1 }, { 0.06, 0.06, 0.07, 0.97 })
 list:Hide()
 local rows, results = {}, {}
 Search.list, Search.rows = list, rows
@@ -117,7 +121,7 @@ for i = 1, MOST do
 	row:SetWidth(218)
 	row:SetHeight(18)
 	row:SetPoint("TOPLEFT", list, "TOPLEFT", 6, -6 - (i - 1) * 18)
-	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	ns.Look.Hover(row)
 	row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	row.text:SetPoint("LEFT", row, "LEFT", 4, 0)
 	row:SetScript("OnClick", function() Search.Go(results[i]) end)

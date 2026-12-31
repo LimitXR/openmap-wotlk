@@ -144,7 +144,6 @@ class Points(wow.Game):
         for button, floor in (("LeftButton", 2), ("LeftButton", 1), ("RightButton", 2)):      # (after the last, the first)
             self.script(change, "OnClick", button)
             self.assertEqual(self.ns.DungeonMap.Shown(), (36, floor))
-        self.assertEqual([p.boss for p in self.ns.DungeonMap.pins.values() if p.shown], [3, 4, 5, 6, 7])
         self.script(self.ns.DungeonMap.sheet, "OnMouseUp", "RightButton")
         self.assertIsNone(self.ns.DungeonMap.Shown()[0])
         self.assertTrue(self.W.canvas.shown)
@@ -163,8 +162,6 @@ class Points(wow.Game):
             self.ns.DungeonMap.Open(i)
             for f in range(1, len(d.floors) + 1):
                 self.ns.DungeonMap.Show(f)
-            for boss in d.bosses.values():
-                self.assertTrue(boss[2] is None or boss[2] <= len(d.floors), (d.name, boss[1]))
         self.assertEqual(self.errors(), [])
 
     def test_the_search_finds_dungeons(self):

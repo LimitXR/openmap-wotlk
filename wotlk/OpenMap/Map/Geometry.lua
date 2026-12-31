@@ -15,7 +15,7 @@ function Geometry.WorldAt(x) return x > Geometry.WIDTH + 50 and "outland" or "az
 function Geometry.Rect(name)
 	local z = name and ns.Zones[name]
 	if z then return z[2], z[3], z[4], z[5] end
-	z = name and ns.Continents[name]
+	z = name and (ns.Lands[name] or ns.Continents[name])
 	if z then return z[1], z[2], z[3], z[4] end
 end
 
@@ -30,6 +30,7 @@ function Geometry.FromZone(name, mx, my, floor)
 end
 
 function Geometry.ToZone(name, x, y)
+	if ns.Lands[name or ""] then return nil end      -- (no map, no coordinates)
 	local x0, y0, x1, y1 = Geometry.Rect(name)
 	if not x0 then return nil end
 	return (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
@@ -70,6 +71,7 @@ function Geometry.ZoneAt(x, y)
 	if not names then
 		names = {}
 		for name, z in pairs(ns.Zones) do names[z[1]] = name end
+		for name, z in pairs(ns.Lands) do names[z.id] = name end
 	end
 	local owner, at, taken = Table(x, y)
 	local name = Owner(x, y, owner, at, taken)

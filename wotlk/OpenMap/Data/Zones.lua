@@ -60,6 +60,9 @@ ns.Zones = {
 	Sunwell = { 1957, 796.05, 16.44, 870.65, 66.19 },
 }
 
+-- ... land that has no map: its bounds, and its number in AreaTable
+ns.Lands = { Hyjal = { 216.80, 243.80, 284.60, 284.00, id = 616 } }
+
 -- ... and the continents' own maps
 ns.Continents = {
 	Kalimdor = { -186.27, 90.21, 635.36, 638.01 },

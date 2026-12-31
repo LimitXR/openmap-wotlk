@@ -208,7 +208,8 @@ local function Draw()
 					pin.texture:SetTexture(file)
 				end
 				if mine then pin.texture:SetTexCoord(0, 1, 0, 1) else pin.texture:SetTexCoord(tex:GetTexCoord()) end
-				pin.texture:SetVertexColor(tex.r or 1, tex.g or 1, tex.b or 1, (tex.a or 1) * alpha)
+				-- (in its own colours: the one Questie gives each quest's icons, till they're pointed at, only darkens them)
+				pin.texture:SetVertexColor(1, 1, 1, (tex.a or 1) * alpha)
 				local colour = lit and { 1, 0.9, 0.4 } or not at.over and Glow(at.icon, profile)
 				if colour then
 					pin.glow:SetTexture(type(_G.Questie.icons) == "table" and _G.Questie.icons.glow or "Interface\\Buttons\\CheckButtonGlow")

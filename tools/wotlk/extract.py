@@ -29,6 +29,12 @@ import client as wow  # noqa: E402
 
 DATA = os.path.join(HERE, "..", "..", "wotlk", "OpenMap", "Data")
 ZONES = os.path.join(DATA, "Zones.lua")
+# land with no map of its own in 3.3.5a, by AreaTable's number, and its outline (units): Hyjal, whose middle Blizzard finished though
+# nobody can go in. Drawn by hand along the hills round it, on the client's minimap; past them its ground has no more than a first coat
+LANDS = {"Hyjal": (616, ((216.8, 265.6), (217.8, 262.8), (220.9, 259), (221.8, 255.2), (225.9, 251.8), (229.6, 252.4), (231.2, 254.8), (234.6, 253.1), (239, 251.6), (243.4, 251.2), (245.9, 248.7),
+                         (250.9, 246.8), (255.2, 246), (259, 244.8), (263.4, 243.8), (267.1, 244.8), (270.2, 243.8), (274, 244.3), (277.8, 245.4), (281.5, 247.1), (283.4, 249.6), (283.5, 253.4),
+                         (282.4, 257.1), (279, 260.9), (277.1, 262.8), (280.2, 264), (284.3, 264.6), (284.6, 269), (281.5, 273.1), (278.7, 276.5), (276.5, 279), (272.8, 281.5), (267.1, 282.4),
+                         (260.2, 284), (254, 283.7), (249, 283.4), (244, 281.8), (239, 279.6), (234, 277.8), (227.4, 276.5), (226.5, 271.5), (224.6, 268.4), (220.9, 267.6)))}
 WIDTH, HEIGHT = 1002, 668
 DOWN = 45
 WORLD = 947
@@ -166,7 +172,11 @@ def _zones_lua(zones, lands=()):
     for z in sorted(zones, key=lambda z: z.id):
         lines.append("\t%s = { %d, %s%s }," % (z.name, z.id, ", ".join("%.2f" % v for v in z.rect),
                                                ", city = true" if z.city else ""))
-    lines += ["}", "", "-- ... and the continents' own maps", "ns.Continents = {"]
+    lines += ["}", "", "-- ... land that has no map: its bounds, and its number in AreaTable"]
+    for name, (id_, outline) in LANDS.items():
+        across, down = zip(*outline)
+        lines.append("ns.Lands = { %s = { %.2f, %.2f, %.2f, %.2f, id = %d } }" % (name, min(across), min(down), max(across), max(down), id_))
+    lines += ["", "-- ... and the continents' own maps", "ns.Continents = {"]
     lines += ["\t%s = { %s }," % (z.name, ", ".join("%.2f" % v for v in z.rect)) for z in lands]
     return "\n".join(lines + ["}", ""])
 

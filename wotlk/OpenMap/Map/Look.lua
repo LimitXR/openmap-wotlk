@@ -10,6 +10,10 @@ ns.Look = Look
 local BRONZE, LIT, HEAD = { 0.66, 0.49, 0.28 }, { 1, 0.82, 0.3 }, { 0.96, 0.80, 0.50 }
 Look.BRONZE, Look.LIT, Look.HEAD = BRONZE, LIT, HEAD
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+-- the other style: ElvUI's, flat and near black with edges of one px, and its own colour for what's lit
+local FACE, FILL = { 0.06, 0.06, 0.07, 0.94 }, { 0.10, 0.10, 0.115, 1 }
+Look.FACE, Look.FILL, Look.ACCENT = FACE, FILL, { 0.99, 0.48, 0.17 }
+Look.BOX = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 local METAL = "Interface\\PaperDollInfoFrame\\UI-GearManager-Border"
 Look.FONT = STANDARD_TEXT_FONT
 
@@ -30,6 +34,109 @@ local function Piece(f, layer, file, l, r, t, b)
 	return tex
 end
 
+--------------------------------------------------------------------------------
+-- the style: "forever", WoW Forever's, or "dark", for those with ElvUI or HUI. It can be changed with the map open
+--------------------------------------------------------------------------------
+local dressed, dark = {}, false
+-- fn(dark) now, and whenever the style changes
+function Look.Dress(fn)
+	dressed[#dressed + 1] = fn
+	fn(dark)
+end
+function Look.IsDark() return dark end
+
+-- the colour they've chosen in ElvUI, or HUI's
+local function Accent()
+	local hui, elv = _G.HUI, _G.ElvUI
+	local c = type(hui) == "table" and hui.accent
+	if not c and type(elv) == "table" then c = type(elv[1]) == "table" and type(elv[1].media) == "table" and elv[1].media.rgbvaluecolor end
+	if type(c) ~= "table" then return end
+	local r, g, b = c[1] or c.r, c[2] or c.g, c[3] or c.b
+	if ns.IsNumber(r, 0, 1) and ns.IsNumber(g, 0, 1) and ns.IsNumber(b, 0, 1) then return r, g, b end
+end
+
+local OWN = { { unpack(BRONZE) }, { unpack(LIT) }, { unpack(HEAD) } }
+local function Restyle()
+	dark = ns.Get("style") == "dark"
+	local r, g, b = Accent()
+	if r then Look.ACCENT[1], Look.ACCENT[2], Look.ACCENT[3] = r, g, b end
+	local colours = dark and { { 0, 0, 0 }, Look.ACCENT, { 0.95, 0.95, 0.95 } } or OWN
+	for i, into in ipairs({ BRONZE, LIT, HEAD }) do into[1], into[2], into[3] = unpack(colours[i], 1, 3) end
+	for _, fn in ipairs(dressed) do fn(dark) end
+end
+ns.OnLoaded(Restyle)
+ns.OnSetting("style", Restyle)
+
+-- a frame's backdrop in each style; own: Forever's (or none), with its fill's and edge's colours
+function Look.Backdrop(f, own, fill, edge, darkFill)
+	Look.Dress(function(dark)
+		f:SetBackdrop(dark and Look.BOX or own)
+		if dark then
+			f:SetBackdropColor(unpack(darkFill or FILL))
+			f:SetBackdropBorderColor(0, 0, 0, 1)
+		elseif own then
+			f:SetBackdropColor(unpack(fill))
+			f:SetBackdropBorderColor(unpack(edge))
+		end
+	end)
+end
+
+-- the pictures a button has of its own, there or not
+function Look.Faces(b, on)
+	for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+		local tex = b[get](b)
+		if tex then tex:SetAlpha(on and 1 or 0) end
+	end
+end
+
+-- a button of the game's, and flat in the dark style
+function Look.Button(b)
+	Look.Backdrop(b)
+	Look.Dress(function(dark) Look.Faces(b, not dark) end)
+	b:HookScript("OnEnter", function() if dark then b:SetBackdropBorderColor(unpack(Look.ACCENT)) end end)
+	b:HookScript("OnLeave", function() if dark then b:SetBackdropBorderColor(0, 0, 0, 1) end end)
+end
+
+-- the game's X, or a plain one
+function Look.Close(b)
+	local x = Look.Text(b, "GameFontHighlight", "X")
+	x:SetPoint("CENTER", b, "CENTER", 0, 0)
+	Look.Dress(function(dark)
+		Look.Faces(b, not dark)
+		Look.Show(x, dark)
+	end)
+	b:HookScript("OnEnter", function() x:SetTextColor(unpack(Look.ACCENT)) end)
+	b:HookScript("OnLeave", function() x:SetTextColor(1, 1, 1) end)
+end
+
+-- where the mouse is, in a list
+function Look.Hover(b)
+	local file = "Interface\\QuestFrame\\UI-QuestTitleHighlight"
+	b:SetHighlightTexture(file, "ADD")
+	Look.Dress(function(dark)
+		local tex = b:GetHighlightTexture()
+		tex:SetTexture(dark and WHITE or file)
+		tex:SetVertexColor(1, 1, 1, dark and 0.08 or 1)
+	end)
+end
+
+-- an edit box of the game's (InputBoxTemplate, by its name)
+function Look.Field(box)
+	local edge, fill = box:CreateTexture(nil, "BACKGROUND"), box:CreateTexture(nil, "BORDER")
+	for i, tex in ipairs({ edge, fill }) do
+		tex:SetTexture(WHITE)
+		tex:SetPoint("TOPLEFT", box, "TOPLEFT", -6 + (i - 1), 1 - i)
+		tex:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 1 - i, i - 1)
+	end
+	edge:SetVertexColor(0, 0, 0)
+	fill:SetVertexColor(unpack(FILL))
+	Look.Dress(function(dark)
+		for _, part in ipairs({ "Left", "Middle", "Right" }) do Look.Show(_G[box:GetName() .. part], not dark) end
+		Look.Show(edge, dark)
+		Look.Show(fill, dark)
+	end)
+end
+
 -- the border round f, its title bar 24 px high, over what's in f; the frame it's on
 function Look.Metal(f)
 	local bar = Piece(f, "BACKGROUND", "Interface\\PaperDollInfoFrame\\UI-GearManager-Title-Background")
@@ -38,9 +145,11 @@ function Look.Metal(f)
 	bar:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -8, -24)
 	local edge = CreateFrame("Frame", nil, f)
 	edge:SetAllPoints(f)
+	local parts = { bar }
 	local function Edge(l, r)
 		local tex = Piece(edge, "OVERLAY", METAL, l, r, 0, 1)
 		tex:SetVertexColor(1, 0.72, 0.46)        -- (Forever's windows are edged in copper)
+		parts[#parts + 1] = tex
 		return tex
 	end
 	local function Corner(point, l, r)
@@ -61,24 +170,54 @@ function Look.Metal(f)
 	Side(0.376953125, 0.498046875, bl, "TOPRIGHT", br, "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT")
 	Side(0.001953125, 0.125, tl, "BOTTOMLEFT", bl, "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT")
 	Side(0.1171875, 0.2421875, tr, "BOTTOMLEFT", br, "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT")
+	Look.Dress(function(dark)
+		for _, tex in ipairs(parts) do Look.Show(tex, not dark) end
+		edge:SetBackdrop(dark and { edgeFile = WHITE, edgeSize = 1 } or nil)
+		if dark then edge:SetBackdropBorderColor(0, 0, 0, 1) end
+	end)
 	return edge
 end
 
--- dark weathered paper over all of f, from `top` down (the original's darkened rock isn't in this client)
+-- dark weathered paper over all of f, from `top` down (the original's darkened rock isn't in this client); in the dark
+-- style, one colour. fn(on): whether it's there past its first `short` px
 function Look.Ground(f, top)
 	local function Over(tex)
 		tex:SetPoint("TOPLEFT", f, "TOPLEFT", 7, -top)
 		tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -7, 8)
 		return tex
 	end
-	Over(Piece(f, "BACKGROUND", WHITE)):SetVertexColor(0.05, 0.045, 0.04)
-	Over(Piece(f, "BORDER", "Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal-Desaturated")):SetVertexColor(0.42, 0.37, 0.32, 0.9)
+	local parts = { Over(Piece(f, "BACKGROUND", WHITE)), Over(Piece(f, "BORDER", "Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal-Desaturated")) }
+	parts[1]:SetVertexColor(0.05, 0.045, 0.04)
+	parts[2]:SetVertexColor(0.42, 0.37, 0.32, 0.9)
+	local plain = Piece(f, "BACKGROUND", WHITE)
+	plain:SetVertexColor(unpack(FACE))
+	plain:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+	plain:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+	Look.Dress(function(dark)
+		for _, tex in ipairs(parts) do Look.Show(tex, not dark) end
+		Look.Show(plain, dark)
+	end)
+	local whole = true
+	return function(on, short)
+		if on == whole then return end
+		whole = on
+		for i, tex in ipairs({ parts[1], parts[2], plain }) do
+			local side = i == 3 and 0 or 7
+			tex:ClearAllPoints()
+			tex:SetPoint("TOPLEFT", f, "TOPLEFT", side, i == 3 and 0 or -top)
+			if on then
+				tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -side, i == 3 and 0 or 8)
+			else
+				tex:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -side, -short)
+			end
+		end
+	end
 end
 
 -- a thin bronze rule
 function Look.Rule(parent)
 	local tex = Piece(parent, "ARTWORK", WHITE)
-	tex:SetVertexColor(BRONZE[1], BRONZE[2], BRONZE[3], 0.5)
+	Look.Dress(function(dark) tex:SetVertexColor(BRONZE[1], BRONZE[2], BRONZE[3], dark and 1 or 0.5) end)
 	tex:SetHeight(1)
 	return tex
 end
@@ -124,6 +263,11 @@ function Look.Framed(owner, size)
 	border:SetPoint("CENTER", slot, "CENTER", 0, 0)
 	Look.Size(border, size * 64 / 36)
 	icon.border = border
+	Look.Dress(function(dark)
+		Look.Show(border, not dark)
+		slot:SetVertexColor(0, 0, 0, dark and 1 or 0.6)
+		Look.Size(slot, dark and size + 2 or size)
+	end)
 	return icon
 end
 
@@ -149,11 +293,9 @@ function Look.Tile(parent, w, h, iconSize)
 	local b = CreateFrame("Button", nil, parent)
 	Look.Size(b, w, h)
 	b.boxed = true
-	b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	b:SetBackdropColor(0.08, 0.06, 0.04, 0.92)
+	Look.Backdrop(b, Look.BOX, { 0.08, 0.06, 0.04, 0.92 }, BRONZE)
 	b.icon = Look.Framed(b, iconSize)
-	b.icon.slot:SetPoint("TOP", b, "TOP", 0, -7)
-	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	Look.Hover(b)
 	b.glow = Piece(b, "OVERLAY", "Interface\\Buttons\\CheckButtonHilight")
 	b.glow:SetAllPoints(b.icon.slot)
 	b.glow:SetBlendMode("ADD")
@@ -161,6 +303,12 @@ function Look.Tile(parent, w, h, iconSize)
 	b.label:SetJustifyH("CENTER")
 	b.label:SetPoint("TOP", b.icon.slot, "BOTTOM", 0, -4)
 	b.label:SetWidth(w - 6)
+	-- the icon and its name in the middle, whether that takes one line or two
+	function b:Name(text)
+		self.label:SetText(text)
+		local lines = self.label:GetStringWidth() > w - 6 and 2 or 1
+		self.icon.slot:SetPoint("TOP", self, "TOP", 0, -math.max(5, math.floor((h - self.icon.slot:GetHeight() - 4 - lines * 11) / 2)))
+	end
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:SetScript("OnMouseDown", function() b.icon:SetVertexColor(0.75, 0.75, 0.75) end)
 	b:SetScript("OnMouseUp", function() b.icon:SetVertexColor(1, 1, 1) end)
@@ -174,6 +322,8 @@ function Look.EdgeTab(parent, size)
 	local art = Piece(b, "BACKGROUND", "Interface\\SpellBook\\SpellBook-SkillLineTab", 1, 0, 0, 1)
 	Look.Size(art, size * 2)
 	art:SetPoint("TOPRIGHT", b, "TOPRIGHT", size * 3 / 32, size * 11 / 32)
+	Look.Backdrop(b)
+	Look.Dress(function(dark) Look.Show(art, not dark) end)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
 	b.icon.size = size - 2
@@ -198,6 +348,18 @@ function Look.CheckBox(parent)
 	box:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
 	box:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
 	box:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	local edge, fill = Piece(box, "BACKGROUND", WHITE), Piece(box, "BORDER", WHITE)
+	edge:SetVertexColor(0.3, 0.3, 0.3)
+	fill:SetVertexColor(unpack(FILL))
+	for i, tex in ipairs({ edge, fill }) do
+		Look.Size(tex, 16 - 2 * i)
+		tex:SetPoint("CENTER", box, "CENTER", 0, 0)
+	end
+	Look.Dress(function(dark)
+		Look.Faces(box, not dark)
+		Look.Show(edge, dark)
+		Look.Show(fill, dark)
+	end)
 	return box
 end
 
@@ -213,20 +375,23 @@ function Look.Tab(parent, text)
 		Look.Size(tex, i == 2 and w - 40 or 20, 24)
 		tex:SetPoint("LEFT", b, "LEFT", i == 1 and 0 or i == 2 and 20 or w - 20, 0)
 	end
-	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	Look.Hover(b)
 	function b:Select(on)
-		local file = "Interface\\OptionsFrame\\UI-OptionsFrame-" .. (on and "ActiveTab" or "InActiveTab")
+		local file = dark and WHITE or "Interface\\OptionsFrame\\UI-OptionsFrame-" .. (on and "ActiveTab" or "InActiveTab")
+		local c = not dark and { 1, 1, 1 } or on and Look.ACCENT or FILL
 		for i, tex in ipairs({ left, mid, right }) do
 			tex:SetTexture(file)
+			tex:SetVertexColor(c[1], c[2], c[3])
 			tex:SetTexCoord(i == 1 and 0 or i == 2 and 0.15625 or 0.84375, i == 1 and 0.15625 or i == 2 and 0.84375 or 1, 0, 1)
 		end
-		if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(1, 0.82, 0) end
+		if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(unpack(dark and { 0.75, 0.75, 0.75 } or { 1, 0.82, 0 })) end
 	end
 	return b
 end
 
 -- a slider with its icon and name over it and what it's at: { key, label, icon, lo, hi, step, text = fn(v), tip }.
--- While the mouse holds it the value only shows; it's set on release (Map size would move the slider away from it)
+-- While the mouse holds it the value only shows; it's set on release (Map size would move the slider away from it),
+-- but for one with live = fn(held)
 function Look.Slider(parent, width, spec)
 	local f = CreateFrame("Frame", nil, parent)
 	Look.Size(f, width, 46)
@@ -244,9 +409,17 @@ function Look.Slider(parent, width, spec)
 	s:SetOrientation("HORIZONTAL")
 	Look.Size(s, width - 12, 16)
 	s:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -24)
-	s:SetBackdrop({ bgFile = "Interface\\Buttons\\UI-SliderBar-Background", edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-		tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } })
-	s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+	local own = { bgFile = "Interface\\Buttons\\UI-SliderBar-Background", edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+		tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } }
+	Look.Backdrop(s, own, { 1, 1, 1, 1 }, { 1, 1, 1, 1 })
+	local thumb = "Interface\\Buttons\\UI-SliderBar-Button-Horizontal"
+	s:SetThumbTexture(thumb)
+	Look.Dress(function(dark)
+		local tex = s:GetThumbTexture()
+		tex:SetTexture(dark and WHITE or thumb)
+		Look.Size(tex, dark and 10 or 32, dark and 14 or 32)
+		tex:SetVertexColor(unpack(dark and Look.ACCENT or { 1, 1, 1 }))
+	end)
 	s:SetMinMaxValues(spec.lo, spec.hi)
 	s:SetValueStep(spec.step)
 	local function Snap(v) return math.floor(v / spec.step + 0.5) * spec.step end
@@ -257,9 +430,13 @@ function Look.Slider(parent, width, spec)
 	local filling
 	s:SetScript("OnValueChanged", function(_, v)
 		f.value:SetText(spec.text(Snap(v)))
-		if not filling and not IsMouseButtonDown("LeftButton") then Settle() end
+		if not filling and (spec.live or not IsMouseButtonDown("LeftButton")) then Settle() end
 	end)
-	s:SetScript("OnMouseUp", Settle)
+	if spec.live then s:SetScript("OnMouseDown", function() spec.live(true) end) end
+	s:SetScript("OnMouseUp", function()
+		Settle()
+		if spec.live then spec.live(false) end
+	end)
 	s:SetScript("OnEnter", function() Look.Tip(s, "ANCHOR_TOP", spec.label, spec.tip) end)
 	s:SetScript("OnLeave", Look.NoTip)
 	function f:Fill()
@@ -278,17 +455,16 @@ Look.ARROW = 14                                  -- the room of each of its arro
 function Look.Menu(parent)
 	local menu = CreateFrame("Frame", nil, parent)
 	menu:EnableMouse(true)
-	menu:SetBackdrop({ bgFile = WHITE,
-		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	menu:SetBackdropColor(0.05, 0.043, 0.037, 0.97)
-	menu:SetBackdropBorderColor(0.72, 0.5, 0.32, 1)
+	Look.Backdrop(menu, { bgFile = WHITE,
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } },
+		{ 0.05, 0.043, 0.037, 0.97 }, { 0.72, 0.5, 0.32, 1 }, { 0.06, 0.06, 0.07, 0.97 })
 	menu:Hide()
 	menu.rows = {}
 	local function Row(i)
 		local row = CreateFrame("Button", nil, menu)
 		row:SetHeight(20)
 		row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -6 - (i - 1) * 20)
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		Look.Hover(row)
 		row.text = Look.Text(row, "GameFontNormal")
 		row.text:SetPoint("LEFT", row, "LEFT", 5, 0)
 		row.more = Look.Text(row, "GameFontHighlightSmall")
@@ -308,7 +484,7 @@ function Look.Menu(parent)
 			row.text:SetText(item[1])
 			row.more:SetText(item[2] or "")
 			row.go = item[3]
-			if item[3] then row.text:SetTextColor(1, 0.82, 0) else row.text:SetTextColor(0.5, 0.5, 0.5) end
+			if item[3] then row.text:SetTextColor(unpack(dark and { 0.95, 0.95, 0.95 } or { 1, 0.82, 0 })) else row.text:SetTextColor(0.5, 0.5, 0.5) end
 			wide = math.max(wide, row.text:GetStringWidth() + row.more:GetStringWidth() + 34)
 			row:Show()
 		end
@@ -333,14 +509,12 @@ function Look.Scroll(parent, w, h)
 	bar:SetOrientation("VERTICAL")
 	bar:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -Look.ARROW)
 	Look.Size(bar, 8, h - 2 * Look.ARROW)
-	bar:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	bar:SetBackdropColor(0.02, 0.018, 0.015, 1)
-	bar:SetBackdropBorderColor(0.20, 0.16, 0.13, 1)
+	Look.Backdrop(bar, Look.BOX, { 0.02, 0.018, 0.015, 1 }, { 0.20, 0.16, 0.13, 1 })
 	-- (a copper bar in a groove between two arrows, as Forever's)
 	bar:SetThumbTexture(WHITE)
 	local thumb = bar:GetThumbTexture()
 	thumb:SetWidth(6)
-	thumb:SetVertexColor(0.50, 0.32, 0.20)
+	Look.Dress(function(dark) thumb:SetVertexColor(unpack(dark and Look.ACCENT or { 0.50, 0.32, 0.20 })) end)
 	bar.arrows = {}
 	for i, way in ipairs({ "Up", "Down" }) do
 		local b = CreateFrame("Button", nil, bar)
@@ -350,7 +524,7 @@ function Look.Scroll(parent, w, h)
 		local tex = Piece(b, "ARTWORK", "Interface\\Buttons\\Arrow-" .. way .. "-Up")
 		tex:SetAllPoints(b)
 		tex:SetDesaturated(true)
-		tex:SetVertexColor(0.80, 0.62, 0.48)
+		Look.Dress(function(dark) tex:SetVertexColor(unpack(dark and { 0.8, 0.8, 0.8 } or { 0.80, 0.62, 0.48 })) end)
 		b:SetScript("OnClick", function() bar:SetValue(bar:GetValue() + (i == 1 and -40 or 40)) end)
 	end
 	bar:SetMinMaxValues(0, 0)

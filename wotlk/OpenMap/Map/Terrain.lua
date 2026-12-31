@@ -22,6 +22,10 @@ function Terrain.Mix(times)
 	return MIX + (MOST - MIX) * math.min(1, (times - HALF) / (DEEP - HALF))
 end
 
+-- on a faint map (Fade.lua) a square with no image would let more through than those round it: plain, in the terrain's own
+-- dark green, under the shore that covers it
+local WHITE, FLAT = "Interface\\Buttons\\WHITE8X8", "3a3a2a"
+
 local function Tint(tex, look)
 	if tex.look == look then return end
 	tex.look = look
@@ -36,12 +40,22 @@ function Terrain.Draw(view, under, underGrey, over, overGrey)
 	local x0, y0 = view:ToWorld(0, 0)
 	local x1, y1 = view:ToWorld(view.w, view.h)
 	local thin = GREY * alpha
+	local faint = ns.Fade.at < 1
 	local plain = (alpha - thin) / (1 - thin)      -- (the two together cover as much as alpha would)
 	for n, g in ipairs(ns.Minimap) do
 		local sheet, grey = g.above and over or under, g.above and overGrey or underGrey
 		for c = math.max(g.cols[1], math.floor((x0 - g.left) / g.size)), math.min(g.cols[2], math.floor((x1 - g.left) / g.size)) do
 			for r = math.max(g.rows[1], math.floor((y0 - g.top) / g.size)), math.min(g.rows[2], math.floor((y1 - g.top) / g.size)) do
 				local tile = g.tiles[c * 100 + r]
+				if faint and not tile and not g.above then
+					local l, t = g.left + c * g.size, g.top + r * g.size
+					local tex = sheet:Get("flat" .. n * 10000 + c * 100 + r, WHITE, 0)
+					if tex then
+						Tint(tex, FLAT)
+						tex:SetAlpha(alpha)
+						sheet:Place(tex, view, l, t, l + g.size, t + g.size)
+					end
+				end
 				if tile then
 					local key, file, look = n * 10000 + c * 100 + r, IMAGES .. tile:sub(7) .. ".blp", tile:sub(1, 6)
 					local l, t = g.left + c * g.size, g.top + r * g.size

@@ -68,7 +68,7 @@ def check(addon=bake.ADDON, listed=None):
     wrong += ["%s: in zones.json but not in Zones.lua" % n for n in listed["placed"] if n not in zones]
     wrong += ["%s: in Zones.lua but not in zones.json" % n for n in zones if n not in listed["placed"]]
 
-    want = {"Stain.blp"} | {"Marks/%s.blp" % n for n in ("Boat", "Vendor", "Dungeon", "Raid", "Spirit", "Rare")}
+    want = {"Stain.blp"} | {"Marks/%s.blp" % n for n in ("Boat", "Vendor", "Dungeon", "Raid", "Spirit", "Rare", "Quest", "QuestLit", "QuestDone", "QuestDoneLit", "QuestRim")}
     for kind, folder in (("near", "Tiles"), ("far", "Far"), ("shore", "Shore"), ("lands", "Lands"), ("world", "World")):
         keys = re.search(r"%s = \{.*?list = \{([\d, ]*)\}" % kind, tables["Tiles"]).group(1)
         want |= {"%s/%d_%d.blp" % (folder, *divmod(int(k), 256)) for k in keys.split(",") if k.strip()}

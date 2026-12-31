@@ -1,7 +1,7 @@
 # Where these images come from
 
 World of Warcraft's map art is Blizzard Entertainment's; it isn't covered by OpenMap's MIT licence. All of it
-here is cut from a World of Warcraft 3.3.5a (12340, enUS) client's own maps (`Interface\WorldMap`), by the scripts
+here, but for Hyjal (below), is cut from a World of Warcraft 3.3.5a (12340, enUS) client's own maps (`Interface\WorldMap`), by the scripts
 in `tools/wotlk/`: `extract.py` reads it, `run_upstream.py` makes the masks with OpenMap's own tools, and `world.py`
 and `bake.py` write the images.
 
@@ -9,6 +9,8 @@ and `bake.py` write the images.
   pieces, colour-matched at their borders). Where no zone's map goes there are mountains, woven by `ground.py` and
   `scenery.py` from the ranges drawn on the Arathi Highlands, Hinterlands and Wetlands maps, in the colours of the
   zones round them. The sea is the world map's, with the shading lines the zones' maps have along their coasts.
+  Hyjal, which has no map in this client, is Turtle WoW's: drawn by that private server's team, not by Blizzard, over the same ground.
+  `hyjal.py` lays it where that ground is and gives its paper the colour of the land round it. It isn't under OpenMap's MIT licence.
 - `Shore/`: what goes over the terrain, close up: the same sea from the game's own coast, and those mountains, in the colours
   of the minimap round them, over ground the game never finished (`tools/wotlk/made.py` finds it in the terrain files).
 - `World/`, `Lands/`: the world map and the maps of Kalimdor, the Eastern Kingdoms and Northrend, on one sea, without
@@ -43,6 +45,11 @@ and `bake.py` write the images.
   pointer out of its corner and centres it.
 - `Marks/Dungeon.blp`, `Raid.blp`: Blizzard's later whirls, cut by `points.py`, unscaled, from
   [DragonUI](https://github.com/NeticSoul/DragonUI)'s `Textures/WorldMap/mappins.blp`.
+- `Marks/Quest.blp`, `QuestLit.blp`, `QuestDone.blp`, `QuestDoneLit.blp`: the round marks of your own quests, from
+  [Questie](https://github.com/Aldori15/Questie)'s version for this client (`Icons/poi_*.blp`), given smaller sizes by `quests.py`. Questie says
+  their licence is unclear and to take them as all rights reserved: they aren't Blizzard's, nor under this addon's licence.
+- `Marks/QuestRim.blp`: the edge of a quest's area, the client's `Interface\WorldMap\UI-QuestBlob-Outside.blp` with clear px
+  round it, by `quests.py`.
 - `Marks/Spirit.blp`, `Rare.blp`: pieces of a later client's sheet of map icons
   (`Interface\Minimap\ObjectIconsAtlas`), cut by `points.py`, unscaled, from the copy that comes with Questie-335
   (`Icons/instance_icons.blp`).

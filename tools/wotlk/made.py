@@ -25,6 +25,7 @@ from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import client as wow  # noqa: E402
+import extract  # noqa: E402
 import ground  # noqa: E402
 import minimap  # noqa: E402
 import scenery  # noqa: E402
@@ -38,7 +39,7 @@ ROCK = 0.6, 4, 1.0                      # square units: the smallest rock in the
                                         # where they don't; and the yards it stands out of the water
 OWN = 0.55                              # how much of what a bare hill lies against is finished ground, for it to be too
 SCRAP = 150                             # square units: less finished ground than that in the middle of nothing goes
-SHUT = {616}                            # Hyjal: not open in 3.3.5a
+SHUT = {616}                            # Hyjal: not open in 3.3.5a, and unfinished past the outline extract.py has
 # by hand (units: left, top, right, bottom). Not to be seen: Dire Maul, whose buildings the minimap has with their
 # roofs off, a builder's testing ground south of Silverpine, odd ends west and south of Silithus, the stepped rim of
 # the Shimmering Flats, stepped plates between Feralas and Thousand Needles, plates by Stormwind and Stranglethorn, the
@@ -343,7 +344,11 @@ def run(folder, work):
         box = slice(y0 * F, y1 * F), slice(x0 * F, x1 * F)
         got["things"][box] |= got["layers"][box] > 1
     sea = ocean(got["height"])
-    made = finished(got["things"], (got["layers"] <= 1) & ~got["things"], void, sea)
+    inside = np.zeros_like(void)
+    for _, outline in extract.LANDS.values():
+        inside |= ground.outlined(outline, inside.shape)
+    void &= ~inside
+    made = finished(got["things"], (got["layers"] <= 1) & ~got["things"], void, sea) | inside
     land = ~sea & (made | (painted > -0.8))
     land = opened(ndimage.binary_fill_holes(land), 0.5)
     lab, size = pieces(land)

@@ -11,12 +11,13 @@ One seamless map of Azeroth, Northrend with it, and one of Outland, for the 3.3.
 - Zoomed in, the game's own terrain images come in over the painted map, cut along its coasts.
   City maps appear in place as you get closer, and give way to the terrain a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside, and Dalaran its own from above.
 - Place names, if you turn them on in the menu, stay readable up close: zones' as you've explored them, and cities'.
-- Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
+- Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look. Hyjal is there, though nobody can go in: its map,
+  and close up the ground the game has for it.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
 - Your arrow, your group in class colours, your body while you're a ghost, the zone under the cursor with its levels, coordinates and a search box.
 - Boats and zeppelins with where they go (click one to see its other end), your faction's flight masters, and the ways into
   dungeons and raids, once you're zoomed in on a zone.
-- The maps of dungeons and raids: click a way in, or search for one, for its map with its bosses, and the button by its
+- The maps of dungeons and raids: click a way in, or search for one, for its map, and the button by its
   name for its other floors; a right click goes back. Inside, the map key opens
   that map with you and your group on it, or the world map if you'd rather (an option in the menu). For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
 - Vendors, repairers, innkeepers, mailboxes, trainers by profession, spirit healers, rare mobs and more, each its own option in
@@ -24,10 +25,14 @@ One seamless map of Azeroth, Northrend with it, and one of Outland, for the 3.3.
 - Your quest log beside the map, each quest with its goals: search it, tick a quest to track it, and set its letters' size in
   the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are; there, or with a
   right click on the list, you can share, track or abandon it.
-- Questie's quest icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too. The other
+- Without Questie, your own quests are on the map as the client knows them: three dots where each is done, a "?" where it's handed in. Click one for its page, and for where it's done, shaded blue.
+- Questie's quest icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too, but for the
+  colour it tints each quest's with, which darkens them. The other
   things it can mark are OpenMap's own icons here, so nothing shows twice.
 - The OpenMap tab on the map's edge opens the menu, as in the original: what the map shows, its look, sizes and zoom.
   A star on any of it puts a tab of its own on the map.
+- Two styles in the menu: WoW Forever's, and a dark one like ElvUI's, in the colour yours has.
+- The map can fade while you move, as much as you say: both are in the menu, under Look.
 - Resizable or full screen; it remembers its place for each character.
 
 It has a window of its own rather than a place inside Blizzard's map, unlike the original: that's what lets it open and
@@ -54,7 +59,7 @@ folders and stops if there's one that isn't this port's.
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `outland.py`, `northrend.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand. `wotlk/OpenMap_Places/Places.lua` is
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `outland.py`, `northrend.py`, `names.py`, `made.py`, `hyjal.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`, `quests.py`): don't edit them by hand. `wotlk/OpenMap_Places/Places.lua` is
 `folk.py`'s, from Questie-335's tables.
 
 ```bash

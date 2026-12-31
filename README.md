@@ -10,13 +10,14 @@ OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn an
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support: it's a backport of OpenMap, with features of its own.
 
-> **Work in progress (0.3.6).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
+> **Work in progress (0.3.7).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
 
 ## What it does
 
 - **One seamless map.** Drag to move, wheel to zoom toward the cursor. Click a zone to go into it, right-click to go back out, middle-click to find yourself.
 - **Northrend too.** Its zones joined on Azeroth's sea, with Dalaran in its place over Crystalsong Forest.
 - **And Outland.** Its seven zones and Shattrath joined on Blizzard's starry void. Right-click with the whole world in view for the game's cosmic map, and pick Azeroth or Outland.
+- **Hyjal on the map.** Its painted map by the Turtle WoW team, then the game's own terrain up close.
 - **The game's own terrain up close.** Its images come in over the painted map, so you see the roads, trees and buildings.
 - **Cities in place.** Their maps appear as you get closer, then give way to the terrain. Ironforge, the Undercity and the Exodar show the game's pictures from inside, and Dalaran its own from above.
 - **Zones that join up.** Neighbouring zones fade into each other. Ground the game never finished is covered with mountains painted in the colours of the land round it.
@@ -26,9 +27,11 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **You and your group.** Your arrow, your group in class colours, your body while you're a ghost, coordinates, the zone under the cursor with its levels, and a search box.
 - **Services, trainers and rare mobs.** Vendors, repair, innkeepers, mailboxes, trainers, spirit healers and more, with no other addon needed. Each has its own option in the menu, off until you turn it on.
 - **Boats, zeppelins and flight masters.** Where each boat and zeppelin goes, and your faction's flight masters.
-- **Dungeons and raids.** Their entrances, and their maps with bosses and floors. Inside one, the map key opens its map, with you and your group on it.
-- **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. With Questie (Questie-335), its quest icons, tooltips and clicks too.
+- **Dungeons and raids.** Their entrances, and their maps, floor by floor. Inside one, the map key opens its map, with you and your group on it.
+- **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. Your quests are marked on the map, and a click shades where each is done; with Questie (Questie-335), its icons, tooltips and clicks instead.
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
+- **Two styles.** WoW Forever's, or a dark one like ElvUI's.
+- **Fades while you move,** if you want it to, and as much as you say.
 - **Resizable or full screen,** and it opens in combat.
 
 Not in yet: flight paths, caves and map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.

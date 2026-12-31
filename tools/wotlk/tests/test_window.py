@@ -119,7 +119,7 @@ class Drawing(wow.Game):
         for scale in (0, 3, 12, 40):
             self.look(500, 330, scale)
         for f in self.T.frames.values():
-            self.assertFalse(f.backdrop and "OpenMap" in f.backdrop.bgFile, f.backdrop and f.backdrop.bgFile)
+            self.assertFalse(f.backdrop and "OpenMap" in (f.backdrop.bgFile or ""), f.backdrop and f.backdrop.bgFile)
             if f.kind == "Texture" and f.coord:
                 self.assertTrue(all(-0.01 <= c <= 1.01 for c in f.coord.values()), f.file)
 
@@ -433,11 +433,25 @@ class Terrain(wow.Game):
         self.assertEqual(self.textures("\\Media\\Shore\\"), [])
 
     def test_no_terrain_where_nobody_can_go(self):
-        """Gilneas, south of Ahn'Qiraj, Hyjal: painted mountains, however close"""
+        """Gilneas, south of Ahn'Qiraj: painted mountains, however close"""
         self.start()
         self.open()
-        for x, y in ((690, 318), (155, 585), (262, 262)):
+        for x, y in ((690, 318), (155, 585)):
             self.assertIsNone(self.tile_at(x, y), (x, y))
+
+    def test_hyjal_is_seen_though_nobody_can_go_in(self):
+        """its ground close up, and its name and levels as any zone's; but no coordinates, as it has no map"""
+        self.start()
+        self.open()
+        self.assertIsNotNone(self.tile_at(262, 262))
+        G = self.ns.Geometry
+        self.assertEqual(G.ZoneAt(254.6, 260.6), "Hyjal")
+        self.assertIsNone(G.ToZone("Hyjal", 254.6, 260.6))
+        self.assertIn("(60)", self.ns.Info.Levels("Hyjal"))
+        self.assertEqual([f.name for f in self.ns.Search.Find("hyjal").values() if f.kind == "zone"], ["Hyjal"])
+        self.look(254.6, 260.6, 12)
+        self.tick(1)
+        self.assertEqual(self.errors(), [])
 
     def test_off(self):
         self.start()

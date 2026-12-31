@@ -47,10 +47,9 @@ Info.bar = bar
 local function Pill(label)
 	local pill = CreateFrame("Frame", nil, bar)
 	pill:SetHeight(22)
-	pill:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-	pill:SetBackdropColor(0, 0, 0, 0.78)
-	pill:SetBackdropBorderColor(0.55, 0.42, 0.25, 0.8)
+	Look.Backdrop(pill, Look.BOX, { 0, 0, 0, 0.78 }, { 0.55, 0.42, 0.25, 0.8 }, { 0.06, 0.06, 0.07, 0.85 })
 	local fs = Look.Text(pill, "GameFontNormalSmall")
+	Look.Dress(function(dark) fs:SetTextColor(unpack(dark and Look.ACCENT or { 1, 0.82, 0 })) end)
 	fs:SetPoint("LEFT", pill, "LEFT", 9, 0)
 	fs.at = Look.Text(pill, "GameFontHighlightSmall")
 	fs.at:SetJustifyH("RIGHT")
@@ -90,10 +89,14 @@ local function Crumb(i)
 	c:SetHeight(20)
 	c.text = Look.Text(c, "GameFontNormal")
 	c.text:SetPoint("LEFT", c, "LEFT", 4, 0)
-	c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	Look.Hover(c)
 	c:SetScript("OnClick", function() if c.go then c.go() end end)
 	if i == 1 then
-		c:SetPoint("LEFT", Window.strip, "LEFT", 48, 0)
+		-- (past the window's round picture, which the dark style hasn't)
+		Look.Dress(function(dark)
+			c:ClearAllPoints()
+			c:SetPoint("LEFT", Window.strip, "LEFT", dark and 4 or 48, 0)
+		end)
 	else
 		local arrow = c:CreateTexture(nil, "ARTWORK")
 		arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
@@ -167,8 +170,13 @@ end
 local ROOM = 190                             -- px the search keeps at the end of it
 local function Path()
 	Fill()
-	local wide = 48
-	for i = 1, 4 do if shown[i] then wide = wide + crumbs[i]:GetWidth() + (i > 1 and 18 or 0) end end
+	local wide, last = Look.IsDark() and 4 or 48, 0
+	for i = 1, 4 do
+		if shown[i] then wide, last = wide + crumbs[i]:GetWidth() + (i > 1 and 18 or 0), i end
+	end
+	for i, c in ipairs(crumbs) do
+		c.text:SetTextColor(unpack(not Look.IsDark() and { 1, 0.82, 0 } or i == last and Look.ACCENT or { 0.95, 0.95, 0.95 }))
+	end
 	if change:IsShown() then wide = wide + change:GetWidth() + 6 end
 	-- (with what the dots save, so it doesn't go to and fro)
 	if short then wide = wide + 60 end

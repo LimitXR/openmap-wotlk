@@ -34,7 +34,7 @@ class CheckArtTest(unittest.TestCase):
         bake.blp.write(os.path.join(media, "Fog", "Meadow_1.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Fog", "Meadow_border.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Stain.blp"), solid())
-        for n in (*("Marks/" + m for m in ("Boat", "Vendor", "Dungeon", "Raid", "Spirit", "Rare")), *("Dungeons/Cave0_%d" % i for i in range(1, 13))):
+        for n in (*("Marks/" + m for m in ("Boat", "Vendor", "Dungeon", "Raid", "Spirit", "Rare", "Quest", "QuestLit", "QuestDone", "QuestDoneLit", "QuestRim")), *("Dungeons/Cave0_%d" % i for i in range(1, 13))):
             bake.blp.write(os.path.join(media, *n.split("/")) + ".blp", solid(64))
         for n in range(1, 13):
             for d in ("Cities", "Plain"):

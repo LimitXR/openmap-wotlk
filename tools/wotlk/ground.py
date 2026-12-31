@@ -19,6 +19,7 @@ from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
+import extract  # noqa: E402
 import scenery  # noqa: E402
 
 F = 4                                   # px a unit of the fields
@@ -257,6 +258,13 @@ def mountains(work, workers=8):
     print("mountains: %d parts" % len(boxes), flush=True)
 
 
+def outlined(outline, shape):
+    """the plane's squares inside an outline in units"""
+    picture = Image.new("L", (shape[1], shape[0]))
+    ImageDraw.Draw(picture).polygon([(x * F, y * F) for x, y in outline], fill=1)
+    return np.asarray(picture) > 0
+
+
 def smooth(x, lo, hi):
     t = np.clip((x - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
@@ -309,6 +317,8 @@ class Ground:
         self.empty = np.maximum(self.empty, np.round(np.clip(gone, 0, 1) * 255).astype(np.uint8))
         self.show = ndimage.maximum_filter(np.maximum(self.painted, self.away) > 0, size=24 * F)     # (where close up differs)
         self.sheet = np.load(os.path.join(work, "mountains.npy"), mmap_mode="r")
+        with np.load(os.path.join(work, "hyjal.npz")) as m:            # (hyjal.py's: a map of it, there)
+            self.own, self.own_at = m["art"], m["at"]
         self.holes, wooded = np.load(os.path.join(work, "holes.npy")).astype(np.float32)          # (banners.py's)
         self.land = meadow(self.land, d["raw"], self.holes * (wooded < 0.02))
         with np.load(os.path.join(work, "north.npz")) as d:
@@ -354,6 +364,14 @@ class Ground:
         strokes = np.maximum(strokes, 0.05) ** rise * (1 + 0.07 * np.clip(self._at(self.lit, xs, ys, 1), -1.5, 1.5))
         return np.maximum(strokes, 0.05)[..., None] ** np.array((0.95, 1.05, 1.25), np.float32)
 
+    def hyjal(self, xs, ys):
+        """Hyjal's map (rgba, 0..1), clear off it"""
+        left, top = self.own_at
+        at = np.meshgrid((ys - top) * bake.PX - 0.5, (xs - left) * bake.PX - 0.5, indexing="ij")
+        if at[0][-1, 0] < 0 or at[1][0, -1] < 0 or at[0][0, 0] > self.own.shape[0] or at[1][0, 0] > self.own.shape[1]:
+            return np.zeros((len(ys), len(xs), 4), np.float32)
+        return np.dstack([ndimage.map_coordinates(self.own[..., c], at, order=1, mode="constant", output=np.float32) for c in range(4)]) / 255
+
     def draw(self, xs, ys, over=None, holes=True):
         """the picture at the spots xs, ys (units), (h, w, 4) 0..1: opaque on land, and off it as far as the waves
         go. over: the zones' own art there (uint8 RGBA); holes: without its cities' banners"""
@@ -385,6 +403,8 @@ class Ground:
                 a = a * (1 - self._at(self.holes, xs, ys, F)[..., None])
             rgb = rgb * (1 - a) + top * a
             alpha = np.maximum(alpha, a[..., 0])
+        own = self.hyjal(xs, ys)
+        rgb = rgb * (1 - own[..., 3:]) + own[..., :3] * own[..., 3:]
         return np.dstack([np.clip(rgb, 0, 1), alpha]).astype(np.float32)
 
     def shore(self, xs, ys, drawn):

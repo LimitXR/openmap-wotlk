@@ -192,31 +192,38 @@ class Shot:
         s = f.GetEffectiveScale(f)
         if f.backdrop:
             self.backdrop(f, box, clip, alpha)
-        if f.template == "UIPanelCloseButton":
+        faces = f.faces and f.faces.GetNormalTexture
+        plain = faces and faces.alpha == 0                      # (its own pictures are off: the dark style)
+        if plain:
+            pass
+        elif f.template == "UIPanelCloseButton":
             self.cut("Interface\\Buttons\\UI-Panel-MinimizeButton-Up", (r - 32 * s, t, r, t + 32 * s), clip, alpha=alpha)
         elif f.template == "UIPanelButtonTemplate":
             for a, z, x0, x1 in ((0, 0.09375, l, l + 12 * s), (0.09375, 0.53125, l + 12 * s, r - 12 * s), (0.53125, 0.625, r - 12 * s, r)):
                 self.cut(BUTTON, (x0, t, x1, b), clip, a, z, 0, 0.6875, alpha=alpha)
-        elif f.template == "InputBoxTemplate":
+        elif f.template == "InputBoxTemplate" and f.kids[1].shown:
             m = (t + b) / 2
             for a, z, x0, x1 in ((0, 0.0625, l - 5 * s, l + 3 * s), (0.0625, 0.9375, l + 3 * s, r - 8 * s), (0.9375, 1, r - 8 * s, r)):
                 self.cut(INPUT, (x0, m - 10 * s, x1, m + 10 * s), clip, a, z, 0, 0.625, alpha=alpha)
-        if isinstance(f.normal, str):
+        if isinstance(f.normal, str) and not plain:
             self.cut(f.normal, box, clip, alpha=alpha)
-        if f.checked and f.tick:
-            self.cut(f.tick, box, clip, alpha=alpha)
-        if f.kind == "Slider" and f.thumb and f.hi and f.hi > f.lo:
+        thumb = f.thumb and (f.knob.file or f.thumb)
+        if f.kind == "Slider" and thumb and f.hi and f.hi > f.lo:
             k, n = (f.value - f.lo) / (f.hi - f.lo), 32 * s
             if b - t < r - l:
                 x, y = l + (r - l - n) * k + n / 2, (t + b) / 2
             else:
                 x, y = (l + r) / 2, t + (b - t - n) * k + n / 2
-            if f.knob.colour:                              # (one with a size and colour of its own)
+            if b - t < r - l:
+                half, tall = f.knob.w * s / 2 or n / 2, f.knob.h * s / 2 or n / 2
+                self.put(self.image(thumb), (x - half, y - tall, x + half, y + tall), clip, [0, 0, 0, 1, 1, 0, 1, 1],
+                         list(f.knob.colour.values()) if f.knob.colour else (1, 1, 1), alpha)
+            elif f.knob.colour:                            # (one with a size and colour of its own)
                 n, wide = f.knob.h * s, f.knob.w * s
                 y = t + (b - t - n) * k + n / 2
-                self.put(self.image(f.thumb), (x - wide / 2, y - n / 2, x + wide / 2, y + n / 2), clip, [0, 0, 0, 1, 1, 0, 1, 1], list(f.knob.colour.values()), alpha)
+                self.put(self.image(thumb), (x - wide / 2, y - n / 2, x + wide / 2, y + n / 2), clip, [0, 0, 0, 1, 1, 0, 1, 1], list(f.knob.colour.values()), alpha)
             else:
-                self.cut(f.thumb, (x - n / 2, y - n / 2, x + n / 2, y + n / 2), clip, alpha=alpha)
+                self.cut(thumb, (x - n / 2, y - n / 2, x + n / 2, y + n / 2), clip, alpha=alpha)
 
     def paint(self, screen):
         self.screen = screen
@@ -252,10 +259,14 @@ class Shot:
                 continue
             owner = f.parent if region else f
             things.append((how[2], owner.level, 1 + LAYERS.index(f.layer or "ARTWORK") if region else 0, f.kind == "FontString", i, f, how))
+            if f.checked and f.tick:                       # (over the box's own pieces)
+                things.append((how[2], owner.level, 1 + LAYERS.index("ARTWORK"), False, i, ("tick", f), how))
         failed = []
         for *_, f, (alpha, clip, _) in sorted(things, key=lambda t: t[:5]):
             try:
-                if f.kind == "FontString":
+                if isinstance(f, tuple):
+                    self.cut(f[1].tick, self.rect(f[1]), clip, alpha=alpha)
+                elif f.kind == "FontString":
                     self.write(f, clip, alpha)
                 elif f.kind != "Texture":
                     self.frame(f, clip, alpha)
