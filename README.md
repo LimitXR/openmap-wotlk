@@ -8,16 +8,17 @@ The addon's ZIP, 153 MB. [How to install it](#install) · [All releases](https:/
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
-The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support.
+The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support: it's a backport of OpenMap, with features of its own.
 
-> **Work in progress (0.3.5).** Kalimdor, the Eastern Kingdoms and Outland work from the whole map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet.
+> **Work in progress (0.3.6).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
 
 ## What it does
 
 - **One seamless map.** Drag to move, wheel to zoom toward the cursor. Click a zone to go into it, right-click to go back out, middle-click to find yourself.
-- **Outland too.** Its seven zones and Shattrath joined on Blizzard's starry void. Right-click with the whole world in view for the game's cosmic map, and pick Azeroth or Outland.
+- **Northrend too.** Its zones joined on Azeroth's sea, with Dalaran in its place over Crystalsong Forest.
+- **And Outland.** Its seven zones and Shattrath joined on Blizzard's starry void. Right-click with the whole world in view for the game's cosmic map, and pick Azeroth or Outland.
 - **The game's own terrain up close.** Its images come in over the painted map, so you see the roads, trees and buildings.
-- **Cities in place.** Their maps appear as you get closer, then give way to the terrain. Ironforge, the Undercity and the Exodar show the game's pictures from inside.
+- **Cities in place.** Their maps appear as you get closer, then give way to the terrain. Ironforge, the Undercity and the Exodar show the game's pictures from inside, and Dalaran its own from above.
 - **Zones that join up.** Neighbouring zones fade into each other. Ground the game never finished is covered with mountains painted in the colours of the land round it.
 - **3.3.5a's own world.** The zones, cities and coasts are where this client has them, the draenei and blood elf lands included.
 - **Place names, if you want them.** Readable up close, in the zones and the cities. Off until you turn them on in the menu.
@@ -30,7 +31,7 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet: Northrend up close, flight paths, caves and map pins. In battlegrounds and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet: flight paths, caves and map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 

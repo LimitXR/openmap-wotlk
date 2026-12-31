@@ -15,7 +15,7 @@ import sys
 from lupa.lua51 import LuaRuntime
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ZONES = [os.path.join(REPO, "wotlk", "OpenMap", "Data", n + ".lua") for n in ("Zones", "Outland")]
+ZONES = [os.path.join(REPO, "wotlk", "OpenMap", "Data", n + ".lua") for n in ("Zones", "Outland", "Northrend")]
 OUT = os.path.join(REPO, "wotlk", "OpenMap_Places")
 WANDER = 6                                  # past so many places in a zone, it's one who walks about: one place
 

@@ -93,9 +93,9 @@ def compose(shape, spots, boxes, pictures):
     return rgb, there
 
 
-def finish(rgb, there):
+def finish(rgb, there, lit=LIGHT):
     """lit, in the terrain's tones, and with a shade round the rooms so they stand off the ground over them"""
-    rgb = np.clip(rgb * LIGHT, 0, 1)
+    rgb = np.clip(rgb * lit, 0, 1)
     light = rgb @ np.array((0.3, 0.59, 0.11), np.float32)
     rgb = (rgb * (1 - GREY) + light[..., None] * GREY) * np.array(WARM, np.float32)
     shade = np.clip(ndimage.gaussian_filter(ndimage.maximum_filter(there, SHADE_PX), SHADE_PX / 2), 0, 1) * SHADE
@@ -103,11 +103,13 @@ def finish(rgb, there):
     return np.dstack([rgb * (there / np.maximum(alpha, 1e-3))[..., None], alpha])
 
 
-def picture(client, listed, city, rect):
-    name, part, building = CITIES[city]
+def look(client, listed, building, rect, plane, moved=(0, 0)):
+    """a building's rooms as they lie on a map. building: its game map and its file; rect: the map's, on the plane; plane: where the game
+    map's middle is on it, and what a yard west and a yard north move there; moved: yards north and west it's drawn from where it is"""
+    name, building = building
     path = "World\\wmo\\%s.wmo" % building
-    boxes = rooms(client.read(path))[1]
-    for col, row in minimap.names(listed)[name]:
+    whole, boxes = rooms(client.read(path))
+    for col, row in minimap.names(listed)[name.lower()]:
         try:
             found = stands(client.read("World\\Maps\\%s\\%s_%d_%d.adt" % (name, name, col, row)), path)
         except wow.Missing:
@@ -117,20 +119,26 @@ def picture(client, listed, city, rect):
     else:
         raise RuntimeError("the terrain has no " + building)
     north, west, angle = turned(*found[:2])
-    if name == "expansion01":
-        more = extract.listed()["moved"][str(part)]
-        north, west = north + more[0], west + more[1]
     left, top, right, bottom = rect
     x, y = np.meshgrid(left + (np.arange(WIDE) + 0.5) / WIDE * (right - left), top + (np.arange(HIGH) + 0.5) / HIGH * (bottom - top))
-    x0, y0 = extract.to_plane(part, 0, 0)
-    a = (y - y0) / (extract.to_plane(part, 0, 1)[1] - y0) - north
-    b = (x - x0) / (extract.to_plane(part, 1, 0)[0] - x0) - west
+    a = (y - plane[1]) / plane[3] - north - moved[0]
+    b = (x - plane[0]) / plane[2] - west - moved[1]
     spots = a * math.cos(angle) + b * math.sin(angle), b * math.cos(angle) - a * math.sin(angle)
     pictures = {}
     for m in re.finditer(r"(?im)^WMO\\%s_(\d+)_(\d+)_(\d+)\.blp\t(\S+)" % re.escape(building), listed):
         with Image.open(io.BytesIO(client.read("textures\\Minimap\\" + m[4]))) as img:
             pictures.setdefault(int(m[1]), {})[int(m[2]), int(m[3])] = np.asarray(img.convert("RGBA")).astype(np.float32) / 255
+    if len(boxes) in pictures:                           # (one of all of it from outside: Dalaran, under the sky)
+        return finish(*compose((HIGH, WIDE), spots, [*boxes, whole], {len(boxes): pictures[len(boxes)]}), 1)
     return finish(*compose((HIGH, WIDE), spots, boxes, pictures))
+
+
+def picture(client, listed, city, rect):
+    name, part, building = CITIES[city]
+    x0, y0 = extract.to_plane(part, 0, 0)
+    plane = x0, y0, extract.to_plane(part, 1, 0)[0] - x0, extract.to_plane(part, 0, 1)[1] - y0
+    moved = extract.listed()["moved"][str(part)][:2] if name == "expansion01" else (0, 0)
+    return look(client, listed, (name, building), rect, plane, moved)
 
 
 def run(folder):

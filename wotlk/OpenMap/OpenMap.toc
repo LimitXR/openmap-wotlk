@@ -1,10 +1,10 @@
 ## Interface: 30300
 ## Title: |cffe6b85cOpen|rMap
-## Notes: One seamless map of Azeroth and Outland
+## Notes: One seamless map of Azeroth, Northrend and Outland
 ## Notes-esES: Un solo mapa continuo de Azeroth y Terrallende
 ## Notes-esMX: Un solo mapa continuo de Azeroth y Terrallende
 ## Author: LimitXR, from OpenMap by the OpenMap contributors
-## Version: 0.3.5
+## Version: 0.3.6
 ## X-Category: Map
 ## X-License: MIT (code); map art is Blizzard's
 ## X-Website: https://github.com/LimitXR/openmap-wotlk
@@ -28,6 +28,7 @@ Data\Places.lua
 Data\Points.lua
 Data\Dungeons.lua
 Data\Outland.lua
+Data\Northrend.lua
 Map\Geometry.lua
 Map\View.lua
 Map\Position.lua

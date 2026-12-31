@@ -87,7 +87,7 @@ def continents(client, names=None):
 def unlisted(client, names=None):
     """open-world maps zones.json says nothing about"""
     names = names or listed()
-    known = set(names["placed"]) | set(names["excluded"]) | set(names["continents"]) | set(names.get("outland", ())) | {"Expansion01"}
+    known = set(names["placed"]) | set(names["excluded"]) | set(names["continents"]) | set(names.get("outland", ())) | set(names.get("northrend", ())) | {"Expansion01", "Northrend"}
     return [r.text(3) for r in client.dbc("WorldMapArea") if r.int(1) in OPEN_WORLD and r.text(3) not in known]
 
 

@@ -36,6 +36,9 @@ CITIES = {
                   ("The Apothecarium", 530, 387), ("Rogues' Quarter", 800, 387)),
     "TheExodar": (("The Crystal Hall", 361, 200), ("Seat of the Naaru", 581, 279), ("The Vault of Lights", 367, 444), ("Traders' Tier", 591, 533)),
     "ShattrathCity": (("Terrace of Light", 556, 263), ("Aldor Rise", 255, 240), ("Lower City", 701, 195), ("Scryer's Tier", 414, 461)),
+    "Dalaran": (("Antonidas\nMemorial", 454, 126), ("Magus\nCommerce\nExchange", 420, 231), ("Sunreaver's\nSanctuary", 582, 175), ("Krasus'\nLanding", 728, 275),
+                ("The\nViolet Citadel", 236, 305), ("Runeweaver\nSquare", 498, 339), ("The\nEventide", 490, 436), ("The\nSilver Enclave", 351, 445),
+                ("The\nViolet Hold", 678, 459)),
 }
 
 
@@ -110,7 +113,7 @@ def run(folder, data=bake.DATA):
         zones = extract.placed(client)
         places = of_zones(client, zones)
     here = {z.name for z in zones}
-    for city in here & set(CITIES):                      # (Shattrath's are outland.py's)
+    for city in here & set(CITIES):                      # (Shattrath's are outland.py's, Dalaran's northrend.py's)
         names = CITIES[city]
         places[city] = [(name.replace("\n", " "), x, y, None) for name, x, y in names]
     with open(os.path.join(data, "Places.lua"), "w", encoding="utf-8", newline="\n") as f:

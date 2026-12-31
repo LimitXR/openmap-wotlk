@@ -75,7 +75,7 @@ Info.cursor.pill:SetPoint("RIGHT", Info.player.pill, "LEFT", -6, 0)
 --------------------------------------------------------------------------------
 local CONTINENTS = { "Kalimdor", "Azeroth" }
 local function Continent(x, y)
-	-- (Northrend: its map isn't on this one yet, only its place, world.py's; Kalimdor's square reaches under it)
+	-- (Northrend first: Kalimdor's square reaches under it, and its own past its coasts)
 	if y < 230 and x > 358 and x < 642 then return "Northrend", (select(4, GetMapContinents())) end
 	for i, name in ipairs(CONTINENTS) do
 		local x0, y0, x1, y1 = ns.Geometry.Rect(name)

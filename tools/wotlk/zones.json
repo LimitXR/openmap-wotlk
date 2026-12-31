@@ -79,20 +79,21 @@
     "Netherstorm": 1953,
     "ShattrathCity": 1955
   },
+  "northrend": {
+    "BoreanTundra": 114,
+    "Dragonblight": 115,
+    "GrizzlyHills": 116,
+    "HowlingFjord": 117,
+    "IcecrownGlacier": 118,
+    "SholazarBasin": 119,
+    "TheStormPeaks": 120,
+    "ZulDrak": 121,
+    "LakeWintergrasp": 123,
+    "Dalaran": 125,
+    "CrystalsongForest": 127,
+    "HrothgarsLanding": 170
+  },
   "excluded": {
-    "Northrend": "Northrend's continent map: stage 3",
-    "BoreanTundra": "Northrend: stage 3",
-    "Dragonblight": "Northrend: stage 3",
-    "GrizzlyHills": "Northrend: stage 3",
-    "HowlingFjord": "Northrend: stage 3",
-    "IcecrownGlacier": "Northrend: stage 3",
-    "SholazarBasin": "Northrend: stage 3",
-    "TheStormPeaks": "Northrend: stage 3",
-    "ZulDrak": "Northrend: stage 3",
-    "LakeWintergrasp": "Northrend: stage 3",
-    "CrystalsongForest": "Northrend: stage 3",
-    "HrothgarsLanding": "Northrend: stage 3",
-    "Dalaran": "Northrend: stage 3 (floors, and no bounds in WorldMapArea)",
     "ScarletEnclave": "a game map of its own (609): Blizzard's map opens there"
   }
 }

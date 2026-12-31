@@ -9,7 +9,7 @@ local Position = {}
 ns.Position = Position
 
 local SWITCH_EVERY = 1       -- seconds between looks for the player that have to select another map
-local CONTINENTS = { 1, 2, 3 }  -- Kalimdor, the Eastern Kingdoms and Outland, in the client's order
+local CONTINENTS = { 1, 2, 3, 4 }  -- Kalimdor, the Eastern Kingdoms, Outland and Northrend, in the client's order
 
 local index = {}             -- map name -> its continent and its place in the client's list
 local home                   -- the map of where the player is
@@ -42,7 +42,7 @@ end
 local function Look(unit, get)
 	local mx, my = (get or GetPlayerMapPosition)(unit)
 	if not mx or (mx == 0 and my == 0) then return nil end
-	return ns.Geometry.FromZone(GetMapInfo(), mx, my)
+	return ns.Geometry.FromZone(GetMapInfo(), mx, my, GetCurrentMapDungeonLevel())
 end
 
 -- the map of where the player is (GetMapInfo's name); nil until it can be looked up
@@ -56,7 +56,7 @@ function Position.Home()
 	return home
 end
 
--- true where the stitched map shows the player: Azeroth's two continents and Outland, not in an instance
+-- true where the stitched map shows the player: any of the continents, not in an instance
 function Position.InWorld()
 	return not IsInInstance() and ns.Geometry.Rect(Position.Home()) ~= nil
 end

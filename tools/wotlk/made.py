@@ -95,7 +95,8 @@ def parse(data):
         if name == b"KNCM":
             head = at + 8
             _, x, y, n, doodads = struct.unpack_from("<5I", data, head)
-            area[y, x], buildings = struct.unpack_from("<2I", data, head + 0x34)
+            zone, buildings = struct.unpack_from("<2I", data, head + 0x34)
+            area[y, x] = zone if zone < 1 << 16 else 0     # (some of Northrend's hold rubbish)
             layers[y, x], things[y, x] = n, doodads + buildings
             start = at + struct.unpack_from("<I", data, head + 0x14)[0]
             if data[start:start + 4] != b"TVCM":

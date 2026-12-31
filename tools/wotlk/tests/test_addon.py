@@ -112,10 +112,7 @@ class Position(wow.Game):
         self.assertTrue(x0 < x < x1 and y0 < y < y1)
         self.assertTrue(self.ns.Position.InWorld())
 
-    def test_no_player_in_northrend_or_an_instance(self):
-        self.start("T.where = { c = 4, z = 1 }; local p = T.units.player; p.file, p.c = 'Dragonblight', 4")
-        self.assertIsNone(self.ns.Position.Player(True))
-        self.assertFalse(self.ns.Position.InWorld())
+    def test_no_player_in_an_instance(self):                        # (Northrend: test_northrend.py)
         self.start("T.instance = true; T.where = { file = 'Stratholme' }; T.units.player.file = 'Stratholme'")
         self.assertIsNone(self.ns.Position.Player(True))
         self.assertFalse(self.ns.Position.InWorld())
@@ -183,7 +180,7 @@ class Position(wow.Game):
         for _ in range(10):
             self.tick()
             self.assertEqual(self.T.SelectedFile(), "Elwynn")
-        self.assertEqual(seen, ["AzuremystIsle", "Barrens", "Durotar", "Ogrimmar", "Elwynn", "EversongWoods", "SilvermoonCity", "Stormwind", "Westfall", "Hellfire"])
+        self.assertEqual(seen, ["AzuremystIsle", "Barrens", "Durotar", "Ogrimmar", "Elwynn", "EversongWoods", "SilvermoonCity", "Stormwind", "Westfall", "Hellfire", "Dragonblight"])
         self.assertEqual(self.ns.Geometry.Name("Ogrimmar"), "Orgrimmar")
 
     def test_scan_restores_after_an_error(self):
@@ -284,7 +281,7 @@ class Opening(wow.Game):
 
     def test_the_key_is_blizzards_elsewhere(self):
         for before in ("T.instance = 'pvp'; T.where = { file = 'WarsongGulch' }", "T.instance = true; T.where = { file = 'ScarletEnclave' }",
-                       "T.where = { c = 4, z = 1 }", "T.where = { file = 'ScarletEnclave' }"):
+                       "T.where = { file = 'ScarletEnclave' }"):
             self.start(before)
             self.assertEqual(self.bound(), {}, before)
             self.g.OpenMap_Toggle()                 # (still OpenMap's if it couldn't be given back in combat)
@@ -294,12 +291,13 @@ class Opening(wow.Game):
 
     def test_the_key_follows_the_player(self):
         self.start()
-        self.do("T.where = { c = 4, z = 1 }")
+        self.do("T.where = { file = 'ScarletEnclave' }")
         self.T.Fire("ZONE_CHANGED_NEW_AREA")
         self.assertEqual(self.bound(), {})
-        self.do("T.where = { c = 3, z = 1 }")
-        self.T.Fire("ZONE_CHANGED_NEW_AREA")
-        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
+        for continent in (3, 4):
+            self.do("T.where = { c = %d, z = 1 }" % continent)
+            self.T.Fire("ZONE_CHANGED_NEW_AREA")
+            self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
         self.do("T.where = { c = 1, z = 3 }")
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
@@ -460,7 +458,7 @@ class PeopleOnTheMap(wow.Game):
         self.do("T.sel = { c = 1, z = 3 }; WorldMapFrame:Show()")
         self.tick(2)
         self.assertTrue(self.ns.Units.arrow.shown)                  # Blizzard's map is on another zone: the last place stands
-        self.do("WorldMapFrame:Hide(); T.where = { c = 4, z = 1 }; T.units.player.file = 'Dragonblight'; T.units.player.c = 4")
+        self.do("WorldMapFrame:Hide(); T.where = { file = 'ScarletEnclave' }; T.units.player.file = 'ScarletEnclave'; T.units.player.c = nil")
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.tick(2)
         self.assertFalse(self.ns.Units.arrow.shown)

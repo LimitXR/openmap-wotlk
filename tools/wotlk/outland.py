@@ -423,6 +423,73 @@ def shares(own, mine):
     return {key: 1 - (1 - DARK * (1 - past) * mine) ** (a / total) for key, a in own.items()}
 
 
+def fogs(world, arts, mine, blank, px, folders, write):
+    """each explored piece's darkness, and the zone's own blank map there: the rows of the table"""
+    shape = blank.shape[:2]
+    fog = []
+    for z in world.zones:
+        entries, own = [], arts[z.name][2]
+        if not own:                                      # (none to explore: its map is never dark)
+            continue
+        theirs = back(*mine[world.zones.index(z)], z.rect, world, px)
+        dims = shares(own, theirs)
+        kx, ky = (z.rect[2] - z.rect[0]) / W, (z.rect[3] - z.rect[1]) / H
+        for n, (key, alpha) in enumerate(dims.items(), 1):
+            w, h, x, y = map(int, key.split(":"))
+            file = "%s_%d" % (z.name, n)
+            size = [min(256, 2 ** math.ceil(math.log2(max(16, v)))) for v in (w, h)]
+            def cut(a):  # noqa: E306
+                whole_ = np.zeros((h, w), np.float32)
+                part = a[y:y + h, x:x + w]
+                whole_[:part.shape[0], :part.shape[1]] = part
+                return np.asarray(Image.fromarray(whole_).resize(size, Image.BILINEAR))
+            shade = np.full((size[1], size[0], 4), 255, np.uint8)
+            shade[..., 3] = np.round(np.clip(cut(alpha), 0, 1) * 255)
+            shade = np.asarray(Image.fromarray(shade).resize([max(16, v // 2) for v in size], Image.BOX))      # (it's soft)
+            write(os.path.join(folders["Fog"], file + ".blp"), shade)
+            l, t = (z.rect[0] - world.rect[0] + x * kx) * px, (z.rect[1] - world.rect[1] + y * ky) * px
+            box = [int(round(v)) for v in (l, t, l + w * kx * px, t + h * ky * px)]
+            b = np.zeros((box[3] - box[1], box[2] - box[0], 3), np.float32)
+            part = blank[max(0, box[1]):box[3], max(0, box[0]):box[2]]
+            b[max(0, -box[1]):, max(0, -box[0]):][:part.shape[0], :part.shape[1]] = part
+            rgba = np.zeros((size[1], size[0], 4), np.float32)
+            rgba[..., :3] = np.asarray(Image.fromarray(np.round(b * 255).astype(np.uint8)).resize(size, Image.LANCZOS)) / 255
+            rgba[..., 3] = np.clip(cut(own[key]) * 1.6, 0, 1) * cut(theirs)
+            write(os.path.join(folders["Bare"], file + ".blp"), bake.filled(rgba * 255))
+            entries.append('["%s"] = { "%s", 1, 1 }' % (key, file))
+        # the rest of it, round its pieces
+        spot, share = mine[world.zones.index(z)]
+        there_ = np.zeros(shape, np.float32)
+        there_[spot] = share
+        ys, xs = np.nonzero(there_ > 0.02)
+        t, b, l, r = max(0, ys.min() - 20), min(shape[0], ys.max() + 21), max(0, xs.min() - 20), min(shape[1], xs.max() + 21)
+        box, dark = lay(1 - np.prod([1 - a for a in dims.values()], axis=0)[..., None], z.rect, world, px, shape)
+        there = np.zeros(shape, np.float32)
+        there[box] = dark[..., 0]
+        want = there_[t:b, l:r] * DARK
+        rest = np.clip(1 - (1 - want) / np.maximum(1 - there[t:b, l:r], 1e-3), 0, 1)
+        shade = np.full((512, 512, 4), 255, np.uint8)
+        shade[..., 3] = np.round(np.asarray(Image.fromarray(rest.astype(np.float32)).resize((512, 512), Image.BOX)) * 255)
+        write(os.path.join(folders["Fog"], z.name + "_border.blp"), shade)
+        edges = world.rect[0] + l / px, world.rect[1] + t / px, world.rect[0] + r / px, world.rect[1] + b / px
+        entries.insert(0, 'border = { "%s_border", %s }' % (z.name, numbers(edges)))
+        fog.append((z.name, entries))
+    return fog
+
+
+def cities(client, folders, write):
+    """the city's map, and that without its names; what's kept of it (0..1)"""
+    city = np.asarray(extract._canvas(client, CITY).convert("RGB")).astype(np.float32) / 255
+    kept_of = banners.city_cut([PLAN, TITLE])
+    for f, rgb in (("Cities", city), ("Plain", places.unlettered(city, places.CITIES[CITY]))):
+        sheet = np.zeros((768, 1024, 4), np.uint8)
+        sheet[:H, :W] = np.round(np.dstack([rgb, kept_of]) * 255).astype(np.uint8)
+        for n in range(12):
+            y, x = n // 4 * 256, n % 4 * 256
+            write(os.path.join(folders[f], "%s_%d.blp" % (CITY, n + 1)), sheet[y:y + 256, x:x + 256])
+    return kept_of
+
+
 # ---------------------------------------------------------------- the tables
 
 def merged(name, rows):
@@ -506,61 +573,8 @@ def run(folder, work, media=os.path.join(bake.MEDIA, "Outland"), data=bake.DATA)
         ink = np.clip(1 - np.abs(inner - 0.6) / 0.3, 0, 1)[..., None] * 0.55
         tiles.append(("shore", PX, split(np.dstack([empty * (1 - ink), over]), PX, (LEFT, TOP), folders["Shore"], write)))
 
-        fog = []
-        for z in world.zones:
-            entries, own = [], arts[z.name][2]
-            theirs = back(*mine[world.zones.index(z)], z.rect, world, PX)
-            dims = shares(own, theirs)
-            kx, ky = (z.rect[2] - z.rect[0]) / W, (z.rect[3] - z.rect[1]) / H
-            for n, (key, alpha) in enumerate(dims.items(), 1):
-                w, h, x, y = map(int, key.split(":"))
-                file = "%s_%d" % (z.name, n)
-                size = [min(256, 2 ** math.ceil(math.log2(max(16, v)))) for v in (w, h)]
-                def cut(a):  # noqa: E306
-                    whole_ = np.zeros((h, w), np.float32)
-                    part = a[y:y + h, x:x + w]
-                    whole_[:part.shape[0], :part.shape[1]] = part
-                    return np.asarray(Image.fromarray(whole_).resize(size, Image.BILINEAR))
-                shade = np.full((size[1], size[0], 4), 255, np.uint8)
-                shade[..., 3] = np.round(np.clip(cut(alpha), 0, 1) * 255)
-                shade = np.asarray(Image.fromarray(shade).resize([max(16, v // 2) for v in size], Image.BOX))      # (it's soft)
-                write(os.path.join(folders["Fog"], file + ".blp"), shade)
-                l, t = (z.rect[0] - world.rect[0] + x * kx) * PX, (z.rect[1] - world.rect[1] + y * ky) * PX
-                box = [int(round(v)) for v in (l, t, l + w * kx * PX, t + h * ky * PX)]
-                b = np.zeros((box[3] - box[1], box[2] - box[0], 3), np.float32)
-                part = blank[max(0, box[1]):box[3], max(0, box[0]):box[2]]
-                b[max(0, -box[1]):, max(0, -box[0]):][:part.shape[0], :part.shape[1]] = part
-                rgba = np.zeros((size[1], size[0], 4), np.float32)
-                rgba[..., :3] = np.asarray(Image.fromarray(np.round(b * 255).astype(np.uint8)).resize(size, Image.LANCZOS)) / 255
-                rgba[..., 3] = np.clip(cut(own[key]) * 1.6, 0, 1) * cut(theirs)
-                write(os.path.join(folders["Bare"], file + ".blp"), bake.filled(rgba * 255))
-                entries.append('["%s"] = { "%s", 1, 1 }' % (key, file))
-            # the rest of it, round its pieces
-            spot, share = mine[world.zones.index(z)]
-            there_ = np.zeros(shape, np.float32)
-            there_[spot] = share
-            ys, xs = np.nonzero(there_ > 0.02)
-            t, b, l, r = max(0, ys.min() - 20), min(shape[0], ys.max() + 21), max(0, xs.min() - 20), min(shape[1], xs.max() + 21)
-            box, dark = lay(1 - np.prod([1 - a for a in dims.values()], axis=0)[..., None], z.rect, world, PX, shape)
-            there = np.zeros(shape, np.float32)
-            there[box] = dark[..., 0]
-            want = there_[t:b, l:r] * DARK
-            rest = np.clip(1 - (1 - want) / np.maximum(1 - there[t:b, l:r], 1e-3), 0, 1)
-            shade = np.full((512, 512, 4), 255, np.uint8)
-            shade[..., 3] = np.round(np.asarray(Image.fromarray(rest.astype(np.float32)).resize((512, 512), Image.BOX)) * 255)
-            write(os.path.join(folders["Fog"], z.name + "_border.blp"), shade)
-            edges = LEFT + l / PX, TOP + t / PX, LEFT + r / PX, TOP + b / PX
-            entries.insert(0, 'border = { "%s_border", %s }' % (z.name, numbers(edges)))
-            fog.append((z.name, entries))
-
-        city = np.asarray(extract._canvas(client, CITY).convert("RGB")).astype(np.float32) / 255
-        kept_of = banners.city_cut([PLAN, TITLE])
-        for f, rgb in (("Cities", city), ("Plain", places.unlettered(city, places.CITIES[CITY]))):
-            sheet = np.zeros((768, 1024, 4), np.uint8)
-            sheet[:H, :W] = np.round(np.dstack([rgb, kept_of]) * 255).astype(np.uint8)
-            for n in range(12):
-                y, x = n // 4 * 256, n % 4 * 256
-                write(os.path.join(folders[f], "%s_%d.blp" % (CITY, n + 1)), sheet[y:y + 256, x:x + 256])
+        fog = fogs(world, arts, mine, blank, PX, folders, write)
+        kept_of = cities(client, folders, write)
 
         step = bake.OWNER_STEP * PX
         ids = np.array([z.id for z in world.zones])

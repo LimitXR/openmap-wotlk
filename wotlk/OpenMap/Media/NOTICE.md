@@ -21,6 +21,11 @@ and `bake.py` write the images.
   client has them and cut along the edge of the land in the game's own pictures (`textures\Minimap`), on that map's void. Where a
   zone's map stops short of that edge, the tone of the land next to it goes on. `Shore/`: that void alone, for over the terrain's black one. `Cities/`,
   `Plain/`: Shattrath's map, cut down to the city. `Fog/`, `Bare/`: as below.
+- `Northrend/`: Northrend's zones, by `northrend.py`, in folders as those above. `Tiles/`: their maps joined where the client has
+  them, each on the land its terrain files give it, and cut along the coast those have, on Azeroth's sea. Names lettered across a
+  border or the coast are carried over it from their own map, and the torn frames of the maps are mended in the tone of the land next to them.
+  `Shore/`: the sea alone, for over the terrain. `Cities/`, `Plain/`: Dalaran's map, cut down to the city. `Inside/`: the game's
+  own minimap picture of the city from above. `Fog/`, `Bare/`: as below.
 - `Names/`: the names of the continents, Outland and the seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
   in English and Spanish.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.

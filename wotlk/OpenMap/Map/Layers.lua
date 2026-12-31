@@ -29,9 +29,10 @@ local STAIN_PX = 256                         -- ... and the least it's drawn at:
 
 local left, waiting, gen = 0, false, 0
 local place = "azeroth"                      -- the world on show, and what's put before its pictures' names
-local ELSE = 1e6                             -- ... and added to its tiles' numbers, which start again in each
+local ELSE = { outland = 1e6, north = 2e6, northShore = 2e6 }      -- ... and added to its tiles' numbers, which start again in each
 local PREFIX = { azeroth = MEDIA, outland = MEDIA .. "Outland\\" }
-local function Of(rect, i) return PREFIX[ns.Geometry.WorldAt(rect[i])] end
+-- where a zone's or city's pictures are, of its row in the tables
+local function Of(rect, i) return rect.north and MEDIA .. "Northrend\\" or PREFIX[ns.Geometry.WorldAt(rect[i])] end
 
 --------------------------------------------------------------------------------
 -- a sheet: one layer's textures, made as they're needed; those not used by a drawing are hidden
@@ -119,6 +120,8 @@ end
 -- the layers
 --------------------------------------------------------------------------------
 local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, inside, cities, banners, names
+-- (Northrend's lie on Azeroth's sea, over its own)
+ns.Tiles.north, ns.Tiles.northShore = ns.Northrend.tiles.near, ns.Northrend.tiles.shore
 local tiles, listed = { azeroth = ns.Tiles, outland = ns.Outland.tiles }, { azeroth = {}, outland = {} }
 
 function Layers.Create(canvas)
@@ -185,13 +188,13 @@ local function InView(kind, x0, y0, x1, y1, fn)
 	end
 end
 
-local FOLDERS = { world = "World", lands = "Lands", far = "Far", near = "Tiles", shore = "Shore" }
+local FOLDERS = { world = "World", lands = "Lands", far = "Far", near = "Tiles", shore = "Shore", north = "Northrend\\Tiles", northShore = "Northrend\\Shore" }
 
 -- draws a kind's tiles in view; how many are still to come
 local function DrawKind(view, kind, sheet, alpha, x0, y0, x1, y1)
 	if not tiles[place][kind] then return 0 end      -- (Outland's own map is all there's under it)
 	local size, missing = tiles[place][kind].size, 0
-	local folder, more = PREFIX[place] .. FOLDERS[kind] .. "\\", place == "outland" and ELSE or 0
+	local folder, more = PREFIX[place] .. FOLDERS[kind] .. "\\", ELSE[place] or ELSE[kind] or 0
 	InView(kind, x0, y0, x1, y1, function(key, i, j)
 		key = key + more
 		local tex = sheet:Get(key, folder .. i .. "_" .. j, 4)
@@ -227,7 +230,11 @@ local stained = false
 local function DrawNear(view, x0, y0, x1, y1)
 	if not tiles[place].far then return end           -- (they're in already)
 	local missing = 0
-	if view.scale >= NEAR_FROM then missing = DrawKind(view, "near", near, 1, x0 - AHEAD, y0 - AHEAD, x1 + AHEAD, y1 + AHEAD) end
+	if view.scale >= NEAR_FROM then
+		for _, kind in ipairs({ "near", "north" }) do
+			missing = missing + DrawKind(view, kind, near, 1, x0 - AHEAD, y0 - AHEAD, x1 + AHEAD, y1 + AHEAD)
+		end
+	end
 	stained = missing == 0 or stained and missing <= 2
 	if stained then DrawStain(view, x0, y0, x1, y1) end
 end
@@ -365,7 +372,9 @@ function Layers.Draw(view)
 	ns.Terrain.Draw(view, under, underGrey, over, overGrey)
 	-- (it's in the terrain's colours: it comes in with it, though sooner, as the terrain's own sea is under it)
 	local mix = ns.Terrain.Mix(Times(view))
-	if mix > 0 then DrawKind(view, "shore", shore, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
+	if mix > 0 then
+		for _, kind in ipairs({ "shore", "northShore" }) do DrawKind(view, kind, shore, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
+	end
 	DrawCities(view, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
 	ns.Names.Draw(view, Times(view), names)
