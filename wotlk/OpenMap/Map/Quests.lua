@@ -13,7 +13,7 @@ local Window, Look = ns.Window, ns.Look
 local PAD, TOP = 10, 34
 local WIDTH = Window.QUESTS - 2 * PAD - 12
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local INK, FADED = { 0.16, 0.09, 0.03 }, { 0.36, 0.27, 0.16 }        -- the page's writing, and that of what's done
+local INK, FADED = { 0.17, 0.10, 0.04 }, { 0.33, 0.22, 0.11 }        -- the page's writing, and that of what's done
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local panel = CreateFrame("Frame", nil, Window.frame)
@@ -43,10 +43,16 @@ grain:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizont
 grain:SetVertexColor(0.3, 0.26, 0.23, 0.4)
 grain:SetPoint("TOPLEFT", well, "TOPLEFT", 4, -4)
 grain:SetPoint("BOTTOMRIGHT", well, "BOTTOMRIGHT", -4, 4)
+-- the page's: an even tan, with a little of the game's parchment over it
 local paper = well:CreateTexture(nil, "ARTWORK")
-paper:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment")
-paper:SetTexCoord(0.05, 0.95, 0.03, 0.97)
+paper:SetTexture(WHITE)
+paper:SetVertexColor(0.80, 0.66, 0.45)
 paper:SetAllPoints(grain)
+local fibres = well:CreateTexture(nil, "OVERLAY")
+fibres:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment")
+fibres:SetTexCoord(0.15, 0.85, 0.12, 0.88)
+fibres:SetVertexColor(1, 0.95, 0.85, 0.4)
+fibres:SetAllPoints(grain)
 local edge = Sheet("ARTWORK", WHITE, 0, 0, 0, 0.8)
 edge:SetWidth(2)
 edge:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
@@ -54,7 +60,7 @@ edge:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
 
 local find = CreateFrame("EditBox", "OpenMapQuestSearch", panel, "InputBoxTemplate")
 Quests.find = find
-Look.Size(find, 146, 20)
+Look.Size(find, 166, 20)
 find:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 6, -6)
 find:SetAutoFocus(false)
 local hint = Look.Text(find, "GameFontDisable", L["Search quests..."])
@@ -176,6 +182,17 @@ local function Click(row, button)
 	Quests.Fill()
 end
 
+local function TrackBox(parent)
+	local box = CreateFrame("CheckButton", nil, parent)
+	Look.Size(box, 16)
+	box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+	box:SetBackdropColor(0.09, 0.07, 0.055, 1)
+	box:SetBackdropBorderColor(0.52, 0.38, 0.25, 1)
+	box:SetCheckedTexture(CHECK)
+	box:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
+	return box
+end
+
 local function Row(i)
 	local row = CreateFrame("Button", nil, list.body)
 	row:SetWidth(WIDTH)
@@ -202,14 +219,8 @@ local function Row(i)
 	row.text = Look.Text(row, "GameFontHighlight")
 	row.tag = Look.Text(row, "GameFontHighlight")
 	row.tag:SetJustifyH("RIGHT")
-	row.box = CreateFrame("CheckButton", nil, row)
-	Look.Size(row.box, 16)
+	row.box = TrackBox(row)
 	row.box:SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -3)
-	row.box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	row.box:SetBackdropColor(0.09, 0.07, 0.055, 1)
-	row.box:SetBackdropBorderColor(0.52, 0.38, 0.25, 1)
-	row.box:SetCheckedTexture(CHECK)
-	row.box:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
 	row.box:SetScript("OnClick", function()
 		Track(row.line.index)
 		Quests.Fill()
@@ -296,7 +307,7 @@ local WIDE = WIDTH - 10
 local texts, items = {}, {}
 local under = page.body:CreateTexture(nil, "ARTWORK")      -- the rule under its title
 under:SetTexture(WHITE)
-under:SetVertexColor(0.3, 0.17, 0.07, 0.6)
+under:SetVertexColor(0.3, 0.17, 0.07, 0.8)
 Look.Size(under, WIDE, 1)
 Quests.texts, Quests.items = texts, items
 
@@ -323,14 +334,19 @@ end
 
 local function Item(i)
 	local b = CreateFrame("Button", nil, page.body)
-	Look.Size(b, WIDE, 32)
+	Look.Size(b, WIDE, 34)
+	-- (its name on a dark plate, for its quality's colour to be read)
+	b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+	b:SetBackdropColor(0.10, 0.07, 0.045, 0.88)
+	b:SetBackdropBorderColor(0.45, 0.30, 0.17, 1)
+	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	b.icon = Look.Framed(b, 28)
-	b.icon.slot:SetPoint("LEFT", b, "LEFT", 2, 0)
+	b.icon.slot:SetPoint("LEFT", b, "LEFT", 3, 0)
 	b.many = Look.Text(b, "NumberFontNormalSmall")
 	b.many:SetPoint("BOTTOMRIGHT", b.icon.slot, "BOTTOMRIGHT", -1, 2)
 	b.name = Look.Text(b, "GameFontHighlightSmall")
 	b.name:SetPoint("LEFT", b.icon.slot, "RIGHT", 8, 0)
-	b.name:SetWidth(WIDE - 42)
+	b.name:SetWidth(WIDE - 46)
 	b:SetScript("OnEnter", function()
 		if not b.link then return end
 		GameTooltip:SetOwner(b, "ANCHOR_LEFT")
@@ -346,12 +362,12 @@ end
 local function FillPage(line)
 	local story = Story(line)
 	local y, t, n = 0, 0, 0
-	local function Write(font, text, ink, gap, x)
+	local function Write(size, text, ink, gap, x)
 		if text == "" then return end
 		t = t + 1
-		local fs = texts[t] or Look.Text(page.body, font)
+		local fs = texts[t] or Look.Text(page.body, "QuestFont")
 		texts[t] = fs
-		Sized(fs, font)
+		Sized(fs, "QuestFont", size)
 		fs:SetShadowOffset(0, 0)
 		fs:SetWidth(WIDE - (x or 0))
 		fs:SetText(text)
@@ -371,33 +387,33 @@ local function FillPage(line)
 			b.many:SetText(item.many > 1 and tostring(item.many) or "")
 			Sized(b.name, "GameFontHighlight", 12)
 			b.name:SetText(item.name)
-			b.name:SetTextColor(INK[1], INK[2], INK[3])
-			b.name:SetShadowOffset(0, 0)
-			y = y + 4
+			local c = ITEM_QUALITY_COLORS[item.quality or 1] or ITEM_QUALITY_COLORS[1]
+			b.name:SetTextColor(c.r, c.g, c.b)
+			y = y + 5
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", page.body, "TOPLEFT", 0, -y)
 			b:Show()
-			y = y + 32
+			y = y + 34
 		end
 	end
-	Write("QuestTitleFont", line.title, INK, 0)
-	Write("QuestFont", LEVEL .. " " .. line.level .. (line.zone and "  \226\128\162  " .. line.zone or ""), FADED, 2)
+	Write(19, line.title, INK, 0)
+	Write(13, LEVEL .. " " .. line.level .. (line.zone and "  \226\128\162  " .. line.zone or ""), FADED, 4)
 	under:SetPoint("TOPLEFT", page.body, "TOPLEFT", 0, -y - 5)
-	Write("QuestFont", story.asked, INK, 13)
+	Write(13, story.asked, INK, 14)
 	for i, goal in ipairs(Goals(line.index)) do
-		Write("QuestFontNormalSmall", "\226\128\162 " .. goal.text .. (goal.done and " (" .. COMPLETE .. ")" or ""), goal.done and FADED or INK, i == 1 and 8 or 2, 6)
+		Write(13, "\226\128\162 " .. goal.text .. (goal.done and " (" .. COMPLETE .. ")" or ""), goal.done and FADED or INK, i == 1 and 9 or 4, 6)
 	end
-	Write("QuestTitleFont", QUEST_DESCRIPTION, INK, 14)
-	Write("QuestFont", story.story, INK, 5)
+	Write(17, QUEST_DESCRIPTION, INK, 18)
+	Write(13, story.story, INK, 7)
 	if #story.choices + #story.given > 0 or story.money > 0 or story.xp > 0 then
-		Write("QuestTitleFont", QUEST_REWARDS, INK, 14)
-		if #story.choices > 0 then Write("QuestFont", REWARD_CHOICES, INK, 4) end
+		Write(17, QUEST_REWARDS, INK, 18)
+		if #story.choices > 0 then Write(13, REWARD_CHOICES, INK, 7) end
 		Row(story.choices)
 		if #story.given > 0 or story.money > 0 or story.xp > 0 then
-			Write("QuestFont", #story.choices > 0 and REWARD_ITEMS or REWARD_ITEMS_ONLY, INK, 6)
+			Write(13, #story.choices > 0 and REWARD_ITEMS or REWARD_ITEMS_ONLY, INK, 8)
 		end
-		if story.money > 0 then Write("QuestFont", GetCoinTextureString(story.money), INK, 4, 6) end
-		if story.xp > 0 then Write("QuestFont", EXPERIENCE_COLON .. " " .. story.xp, INK, 4, 6) end
+		if story.money > 0 then Write(13, GetCoinTextureString(story.money), INK, 4, 6) end
+		if story.xp > 0 then Write(13, EXPERIENCE_COLON .. " " .. story.xp, INK, 4, 6) end
 		Row(story.given)
 	end
 	for i = t + 1, #texts do texts[i]:Hide() end
@@ -411,11 +427,12 @@ local back = Window.Button(panel, BACK, function()
 end)
 Quests.back = back
 back:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -6)
-local track = Look.CheckBox(panel)
+local track = TrackBox(panel)
 Quests.track = track
-track:SetPoint("LEFT", back, "RIGHT", 6, 0)
-track.text = Look.Text(track, "GameFontNormalSmall", TRACK_QUEST_ABBREV)
-track.text:SetPoint("LEFT", track, "RIGHT", 1, 0)
+track:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 14, -8)
+track.text = Look.Text(track, "GameFontHighlight", TRACK_QUEST_ABBREV)
+track.text:SetPoint("RIGHT", track, "LEFT", -6, 0)
+track:SetHitRectInsets(-track.text:GetStringWidth() - 6, 0, 0, 0)
 track:SetScript("OnClick", function()
 	if track.index then Track(track.index) end
 	Quests.Fill()
@@ -432,7 +449,7 @@ function Quests.Fill()
 	lines = Found(all, (find:GetText() or ""):lower())
 	if not quest then open = nil end
 	for _, part in ipairs({ list, find, tally }) do Look.Show(part, not quest) end
-	for _, part in ipairs({ page, paper, back, track }) do Look.Show(part, quest) end
+	for _, part in ipairs({ page, paper, fibres, back, track }) do Look.Show(part, quest) end
 	if quest then
 		list.bar:Hide()
 		track.index = quest.index
@@ -471,20 +488,3 @@ events:RegisterEvent("QUEST_WATCH_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:SetScript("OnEvent", Stale)
 Window.OnOpened(Quests.Fill)
-
-local log = CreateFrame("Button", nil, panel)
-Quests.log = log
-Look.Size(log, 20)
-log.icon = Look.Framed(log, 18)
-log.icon.slot:SetPoint("CENTER", log, "CENTER", 0, 0)
-Look.SetIcon(log.icon, Look.Icon("INV_Misc_Book_08"))
-log:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-log:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD + 2, -6)
-log:SetScript("OnEnter", function() Look.Tip(log, "ANCHOR_LEFT", QUEST_LOG, L["The game's own, to share a quest or drop it."]) end)
-log:SetScript("OnLeave", Look.NoTip)
-log:SetScript("OnClick", function()
-	-- (its windows aren't an addon's to move in combat)
-	if InCombatLockdown() then return ns.Say(L["the quest log can't be opened or closed in combat."]) end
-	Window.Close()                           -- (it would open behind the map)
-	ShowUIPanel(QuestLogFrame)
-end)

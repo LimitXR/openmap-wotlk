@@ -740,6 +740,7 @@ class QuestList(wow.Game):
             self.assertIn(text, said)
         self.assertEqual([b.name.text_ for b in quests["items"].values() if b.shown], ["Boots", "Gloves", "Bread"])
         self.assertEqual(self.T.entry, 5)                           # (the game's own log is as it was)
+        self.assertEqual({t.font[1] for t in quests.texts.values()}, {"Fonts\\FRIZQT__.TTF"})      # (Forever's: no blackletter)
         self.script(quests["items"][2], "OnEnter")
         self.assertEqual(list(self.T.tooltip.values()), ["choice:2"])
         self.script(quests.track, "OnClick")
@@ -802,13 +803,6 @@ class QuestList(wow.Game):
         self.start(self.LOG)
         self.open()
         self.assertGreater(self.ns.Quests.list.h, 600)
-
-    def test_details_closes_the_map_it_would_be_behind(self):
-        self.start(self.LOG)
-        self.open()
-        self.script(self.ns.Quests.log, "OnClick")
-        self.assertTrue(self.g.QuestLogFrame.shown)
-        self.assertFalse(self.W.IsOpen())
 
     def test_a_burst_of_events_fills_it_once(self):
         self.start(self.LOG)

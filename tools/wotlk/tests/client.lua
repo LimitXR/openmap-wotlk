@@ -203,8 +203,8 @@ function IsShiftKeyDown() return T.shift end
 OKAY = "Okay"
 function PlaySound(name) T.sound = name end
 WORLD_MAP, PLAYER, QUEST_LOG, COMPLETE = "World Map", "Player", "Quest Log", "Complete"
-QuestLogFrame = New("Frame")
-QuestLogFrame.shown = false
+ITEM_QUALITY_COLORS = { [0] = { r = 0.62, g = 0.62, b = 0.62 }, { r = 1, g = 1, b = 1 }, { r = 0.12, g = 1, b = 0 }, { r = 0, g = 0.44, b = 0.87 },
+	{ r = 0.64, g = 0.21, b = 0.93 }, { r = 1, g = 0.5, b = 0 }, { r = 0.9, g = 0.8, b = 0.5 }, { r = 0.9, g = 0.8, b = 0.5 } }
 function ShowUIPanel(f) f:Show() end
 function UnitLevel() return T.level or 12 end
 function GetQuestDifficultyColor(level)
