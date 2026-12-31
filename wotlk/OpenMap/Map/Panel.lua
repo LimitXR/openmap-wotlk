@@ -1,5 +1,5 @@
 -- The menu (upstream's Map/Panel.lua): the OpenMap tab on the map's edge opens a floating panel with the actions, the
--- checklist of what the map shows in three tabs, and the sliders. A star on an action or a setting puts it on the
+-- checklist of what the map shows in four tabs, and the sliders. A star on an action or a setting puts it on the
 -- map as a tab of its own, up from the OpenMap tab; the arrow between folds them away.
 
 local _, ns = ...
@@ -59,7 +59,7 @@ local ACTIONS = {
 		run = function() StaticPopup_Show("OPENMAP_REPORT") end },
 }
 
-local TABS = { { "show", L["On the map"] }, { "look", L["Look"] }, { "more", L["More"] } }
+local TABS = { { "show", L["On the map"] }, { "people", L["People"] }, { "look", L["Look"] }, { "more", L["More"] } }
 
 -- a heading { text }, or { label, get, set, id =, icon = }
 local function Rows(tab)
@@ -75,6 +75,12 @@ local function Rows(tab)
 	if tab == "show" then
 		local rows = {
 			{ L["Places"] },
+			Switch(L["Dungeons and raids"], "dungeons", ns.Points.DUNGEON),
+			Switch(L["Bosses on dungeon maps"], "bosses", { texture = "Interface\\LFGFrame\\UI-LFG-ICON-HEROIC", coord = { 0, 0.625, 0, 0.625 } }),
+			Switch(L["Boats"], "boats", ns.Points.BOAT),
+			Switch(L["Zeppelins"], "zeppelins", ns.Points.ZEPPELIN),
+			Switch(L["Flight masters"], "flightMasters", ns.Points.FLIGHT),
+			{ L["You and your group"] },
 			Switch(L["Your arrow"], "playerArrow", { texture = "Interface\\Minimap\\MinimapArrow" }),
 			Switch(L["Party and raid members"], "group", Icon("Spell_Holy_PrayerOfFortitude")),
 			{ L["Quests"] },
@@ -82,6 +88,16 @@ local function Rows(tab)
 		}
 		if ns.Questie.IsHere() or ns.Questie.IsLoaded() then
 			rows[#rows + 1] = Switch(L["Questie icons"], "questie", { texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
+		end
+		return rows
+	elseif tab == "people" then
+		if not ns.Townsfolk.IsHere() then return { { L["These come from Questie: install it to see them."] } } end
+		local rows = { { L["Services"] } }
+		for _, kind in ipairs(ns.Townsfolk.KINDS) do
+			if kind.key == "alchemy" then rows[#rows + 1] = { L["Profession trainers"] } end
+			if kind.key == "spirit" then rows[#rows + 1] = { L["Out in the world"] } end
+			if kind.key == "class" then rows[#rows + 1] = { L["Trainers"] } end
+			rows[#rows + 1] = Switch(kind.name, kind.set.key, kind.look)
 		end
 		return rows
 	elseif tab == "look" then
@@ -116,7 +132,7 @@ local SLIDERS = {
 	{ key = "closest", label = L["Deepest zoom"], icon = Icon("INV_Misc_Spyglass_02"), text = function(v) return ("%dx"):format(v) end, step = 1,
 		tip = L["How far in the map zooms, in times the whole-world view. Past about 23 the game's terrain is only enlarged."] },
 	{ key = "iconSize", label = L["Icon size"], icon = Icon("INV_Misc_Spyglass_01"), text = Percent, step = 0.05,
-		tip = L["Questie's icons and your group's dots on the map at this size."] },
+		tip = L["The places', people's and Questie's icons and your group's dots on the map at this size."] },
 	{ key = "scale", label = L["Map size"], icon = Icon("INV_Misc_Spyglass_03"), text = Percent, step = 0.05,
 		tip = L["The whole window at this size, its text and buttons too."] },
 	{ key = "arrowSize", label = L["Arrow size"], icon = { texture = "Interface\\Minimap\\MinimapArrow" }, text = Percent, step = 0.05,
@@ -475,7 +491,7 @@ ns.OnLoaded(function()
 	local seen, byId = {}, Entries()
 	for i = #kept.favorites, 1, -1 do
 		local id = kept.favorites[i]
-		if type(id) ~= "string" or seen[id] or (not byId[id] and id ~= "questie") then table.remove(kept.favorites, i) else seen[id] = true end
+		if type(id) ~= "string" or seen[id] or (not byId[id] and id ~= "questie" and not id:find("^folk_")) then table.remove(kept.favorites, i) else seen[id] = true end
 	end
 end)
 Window.OnOpened(function() Panel.SetOpen(kept.open) end)

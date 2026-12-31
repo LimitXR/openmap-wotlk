@@ -287,7 +287,9 @@ function T.SelectedFile() return File(T.sel) end
 function GetMapInfo() return File(T.sel) end
 function GetCurrentMapContinent() return T.sel.c or -1 end
 function GetCurrentMapZone() return T.sel.z or 0 end
-function GetCurrentMapDungeonLevel() return 0 end
+function GetCurrentMapDungeonLevel() return T.sel.file and T.sel.floor or 0 end
+function DungeonUsesTerrainMap() return T.terrain end
+function SetDungeonMapLevel(n) T.sel.floor = n end
 function GetPlayerFacing() return T.facing end
 function GetMapContinents()
 	if T.locale == "esES" then return "Kalimdor", "Reinos del Este", "Terrallende", "Rasganorte" end
@@ -306,14 +308,14 @@ local function Select(sel)
 	for i, o in ipairs(T.explored[File(sel)] or {}) do T.overlays[i] = o end
 	T.Fire("WORLD_MAP_UPDATE")
 end
-function SetMapToCurrentZone() Select({ c = T.where.c, z = T.where.z, file = T.where.file }) end
+function SetMapToCurrentZone() Select({ c = T.where.c, z = T.where.z, file = T.where.file, floor = T.where.floor }) end
 function SetMapZoom(c, z)
 	assert(z ~= 0, "SetMapZoom(c, 0)")
 	Select({ c = c, z = z or 0 })
 end
 function GetPlayerMapPosition(unit)
 	local u = T.units[unit]
-	if u and u.file == File(T.sel) then return u.x, u.y end
+	if u and u.file == File(T.sel) and (u.floor or 0) == (T.sel.floor or 0) then return u.x, u.y end
 	if u and T.sel.c == u.c and T.sel.z == 0 then return u.cx, u.cy end
 	return 0, 0
 end
@@ -331,7 +333,20 @@ function GetMapOverlayInfo(i)
 	local o = T.overlays[i]
 	return "Interface\\WorldMap\\x", o[1], o[2], o[3], o[4]
 end
-function IsInInstance() if T.instance then return 1, "party" end return nil, "none" end
+function IsInInstance() if T.instance then return 1, T.instance == true and "party" or T.instance end return nil, "none" end
+function GetInstanceInfo() return T.inside or "Azeroth", T.instance and "party" or "none" end
+-- (the dungeon finder's names, by its numbers)
+T.finder = {}
+function GetLFGDungeonInfo(id) return T.finder[id] end
+function UnitFactionGroup() return T.faction or "Alliance", T.faction or "Alliance" end
+bit = bit or { band = function(a, b)
+	local r, p = 0, 1
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then r = r + p end
+		a, b, p = math.floor(a / 2), math.floor(b / 2), p * 2
+	end
+	return r
+end }
 
 local function Count(kind) local n = 0; while T.units[kind .. (n + 1)] do n = n + 1 end return n end
 function GetNumRaidMembers() return Count("raid") end

@@ -35,7 +35,13 @@ class Files(unittest.TestCase):
         said = {t for p, text in self.sources() if not p.startswith("Locales/") and p != "Core/Locale.lua" for t in re.findall(r'\bL\["(.*?)"\]', text)}
         spanish = dict(re.findall(r'^L\["(.*?)"\] = "(.*)"$', wow.read("Locales", "es.lua"), re.M))
         self.assertGreater(len(said), 20)
-        self.assertEqual(said, set(spanish))
+        # (and the ports and lands the docks' tips name, from the tables)
+        named = set(re.findall(r'"([^"]+)"', wow.read("Data", "Points.lua"))) | {"Alliance", "Horde"}
+        self.assertEqual(said - set(spanish), set())
+        self.assertEqual(set(spanish) - said - named, set())
+        docks = re.findall(r'\{ "(?:boat|zeppelin)", .*?, "(.*?)", "(.*?)", \d+ \}', wow.read("Data", "Points.lua"))
+        same = {"Orgrimmar", "Unu'pe", "Kamagua", "Auberdine", "Valgarde", "Durotar", "Mulgore", "Teldrassil", "Feralas"}     # (in Spanish too)
+        self.assertEqual({n for d in docks for n in d} - set(spanish) - same, set())
         for text, there in spanish.items():
             self.assertEqual(re.findall(r"%[\d.]*\w", text), re.findall(r"%[\d.]*\w", there), text)
 
@@ -277,7 +283,7 @@ class Opening(wow.Game):
             self.assertFalse(self.blizzard())
 
     def test_the_key_is_blizzards_elsewhere(self):
-        for before in ("T.instance = true; T.where = { file = 'Stratholme' }", "T.where = { c = 3, z = 1 }",
+        for before in ("T.instance = 'pvp'; T.where = { file = 'WarsongGulch' }", "T.instance = true; T.where = { file = 'ScarletEnclave' }", "T.where = { c = 3, z = 1 }",
                        "T.where = { c = 4, z = 1 }", "T.where = { file = 'ScarletEnclave' }"):
             self.start(before)
             self.assertEqual(self.bound(), {}, before)
@@ -615,7 +621,7 @@ class PanelTest(wow.Game):
 
     def test_its_tabs_have_upstreams_rows(self):
         self.begin()
-        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog"})
+        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog", "dungeons", "bosses", "boats", "zeppelins", "flightMasters"})
         self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain", "placeNames"}, set(self.rows("look")))
         self.assertTrue(self.P.sliders.shown)
         self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))

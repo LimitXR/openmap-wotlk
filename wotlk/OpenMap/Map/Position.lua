@@ -85,6 +85,40 @@ local function Members()
 	return out
 end
 
+-- the instance the player is in, by Dungeons.lua's number, or nil: by its map, where the client has one, else by name
+function Position.Dungeon()
+	local inside, kind = IsInInstance()
+	if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
+	local file, name, any = Position.Home(), GetInstanceInfo(), nil
+	for id, d in pairs(ns.Dungeons) do
+		if file and d.file == file then
+			-- (the Argent Coliseum's map is a dungeon's and a raid's)
+			if (d.raid or false) == (kind == "raid") then return id end
+			any = id
+		end
+	end
+	if any then return any end
+	for id, d in pairs(ns.Dungeons) do
+		if name and (d.name == name or (GetLFGDungeonInfo(d.parts[1][1])) == name) then return id end
+	end
+end
+
+-- inside a dungeon or raid the client has a map of: the floor the player is on (its picture's number) and where on it
+-- they and their group are, { unit = { x, y } } from 0 to 1. again: selects their floor anew, as they may have left it
+function Position.Inside(again)
+	if again and Position.CanSelect() then SetMapToCurrentZone() end
+	if not home or GetMapInfo() ~= home then return nil end
+	local floor, places = GetCurrentMapDungeonLevel(), {}
+	if DungeonUsesTerrainMap() then floor = floor - 1 end
+	local units = Members()
+	units[#units + 1] = "player"
+	for _, unit in ipairs(units) do
+		local x, y = GetPlayerMapPosition(unit)
+		if x and (x ~= 0 or y ~= 0) then places[unit] = { x, y } end
+	end
+	return floor, places
+end
+
 -- the group's places on the map: { unit = { x, y } }, and the units it has. far: also those who aren't on the
 -- selected map, which takes selecting others
 function Position.Group(far)

@@ -11,7 +11,7 @@ local EVERY = 0.1                            -- seconds between looks for the pl
 local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- ... for the group on the player's map, and anywhere
 local REACH = 10                             -- px from a dot its name shows
 
-local Window = ns.Window
+local Window, Look = ns.Window, ns.Look
 local layer = CreateFrame("Frame", nil, Window.canvas)
 layer:SetAllPoints(Window.canvas)
 layer:SetFrameLevel(ns.Layers.top + 6)          -- (over the quests' icons)
@@ -33,15 +33,16 @@ local dots, spare = {}, {}                   -- unit -> its dot
 Units.dots = dots
 
 -- turns the picture: each corner shows what lay there before the turn
-local function Turn(a)
+function Units.Turn(tex, a)
 	local c, s = math.cos(a), math.sin(a)
 	local function At(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
 	local ulx, uly = At(-0.5, -0.5)
 	local llx, lly = At(-0.5, 0.5)
 	local urx, ury = At(0.5, -0.5)
 	local lrx, lry = At(0.5, 0.5)
-	arrow:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+	tex:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
 end
+local function Turn(a) Units.Turn(arrow, a) end
 
 local function Put(tex, x, y)
 	local sx, sy = Window.view:ToScreen(x, y)
@@ -80,6 +81,22 @@ local function Drop(unit)
 	dots[unit] = nil
 end
 
+-- a dot of the group on a frame, and whose it is
+function Units.NewDot(on)
+	local dot = on:CreateTexture(nil, "ARTWORK")
+	dot:SetTexture("Interface\\Minimap\\PartyRaidBlips")
+	dot:SetTexCoord(0.125, 0.25, 0.25, 0.5)      -- (the white one)
+	return dot
+end
+function Units.Colour(dot, unit)
+	local _, class = UnitClass(unit)
+	local colour = RAID_CLASS_COLORS[class or ""] or { r = 1, g = 1, b = 1 }
+	dot.name, dot.colour = UnitName(unit), colour
+	dot:SetVertexColor(colour.r, colour.g, colour.b)
+	Look.Size(dot, DOT * ns.Get("iconSize"))
+end
+function Units.ArrowSize() return ARROW * ns.Get("arrowSize") end
+
 local function ReadGroup(far)
 	local found, units = ns.Position.Group(far)
 	local here = {}
@@ -88,19 +105,10 @@ local function ReadGroup(far)
 		if not here[unit] or (far and not found[unit]) then Drop(unit) end
 	end
 	for unit, at in pairs(found) do
-		local dot = dots[unit] or table.remove(spare)
-		if not dot then
-			dot = layer:CreateTexture(nil, "ARTWORK")
-			dot:SetTexture("Interface\\Minimap\\PartyRaidBlips")
-			dot:SetTexCoord(0.125, 0.25, 0.25, 0.5)      -- (the white one)
-		end
+		local dot = dots[unit] or table.remove(spare) or Units.NewDot(layer)
 		dots[unit] = dot
-		local _, class = UnitClass(unit)
-		local colour = RAID_CLASS_COLORS[class or ""] or { r = 1, g = 1, b = 1 }
-		dot.x, dot.y, dot.name, dot.colour = at[1], at[2], UnitName(unit), colour
-		dot:SetVertexColor(colour.r, colour.g, colour.b)
-		dot:SetWidth(DOT * ns.Get("iconSize"))
-		dot:SetHeight(DOT * ns.Get("iconSize"))
+		dot.x, dot.y = at[1], at[2]
+		Units.Colour(dot, unit)
 		Put(dot, dot.x, dot.y)
 	end
 end
@@ -109,7 +117,7 @@ end
 local named
 local function Name()
 	local cx, cy = Window.Cursor()
-	local names, text = {}, ""
+	local names = {}
 	if cx >= 0 and cy >= 0 and cx <= Window.view.w and cy <= Window.view.h then
 		for _, dot in pairs(dots) do
 			local sx, sy = Window.view:ToScreen(dot.x, dot.y)
@@ -121,6 +129,14 @@ local function Name()
 				names[#names + 1] = { name = CORPSE_RED, colour = { r = 1, g = 1, b = 1 } }
 			end
 		end
+	end
+	Units.Say(names)
+end
+
+-- those dots' names in the tooltip, at the cursor; none: takes it away
+function Units.Say(names)
+	local text = ""
+	if #names > 0 then
 		table.sort(names, function(a, b) return (a.name or "") < (b.name or "") end)
 		for _, dot in ipairs(names) do text = text .. (dot.name or "") .. "," end
 	end
@@ -153,6 +169,7 @@ Forget()
 Window.OnClosed(Forget)
 
 Window.OnTick(function(dt)
+	if not Window.canvas:IsShown() then return end      -- (a dungeon's map is up: Dungeons.lua has its own)
 	-- which way they face doesn't hang on the selected map: turned every frame
 	if px then
 		local now = GetPlayerFacing() or 0

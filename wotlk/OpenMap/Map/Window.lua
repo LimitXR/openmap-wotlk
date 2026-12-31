@@ -19,7 +19,7 @@ local STILL = 4                              -- px the mouse may move in a click
 local dirty, placed, full = false, false, false
 local drags                                  -- the cursor's last place while the map is dragged
 local pressed, dragged                       -- where the mouse went down, and whether it's moved since
-local drawn, ticks, closed, opened, changed = {}, {}, {}, {}, {}
+local drawn, ticks, closed, opened, changed, going = {}, {}, {}, {}, {}, {}
 
 local frame = CreateFrame("Frame", "OpenMapFrame", UIParent)
 frame:Hide()
@@ -325,7 +325,11 @@ function Window.CenterOn(x, y, scale)
 	dirty = true
 end
 
+-- fn() when something is about to be shown on the map
+function Window.OnGoing(fn) going[#going + 1] = fn end
+
 function Window.GlideTo(x, y, scale)
+	for _, fn in ipairs(going) do fn() end
 	Window.following = nil
 	view:GlideTo(x, y, scale)
 	dirty = true

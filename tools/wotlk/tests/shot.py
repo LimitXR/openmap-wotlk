@@ -3,8 +3,8 @@
     python tools/wotlk/tests/shot.py <out.png> <zone> <px a unit> [option=value ...]
 
 Options: any setting; explored=all; screen=1400x900 (in the interface's units); locale=esES; window=1 (the map in its
-window, not over the whole screen); menu=show|look|more (that tab of the menu open);
-quest=<n> (that line of the quest log clicked); lua=<file> (run before the addon loads).
+window, not over the whole screen); menu=show|people|look|more (that tab of the menu open);
+dungeon=<id>[:floor] (that map open); quest=<n> (that line of the quest log clicked); lua=<file> (run before the addon loads).
 Needs OPENMAP_WOTLK, a client's folder, for the game's own images and font. Not the client: what it draws of the
 game's templates and backdrops is only what the addon uses.
 """
@@ -298,6 +298,7 @@ def main(out, zone, scale, *options):
         with open(options.pop("lua"), encoding="utf-8") as f:
             before += f.read()
     menu, window, quest = options.pop("menu", None), options.pop("window", None), options.pop("quest", None)
+    dungeon = options.pop("dungeon", None)
     with client.Client(os.environ["OPENMAP_WOTLK"]) as files:
         shot = Shot(game, files)
         game.start(before, measure=lambda text, size: shot.font(size).getlength(re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text)))
@@ -313,6 +314,10 @@ def main(out, zone, scale, *options):
         if quest:
             game.script(game.ns.Quests.rows[int(quest)], "OnClick", "LeftButton")
         game.look(*game.zone(zone), float(scale), 3)
+        if dungeon:
+            id_, _, floor = dungeon.partition(":")
+            game.ns.DungeonMap.Open(int(id_))
+            game.ns.DungeonMap.Show(int(floor or 1))
         if menu:
             game.ns.Panel.SetOpen(True)
             game.script(next(b for b in game.ns.Panel.tabs.values() if b.key == menu), "OnClick")

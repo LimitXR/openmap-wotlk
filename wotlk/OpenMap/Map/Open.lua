@@ -1,5 +1,5 @@
--- Opening the map: the world map's key where the stitched map shows the player, Blizzard's map elsewhere
--- (instances, battlegrounds, Outland, Northrend). No function of Blizzard's is replaced: the key is bound over
+-- Opening the map: the world map's key where the stitched map shows the player or in a dungeon there's a map of,
+-- Blizzard's map elsewhere (battlegrounds, Outland, Northrend). No function of Blizzard's is replaced: the key is bound over
 -- while OpenMap has it, which the client only allows out of combat.
 
 local _, ns = ...
@@ -42,7 +42,7 @@ local fight = false          -- one is on, or about to begin: what's set then ha
 function Open.Update()
 	if InCombatLockdown() then return end
 	local theirs = WorldMapFrame:IsShown() and not (fight and not WorldMapFrame:IsProtected())
-	local keys = HasKey() and not theirs and ns.Position.InWorld() and { GetBindingKey("TOGGLEWORLDMAP") } or {}
+	local keys = HasKey() and not theirs and (ns.Position.InWorld() or ns.DungeonMap.Here()) and { GetBindingKey("TOGGLEWORLDMAP") } or {}
 	local want = table.concat(keys, " ")
 	if want == bound then return end
 	bound = want
@@ -66,7 +66,7 @@ function Open.Toggle()
 		ns.Window.Close()
 	elseif WorldMapFrame:IsShown() then
 		Open.Blizzard()
-	elseif ns.Position.InWorld() then
+	elseif ns.Position.InWorld() or ns.DungeonMap.Here() then
 		ns.Window.Open()
 	elseif not Open.Blizzard() then
 		ns.Window.Open()

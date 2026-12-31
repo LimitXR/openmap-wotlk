@@ -15,6 +15,7 @@ local NUMBERS = 74                           -- px: the numbers' own box, wide e
 local over = CreateFrame("Frame", nil, Window.area)
 over:SetAllPoints(Window.area)
 over:SetFrameLevel(ns.Layers.top + 8)
+Info.over = over
 local title = over:CreateFontString(nil, "OVERLAY")
 title:SetFont(Look.FONT, 26, "OUTLINE")
 title:SetTextColor(1, 0.93, 0.76)            -- (the colour of the game's own map's)
@@ -119,6 +120,12 @@ local function Say(i, name, go)
 end
 
 local function Path()
+	local dungeon = ns.DungeonMap.Shown()
+	if dungeon then
+		Say(1, L["World"], World)
+		Say(2, ns.DungeonMap.Name(dungeon))
+		return Say(3)
+	end
 	local view = Window.view
 	local times = view.scale / view:MinScale()
 	local file, name, zone

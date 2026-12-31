@@ -13,6 +13,11 @@ local DEFAULTS = {
 	playerArrow = true,
 	group = true,             -- the party's and raid's dots
 	questie = true,           -- Questie's icons
+	boats = true,
+	zeppelins = true,
+	flightMasters = true,
+	dungeons = true,          -- the ways into dungeons and raids
+	bosses = true,            -- the bosses' marks on their maps
 	questLog = true,          -- the quest log beside the map
 	locked = false,           -- the window stays where it is
 	scale = 1,                -- the window's
@@ -49,6 +54,9 @@ function ns.Set(key, value)
 	db[key] = value
 	for _, fn in ipairs(listeners[key] or {}) do fn(value) end
 end
+
+-- one more setting, on or off
+function ns.NewSetting(key, value) DEFAULTS[key] = value end
 
 function ns.Range(key) return RANGES[key][1], RANGES[key][2] end
 function ns.Reset(key) ns.Set(key, DEFAULTS[key]) end

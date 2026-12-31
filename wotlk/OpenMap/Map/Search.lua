@@ -1,4 +1,4 @@
--- Finding a zone or city by name, and the player.
+-- Finding a zone, city, dungeon or raid by name, and the player.
 
 local _, ns = ...
 local L = ns.L
@@ -7,6 +7,7 @@ local Search = {}
 ns.Search = Search
 
 local MOST = 8
+local KINDS = { city = L["city"], dungeon = L["dungeon"], raid = L["raid"] }     -- (said beside the name; a zone's isn't)
 local PULSE, PULSE_SIZE = 2.4, 90            -- how long a found place is pointed out, and its ring's px at the widest
 
 -- letters with and without accents are the same, as are capitals (Lua 5.1 knows neither past ASCII)
@@ -16,7 +17,7 @@ local function Plain(text)
 	return (text:gsub("[\195][\128-\191]", PLAIN):lower():gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
--- the zones and cities whose name has the text in it: those it begins first
+-- the zones, cities, dungeons and raids whose name has the text in it: those it begins first
 function Search.Find(text)
 	local out, want = {}, Plain(text or "")
 	if want == "" then return out end
@@ -28,6 +29,11 @@ function Search.Find(text)
 			out[#out + 1] = { file = file, name = name, kind = ns.Cities[file] and "city" or "zone", first = at == 1,
 				x = (x0 + x1) / 2, y = (y0 + y1) / 2 }
 		end
+	end
+	for id, d in pairs(ns.Dungeons) do
+		local name = ns.DungeonMap.Name(id)
+		local at = Plain(name):find(want, 1, true)
+		if at then out[#out + 1] = { file = d.name, name = name, kind = d.raid and "raid" or "dungeon", first = at == 1, dungeon = id } end
 	end
 	table.sort(out, function(a, b)
 		if a.first ~= b.first then return a.first end
@@ -95,8 +101,12 @@ local rows, results = {}, {}
 Search.list, Search.rows = list, rows
 
 function Search.Go(result)
-	Window.ShowZone(result.file)
-	Point(result.x, result.y)
+	if result.dungeon then
+		ns.DungeonMap.Open(result.dungeon)
+	else
+		Window.ShowZone(result.file)
+		Point(result.x, result.y)
+	end
 	box:SetText("")
 	box:ClearFocus()
 	list:Hide()
@@ -121,7 +131,7 @@ local function Update()
 	for i, row in ipairs(rows) do
 		local r = results[i]
 		if r then
-			row.text:SetText(r.kind == "city" and r.name .. " |cff999999" .. L["city"] .. "|r" or r.name)
+			row.text:SetText(KINDS[r.kind] and r.name .. " |cff999999" .. KINDS[r.kind] .. "|r" or r.name)
 			row:Show()
 		else
 			row:Hide()

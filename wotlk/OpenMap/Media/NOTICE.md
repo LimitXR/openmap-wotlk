@@ -24,5 +24,9 @@ and `bake.py` write the images.
 - `Cities/`: the city maps, cut down to the city. `Plain/`: the same without the names lettered on them, for when the addon letters
   them itself (`places.py`, `lettering.py`: mended with pieces of the same map from round each name). `Banners/`: the zones' maps' name banners for them (`banners.py`,
   mostly with the outlines OpenMap traced).
+- `Dungeons/`: the maps of the classic and Burning Crusade dungeons and raids, as Blizzard drew them for later versions of the
+  game, unchanged. This client hasn't got them: `points.py` copies them from the archive players share as `patch-enUS-M.MPQ`.
+- `Marks/`: the marks of the ways into dungeons and raids: the glow of Coilfang's orbs (`CR_Orb_Swirl.blp`) and the Scourge's
+  embalming vats (`SC_Embalming_Swirl_Tex.blp`) in a round rim drawn by `points.py`.
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

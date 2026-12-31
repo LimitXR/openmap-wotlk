@@ -11,6 +11,12 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 - Where the game has no zone, there are mountains, as on Blizzard's maps, however close you look.
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
 - Your arrow, your group in class colours, your body while you're a ghost, the zone under the cursor with its levels, coordinates and a search box.
+- Boats and zeppelins with where they go (click one to see its other end), your faction's flight masters, and the ways into
+  dungeons and raids with their levels, Northrend's too.
+- The maps of dungeons and raids: click a way in, or search for one, for its floors and bosses. Inside, the map key opens
+  that map with you and your group on it. For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
+- With Questie (Questie-335): vendors, innkeepers, mailboxes, trainers by profession, rare mobs and more, each its own
+  option in the menu, off to begin with.
 - Your quest log beside the map, each quest with its goals: search it, tick a quest to track it, and set its letters' size in
   the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are.
 - Questie's icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too.
@@ -21,11 +27,11 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 It has a window of its own rather than a place inside Blizzard's map, unlike the original: that's what lets it open and
 be resized in combat on this client.
 
-The world map key opens it wherever it can show you. In instances, battlegrounds, Outland and Northrend the key
+The world map key opens it wherever it can show you. In battlegrounds, Outland and Northrend the key
 opens Blizzard's map. If another addon has a world map of its own, OpenMap asks once which the key should open.
 `/openmap` opens it too; `/openmap status` says how many images are loaded.
 
-Not in yet: Outland, Northrend's zones up close, flight paths, dungeons and caves.
+Not in yet: Outland, Northrend's zones up close, flight paths and caves.
 
 ## Install
 
@@ -43,7 +49,7 @@ if there's one that isn't this port's.
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`): don't edit them by hand.
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand.
 
 ```bash
 python -m unittest discover -s tools/wotlk/tests     # the addon on a stand-in client, and the tools

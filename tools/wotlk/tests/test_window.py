@@ -80,12 +80,15 @@ class Drawing(wow.Game):
         self.ns.Set("unexplored", "hide")
         self.W.CenterOn(740, 480, 5.5)
         count, most, small = self.ns.Layers.made, 0, 0
+        loaded = {f.file for f in self.T.frames.values() if f.kind == "Texture" and isinstance(f.file, str)}
         for _ in range(200):
             before = len(self.T.frames)
             self.tick()
             new = [f for f in list(self.T.frames.values())[before:] if f.kind == "Texture"]
-            most = max(most, sum(4 if re.search(r"Media.(Far|Tiles|Shore|World|Lands)", f.file) else 0 if "Stain" in f.file else 1 for f in new if isinstance(f.file, str)))
-            small = max(small, sum("Stain" not in f.file for f in new if isinstance(f.file, str)))
+            files = {f.file for f in new if isinstance(f.file, str)} - loaded        # (a picture is loaded once, however many show it)
+            loaded |= files
+            most = max(most, sum(4 if re.search(r"Media.(Far|Tiles|Shore|World|Lands)", f) else 0 if "Stain" in f else 1 for f in files))
+            small = max(small, sum("Stain" not in f for f in files))
         self.assertLessEqual(most, 16)
         self.assertLessEqual(small, 16)
         self.assertGreater(self.ns.Layers.made, count + 100)

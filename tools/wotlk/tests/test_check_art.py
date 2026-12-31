@@ -24,7 +24,7 @@ class CheckArtTest(unittest.TestCase):
     def setUpClass(cls):
         cls.made = tempfile.TemporaryDirectory()
         media, data = (os.path.join(cls.made.name, n) for n in ("Media", "Data"))
-        for d in ("Tiles", "Far", "Shore", "Lands", "World", "Fog", "Bare", "Cities", "Plain", "Banners", "Names"):
+        for d in ("Tiles", "Far", "Shore", "Lands", "World", "Fog", "Bare", "Cities", "Plain", "Banners", "Names", "Marks", "Dungeons"):
             os.makedirs(os.path.join(media, d))
         os.makedirs(data)
         bake.blp.write(os.path.join(media, "Tiles", "0_0.blp"), solid())
@@ -34,12 +34,15 @@ class CheckArtTest(unittest.TestCase):
         bake.blp.write(os.path.join(media, "Fog", "Meadow_1.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Fog", "Meadow_border.blp"), solid(100, 64))
         bake.blp.write(os.path.join(media, "Stain.blp"), solid())
+        for n in ("Marks/Dungeon", "Marks/Raid", *("Dungeons/Cave0_%d" % i for i in range(1, 13))):
+            bake.blp.write(os.path.join(media, *n.split("/")) + ".blp", solid(64))
         for n in range(1, 13):
             for d in ("Cities", "Plain"):
                 bake.blp.write(os.path.join(media, d, "Town_%d.blp" % n), solid(200, 256))
         bake.blp.write(os.path.join(media, "Banners", "Town.blp"), solid(200, 64))
         bake.blp.write(os.path.join(media, "Names", "en_1_0_0.blp"), solid(200, 512))
         for name, text in {
+                "Dungeons": '\t[1] = { name = "Cave",\n\t\tfile = "Cave", floors = { 0 }, own = true,\n\t[2] = { name = "Keep",\n\t\tfile = "Keep", floors = { 1, 2 },\n',
                 "Labels": '\t\t{ "en_1", "land", -2.00, 9.50, 1, 1 },\n',
                 "Zones": "\tMeadow = { 1, 2.00, 2.00, 30.00, 30.00 },\n\tTown = { 2, 10.00, 10.00, 14.00, 14.00, city = true },\n",
                 "Tiles": "".join("\t%s = { px = %d, size = %s, list = { 0 } },\n" % k for k in (
