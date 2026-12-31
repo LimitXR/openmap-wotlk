@@ -2,15 +2,15 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-### [⬇ Download OpenMap 0.3.3](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.3/OpenMap-WotLK-3.3.5a-0.3.3.zip)
+### [⬇ Download openmap-wotlk 0.3.4](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.4/OpenMap-WotLK-3.3.5a-0.3.4.zip)
 
-The addon's ZIP, 97 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
+The addon's ZIP, 138 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
 
-> **Work in progress (0.3.3).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
+> **Work in progress (0.3.4).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
 
 ## What it does
 
@@ -22,17 +22,18 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **Place names, if you want them.** Readable up close, in the zones and the cities. Off until you turn them on in the menu.
 - **Unexplored land your way.** Shown, darkened, or hidden under its zone's blank map.
 - **You and your group.** Your arrow, your group in class colours, your body while you're a ghost, coordinates, the zone under the cursor with its levels, and a search box.
-- **Quests.** Your quest log beside the map, with each quest's goals, story and rewards, and, with Questie (Questie-335), its icons, tooltips and clicks.
+- **Services, trainers and rare mobs.** Vendors, repair, innkeepers, mailboxes, trainers, spirit healers and more, with no other addon needed. Each has its own option in the menu, off until you turn it on.
+- **Boats, zeppelins and flight masters.** Where each boat and zeppelin goes, and your faction's flight masters.
+- **Dungeons and raids.** Their entrances, and their maps with bosses and floors. Inside one, the map key opens its map, with you and your group on it.
+- **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. With Questie (Questie-335), its quest icons, tooltips and clicks too.
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet from the original: Outland, Northrend up close, flight paths, dungeons, caves, map pins and drawing. In instances, battlegrounds, Outland and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet from the original: Outland, Northrend up close, flight paths, caves and map pins. In battlegrounds, Outland and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 
-1. Close the game: it only finds new files at start-up.
-2. Download [OpenMap-WotLK-3.3.5a-0.3.3.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.3/OpenMap-WotLK-3.3.5a-0.3.3.zip) and unzip it.
-3. Put the `OpenMap` folder that's in it into your client's `Interface/AddOns`.
+Download [OpenMap-WotLK-3.3.5a-0.3.4.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.4/OpenMap-WotLK-3.3.5a-0.3.4.zip) and unzip it into `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
