@@ -1,11 +1,12 @@
 """What the addon marks on the map from the client's tables, and the maps of its dungeons and raids:
-wotlk/OpenMap/Data/Points.lua and Dungeons.lua, and Media/Dungeons.
+wotlk/OpenMap/Data/Points.lua and Dungeons.lua, Media/Dungeons and Media/Marks.
 
-    python tools/wotlk/points.py <client folder> <dungeon maps' archive>
+    python tools/wotlk/points.py <client folder> <dungeon maps' archive> <ship's picture>
 
 3.3.5a has maps of the Northrend dungeons only. The archive (patch-enUS-M.MPQ, which players put in Data/enUS) has the ones
 Blizzard drew later for the older dungeons, with the tables that say how they lie; its maps go in the addon, the client's
-own are used from the client. Where the bosses are on the older ones is upstream's (tools/upstream/data).
+own are used from the client. The ship is the later client's Interface/Garrison/ShipsCargoShipMap.blp, which upstream marks
+boats with. Where the bosses are on the older ones is upstream's (tools/upstream/data).
 """
 import difflib
 import io
@@ -282,7 +283,9 @@ def dungeons_lua(found):
 
 
 
-def run(folder, archive, addon=bake.ADDON):
+def run(folder, archive, ship, addon=bake.ADDON):
+    with Image.open(ship) as picture:
+        boat = np.asarray(picture.convert("RGBA"))
     later = Later(archive)
     with wow.Client(folder) as client:
         ground, found = Ground(client), dungeons(client, later)
@@ -291,6 +294,8 @@ def run(folder, archive, addon=bake.ADDON):
     for name, text in (("Points", points_lua(docked, flown, doors)), ("Dungeons", dungeons_lua(found))):
         with open(os.path.join(addon, "Data", name + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+    os.makedirs(os.path.join(addon, "Media", "Marks"), exist_ok=True)
+    bake.blp.write(os.path.join(addon, "Media", "Marks", "Boat.blp"), boat)       # (with the smaller sizes it lacks)
     out = os.path.join(addon, "Media", "Dungeons")
     shutil.rmtree(out + ".new", ignore_errors=True)
     os.makedirs(out + ".new")
@@ -309,6 +314,6 @@ def run(folder, archive, addon=bake.ADDON):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         raise SystemExit(__doc__)
     run(*sys.argv[1:])

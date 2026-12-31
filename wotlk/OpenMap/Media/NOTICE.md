@@ -26,5 +26,7 @@ and `bake.py` write the images.
   mostly with the outlines OpenMap traced).
 - `Dungeons/`: the maps of the classic and Burning Crusade dungeons and raids, as Blizzard drew them for later versions of the
   game, unchanged. This client hasn't got them: `points.py` copies them from the archive players share as `patch-enUS-M.MPQ`.
+- `Marks/Boat.blp`: the boats' icon, a later client's `Interface\Garrison\ShipsCargoShipMap.blp` (the one OpenMap uses there),
+  unchanged but for the smaller sizes `points.py` adds.
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

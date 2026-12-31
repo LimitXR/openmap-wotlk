@@ -236,11 +236,10 @@ Window.OnClosed(function() chooser:Hide() end)
 --------------------------------------------------------------------------------
 -- boats and zeppelins: click for the other end
 --------------------------------------------------------------------------------
--- the anchors of Blizzard's own map: 18 px cells of the places' sheet
-local function Anchor(col) return { texture = "Interface\\Minimap\\POIIcons", coord = { (18 * col + 1) / 256, (18 * col + 18) / 256, 181 / 256, 198 / 256 } } end
-local BOATS = { Alliance = Anchor(6), Horde = Anchor(8) }
-local NEUTRAL, ZEPPELIN = Anchor(5), { texture = "Interface\\Minimap\\Vehicle-Air-Horde" }
-Points.BOAT, Points.ZEPPELIN = BOATS.Alliance, ZEPPELIN
+-- upstream's: Blizzard's cargo ship and the Horde's airship. This client hasn't got the ship: it's in Media
+local BOAT = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Boat", coord = { 0.0078125, 0.7421875, 0.0078125, 0.7421875 } }
+local ZEPPELIN = { texture = "Interface\\Minimap\\Vehicle-Air-Horde" }
+Points.BOAT, Points.ZEPPELIN = BOAT, ZEPPELIN
 
 -- a dock's port and zone: "Ratchet, The Barrens"
 local function Port(dock)
@@ -272,12 +271,12 @@ local function DockClick(pin)
 	Points.Choose(pin, items)
 end
 
-local boats = { key = "boats", from = ZONE, size = 26, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
+local boats = { key = "boats", from = ZONE, size = 30, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
 local zeppelins = { key = "zeppelins", from = ZONE, size = 30, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
 for _, dock in ipairs(ns.Docks) do
 	local zeppelin = dock[1] == "zeppelin"
 	local set = zeppelin and zeppelins or boats
-	set.marks[#set.marks + 1] = { x = dock[3], y = dock[4], dock = dock, look = zeppelin and ZEPPELIN or BOATS[dock[2] or 0] or NEUTRAL }
+	set.marks[#set.marks + 1] = { x = dock[3], y = dock[4], dock = dock, look = zeppelin and ZEPPELIN or BOAT }
 end
 
 --------------------------------------------------------------------------------
@@ -332,7 +331,7 @@ for _, at in ipairs(ns.Entrances) do
 end
 
 -- (their pictures are loaded with the addon, not as the map moves)
-for _, look in ipairs({ BOATS.Alliance, ZEPPELIN, FLIGHT, DUNGEON, RAID }) do
+for _, look in ipairs({ BOAT, ZEPPELIN, FLIGHT, DUNGEON, RAID }) do
 	local tex = layer:CreateTexture()
 	tex:SetTexture(look.texture)
 	tex:Hide()

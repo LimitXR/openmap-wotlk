@@ -107,11 +107,13 @@ class Points(wow.Game):
         shift = {(round(at[i][0] - p[0]), round(at[i][1] - p[1])) for i, p in places().items() if i in at}
         self.assertEqual(len(shift), 1)
 
-    def test_flight_masters_and_zeppelins_look_as_in_openmap(self):
+    def test_places_look_as_in_openmap(self):
         self.start()
         self.assertEqual(self.ns.Points.FLIGHT.texture, "Interface\\TaxiFrame\\UI-Taxi-Icon-Green")
         self.assertEqual(self.ns.Points.ZEPPELIN.texture, "Interface\\Minimap\\Vehicle-Air-Horde")
-        self.assertEqual([s.size for s in self.ns.Points.sets.values() if s.key in ("flightMasters", "zeppelins")], [22, 30])
+        self.assertEqual(self.ns.Points.BOAT.texture, "Interface\\AddOns\\OpenMap\\Media\\Marks\\Boat")
+        self.assertEqual({s.key: s.size for s in self.ns.Points.sets.values() if s.key in ("flightMasters", "zeppelins", "boats")},
+                         {"flightMasters": 22, "zeppelins": 30, "boats": 30})
 
     def test_only_your_sides_flight_masters(self):
         for side, other in (("Alliance", "Orgrimmar"), ("Horde", "Stormwind")):
