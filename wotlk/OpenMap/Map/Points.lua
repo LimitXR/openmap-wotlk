@@ -12,6 +12,7 @@ local Window, Look = ns.Window, ns.Look
 local FADE = 0.3                             -- times the whole map a set takes to come in
 local MOST = 500                             -- of the low sets' icons at once
 local STACKED = 0.95                         -- icons of a stacking set nearer than this much of one are drawn as one
+local ZONE = 4.2                            -- times it the places show from: a zone fills the map (as for Questie's icons)
 local GOES = 6                               -- times the whole map the other end of a crossing is shown at
 
 local layer = CreateFrame("Frame", nil, Window.canvas)
@@ -46,9 +47,6 @@ local function Pin(i)
 	pin.lit:SetAllPoints(pin)
 	pin.lit:SetBlendMode("ADD")
 	pin.lit:Hide()
-	pin.range = pin:CreateFontString(nil, "OVERLAY")
-	pin.range:SetFont(Look.FONT, 10, "OUTLINE")
-	pin.range:SetPoint("TOP", pin, "BOTTOM", 0, 2)
 	pin.marks = {}
 	pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	pin:SetScript("OnEnter", function()
@@ -84,6 +82,42 @@ local function Paint(pin, look)
 	end
 end
 
+-- a spreading set's overlapping icons slid apart, and those at one point fanned out: how far each goes from its place.
+-- (After DragonUI's map pins, Copyright (c) 2026 NeticSoul, MIT licence.) It hangs on the zoom alone, so moving the map
+-- doesn't shift them
+local APART, PASSES = 0.9, 8
+local function Spread(set, scale, size)
+	if set.spreadAt == scale and set.spreadSize == size then return end
+	set.spreadAt, set.spreadSize = scale, size
+	local marks, least = set.marks, size * APART
+	for _, mark in ipairs(marks) do mark.px, mark.py = mark.x * scale, mark.y * scale end
+	for _ = 1, PASSES do
+		local moved
+		for i = 1, #marks - 1 do
+			local a = marks[i]
+			for j = i + 1, #marks do
+				local b = marks[j]
+				local dx, dy = b.px - a.px, b.py - a.py
+				if dx < least and dx > -least and dy < least and dy > -least then
+					local dist = math.sqrt(dx * dx + dy * dy)
+					if dist < least - 0.01 then
+						if dist < 0.5 then
+							local angle = (i + j) * 2.399
+							dx, dy, dist = math.cos(angle), math.sin(angle), 1
+						end
+						local push = (least - dist) / dist * 0.5
+						a.px, a.py = a.px - dx * push, a.py - dy * push
+						b.px, b.py = b.px + dx * push, b.py + dy * push
+						moved = true
+					end
+				end
+			end
+		end
+		if not moved then break end
+	end
+	for _, mark in ipairs(marks) do mark.dx, mark.dy = mark.px - mark.x * scale, mark.py - mark.y * scale end
+end
+
 local function Draw()
 	local n, view = 0, Window.view
 	local times = view.scale / view:MinScale()
@@ -92,9 +126,11 @@ local function Draw()
 		local alpha = ns.Get(set.key) and math.min(1, (times - set.from) / FADE) or 0
 		if alpha > 0 then
 			local size, first = set.size * scale, n + 1
+			if set.spread then Spread(set, view.scale, size) end
 			for _, mark in ipairs(set.marks) do
 				if set.low and n >= MOST then break end      -- (the places always have room)
 				local x, y = view:ToScreen(mark.x, mark.y)
+				if set.spread then x, y = x + mark.dx, y + mark.dy end
 				if x > -size and y > -size and x < view.w + size and y < view.h + size then
 					local under
 					if set.stack then
@@ -122,7 +158,6 @@ local function Draw()
 					end
 				end
 			end
-			for i = first, n do pins[i].range:SetText(set.levels and set.levels(pins[i].marks) or "") end
 		end
 	end
 	for i = n + 1, #pins do
@@ -237,8 +272,8 @@ local function DockClick(pin)
 	Points.Choose(pin, items)
 end
 
-local boats = { key = "boats", from = 2.5, size = 26, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
-local zeppelins = { key = "zeppelins", from = 2.5, size = 30, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
+local boats = { key = "boats", from = ZONE, size = 26, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
+local zeppelins = { key = "zeppelins", from = ZONE, size = 30, stack = true, Tip = DockTip, Click = DockClick, marks = {} }
 for _, dock in ipairs(ns.Docks) do
 	local zeppelin = dock[1] == "zeppelin"
 	local set = zeppelin and zeppelins or boats
@@ -250,7 +285,7 @@ end
 --------------------------------------------------------------------------------
 local FLIGHT = { texture = "Interface\\Minimap\\Tracking\\FlightMaster" }
 Points.FLIGHT = FLIGHT
-local flights = { key = "flightMasters", from = 2.5, size = 22, stack = true, marks = {} }
+local flights = { key = "flightMasters", from = ZONE, size = 22, stack = true, marks = {} }
 function flights.Tip(pin)
 	local names = {}
 	for i, mark in ipairs(pin.marks) do names[i] = mark.name end
@@ -270,42 +305,29 @@ end)
 --------------------------------------------------------------------------------
 -- dungeons and raids: click for its map
 --------------------------------------------------------------------------------
-local DUNGEON = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Dungeon" }
-local RAID = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Raid" }
+-- this client has no such marks for a map: the group finder's, or Blizzard's later ones as DragonUI shows them on its
+-- map (read from its own file, so both maps mark them alike)
+local DUNGEON = { texture = "Interface\\LFGFrame\\LFGIcon-Dungeon" }
+local RAID = { texture = "Interface\\LFGFrame\\LFGIcon-Raid" }
+if IsAddOnLoaded("DragonUI") then
+	local sheet = "Interface\\AddOns\\DragonUI\\Textures\\WorldMap\\mappins"
+	DUNGEON = { texture = sheet, coord = { 0, 50 / 256, 0, 50 / 128 } }
+	RAID = { texture = sheet, coord = { 64 / 256, 114 / 256, 0, 50 / 128 } }
+end
 Points.DUNGEON, Points.RAID = DUNGEON, RAID
 
--- the instances at a pin's ways in
-local function Behind(pin)
-	local ids = {}
-	for _, mark in ipairs(pin.marks) do for _, id in ipairs(mark.ids) do ids[#ids + 1] = id end end
-	return ids
-end
-
-local ways = { key = "dungeons", from = 1.5, size = 26, stack = true, marks = {} }
+local ways = { key = "dungeons", from = ZONE, size = 28, spread = true, marks = {} }
 function ways.Tip(pin)
-	local ids, lines = Behind(pin), {}
-	for i, id in ipairs(ids) do
-		if i > 1 then lines[#lines + 1] = { ns.DungeonMap.Name(id), Look.LIT[1], Look.LIT[2], 0 } end
-		for _, line in ipairs(ns.DungeonMap.Parts(id)) do lines[#lines + 1] = line end
-	end
-	lines[#lines + 1] = { Look.Keys(#ids > 1 and L["Click: pick one and open its map"] or L["Click: open its map"]), 0.6, 0.6, 0.6 }
-	Look.Tip(pin, "ANCHOR_RIGHT", ns.DungeonMap.Name(ids[1]), unpack(lines))
+	local id = pin.marks[1].id
+	local lines = ns.DungeonMap.Parts(id)
+	lines[#lines + 1] = { Look.Keys(L["Click: open its map"]), 0.6, 0.6, 0.6 }
+	Look.Tip(pin, "ANCHOR_RIGHT", ns.DungeonMap.Name(id), unpack(lines))
 end
-function ways.Click(pin)
-	local ids, items = Behind(pin), {}
-	if #ids == 1 then return ns.DungeonMap.Open(ids[1]) end
-	for i, id in ipairs(ids) do items[i] = { ns.DungeonMap.Name(id), ns.DungeonMap.Range({ id }), function() ns.DungeonMap.Open(id) end } end
-	Points.Choose(pin, items)
-end
-function ways.levels(marks)
-	local ids = {}
-	for _, mark in ipairs(marks) do for _, id in ipairs(mark.ids) do ids[#ids + 1] = id end end
-	return ns.Get("showLevels") and ns.DungeonMap.Range(ids) or ""
-end
+function ways.Click(pin) ns.DungeonMap.Open(pin.marks[1].id) end
 for _, at in ipairs(ns.Entrances) do
-	local raid = true
-	for _, id in ipairs(at[3]) do raid = raid and ns.Dungeons[id].raid end
-	ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], ids = at[3], look = raid and RAID or DUNGEON }
+	for _, id in ipairs(at[3]) do
+		ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], id = id, look = ns.Dungeons[id].raid and RAID or DUNGEON }
+	end
 end
 
 -- (their pictures are loaded with the addon, not as the map moves)

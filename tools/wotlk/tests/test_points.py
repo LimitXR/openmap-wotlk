@@ -67,12 +67,11 @@ class Points(wow.Game):
     def test_places_come_in_by_their_zoom_and_option(self):
         self.start()
         self.open()
-        self.look(725, 220, self.at(1.2))
-        self.assertEqual([p for p in self.ns.Points.pins.values() if p.shown], [])
-        self.look(725, 220, self.at(2))
+        for times in (1, 2, 4):                                     # (none from outside a zone)
+            self.look(725, 220, self.at(times))
+            self.assertEqual([p for p in self.ns.Points.pins.values() if p.shown], [])
+        self.look(725, 220, self.at(4.6))
         self.assertTrue(self.pins("dungeons"))
-        self.assertFalse(self.pins("zeppelins"))
-        self.look(725, 220, self.at(4))
         pin, = [p for p in self.pins("zeppelins") if p.marks[1].dock[5] == "Undercity"]     # (its three, as one)
         pin.Click(pin)
         self.assertTrue(self.ns.Points.chooser.shown)
@@ -83,6 +82,30 @@ class Points(wow.Game):
             self.ns.Set(key, False)
         self.tick()
         self.assertEqual([p for p in self.ns.Points.pins.values() if p.shown], [])
+
+    def test_ways_in_are_marked_as_dragonuis_map_does(self):
+        for addons, file in (("", "Interface\\LFGFrame\\LFGIcon-Dungeon"),
+                             ("T.addons = { { name = 'DragonUI' } }", "Interface\\AddOns\\DragonUI\\Textures\\WorldMap\\mappins")):
+            self.start(addons)
+            self.assertEqual(self.ns.Points.DUNGEON.texture, file)
+            self.open()
+
+    def test_ways_in_that_overlap_stand_side_by_side(self):
+        self.start()
+        self.open()
+        x, y = next((e[1], e[2]) for e in self.ns.Entrances.values() if len(e[3]) > 1)
+        def places():
+            return {p.marks[1].id: (p.points[1][4], p.points[1][5]) for p in self.pins("dungeons")}
+        self.look(x, y, self.at(6))
+        at = places()
+        self.assertGreater(len(at), 1)
+        for a in at:
+            for b in at:
+                if a < b:
+                    self.assertGreater(((at[a][0] - at[b][0]) ** 2 + (at[a][1] - at[b][1]) ** 2) ** 0.5, 28 * 0.8)
+        self.look(x + 5, y, self.at(6))                             # (moving the map moves them all alike)
+        shift = {(round(at[i][0] - p[0]), round(at[i][1] - p[1])) for i, p in places().items() if i in at}
+        self.assertEqual(len(shift), 1)
 
     def test_only_your_sides_flight_masters(self):
         for side, other in (("Alliance", "Orgrimmar"), ("Horde", "Stormwind")):
@@ -97,7 +120,7 @@ class Points(wow.Game):
         self.open()
         x, y = next((e[1], e[2]) for e in self.ns.Entrances.values() if e[3][1] == 36)
         self.look(x, y, self.at(6))
-        pin, = [p for p in self.pins("dungeons") if p.marks[1].ids[1] == 36]
+        pin, = [p for p in self.pins("dungeons") if p.marks[1].id == 36]
         pin.Click(pin)
         self.tick()
         self.assertEqual(self.ns.DungeonMap.Shown(), (36, 1))

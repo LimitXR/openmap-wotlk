@@ -1,5 +1,5 @@
 """What the addon marks on the map from the client's tables, and the maps of its dungeons and raids:
-wotlk/OpenMap/Data/Points.lua and Dungeons.lua, Media/Dungeons and Media/Marks.
+wotlk/OpenMap/Data/Points.lua and Dungeons.lua, and Media/Dungeons.
 
     python tools/wotlk/points.py <client folder> <dungeon maps' archive>
 
@@ -281,25 +281,6 @@ def dungeons_lua(found):
     return "\n".join(out + ["}", ""])
 
 
-def mark(swirl):
-    """a way in's mark: the game's own swirl in a round frame, dark at its edge, as its later maps mark them"""
-    n = 64
-    rgb = np.asarray(Image.fromarray(swirl).convert("RGB").resize((n, n), Image.LANCZOS)) / 255.0
-    y, x = (np.mgrid[:n, :n] + 0.5 - n / 2) / (n / 2)
-    r = np.hypot(x, y)
-    edge = np.clip((r - 0.70) / 0.10, 0, 1)[..., None]                 # from the swirl to its rim
-    rim = np.array([0.80, 0.68, 0.45]) * np.clip(1.15 - 0.55 * (x + y), 0.45, 1.3)[..., None]
-    dark = np.clip((r - 0.86) / 0.05, 0, 1)[..., None]
-    out = rgb * 1.15 * (1 - 0.35 * np.clip(r / 0.7, 0, 1)[..., None]) * (1 - edge) + rim * edge
-    out = out * (1 - dark) + 0.05 * dark
-    alpha = np.clip((0.98 - r) / 0.05, 0, 1)
-    return np.round(np.dstack([np.clip(out, 0, 1), alpha]) * 255).astype(np.uint8)
-
-
-# what each is cut from: the glow over Coilfang's orbs, and the Scourge's embalming vats
-MARKS = {"Dungeon": "World\\Expansion01\\Doodads\\Coilfang\\PassiveDoodads\\Lights\\CR_Orb_Swirl.blp",
-         "Raid": "World\\Expansion02\\Doodads\\Generic\\Scourge\\SC_Embalming_Swirl_Tex.blp"}
-
 
 def run(folder, archive, addon=bake.ADDON):
     later = Later(archive)
@@ -307,14 +288,9 @@ def run(folder, archive, addon=bake.ADDON):
         ground, found = Ground(client), dungeons(client, later)
         doors = entrances(client, ground, found)
         docked, flown = docks(client, ground), flights(client, ground)
-        swirls = {n: np.asarray(Image.open(io.BytesIO(client.read(f))).convert("RGBA"))[..., :3] for n, f in MARKS.items()}
     for name, text in (("Points", points_lua(docked, flown, doors)), ("Dungeons", dungeons_lua(found))):
         with open(os.path.join(addon, "Data", name + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    marks = os.path.join(addon, "Media", "Marks")
-    os.makedirs(marks, exist_ok=True)
-    for name, swirl in swirls.items():
-        bake.blp.write(os.path.join(marks, name + ".blp"), mark(swirl))
     out = os.path.join(addon, "Media", "Dungeons")
     shutil.rmtree(out + ".new", ignore_errors=True)
     os.makedirs(out + ".new")

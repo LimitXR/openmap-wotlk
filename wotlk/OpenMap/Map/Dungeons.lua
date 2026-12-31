@@ -35,15 +35,6 @@ local function Coloured(lo, hi)
 	return ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, lo == hi and hi or lo .. "-" .. hi)
 end
 
--- the levels of those instances together
-function DungeonMap.Range(ids)
-	local lo, hi = 99, 0
-	for _, id in ipairs(ids) do
-		for _, part in ipairs(ns.Dungeons[id].parts) do lo, hi = math.min(lo, part[3]), math.max(hi, part[4]) end
-	end
-	return Coloured(lo, hi)
-end
-
 -- a line for each of its parts, with their levels
 function DungeonMap.Parts(id)
 	local d, lines = ns.Dungeons[id], {}

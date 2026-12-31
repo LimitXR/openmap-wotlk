@@ -12,7 +12,7 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 - Land you haven't explored is shown, darkened, or hidden under its zone's blank map, as you like.
 - Your arrow, your group in class colours, your body while you're a ghost, the zone under the cursor with its levels, coordinates and a search box.
 - Boats and zeppelins with where they go (click one to see its other end), your faction's flight masters, and the ways into
-  dungeons and raids with their levels, Northrend's too.
+  dungeons and raids, Northrend's too, once you're zoomed in on a zone.
 - The maps of dungeons and raids: click a way in, or search for one, for its floors and bosses. Inside, the map key opens
   that map with you and your group on it. For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
 - With Questie (Questie-335): vendors, innkeepers, mailboxes, trainers by profession, rare mobs and more, each its own

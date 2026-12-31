@@ -59,7 +59,6 @@ def check(addon=bake.ADDON, listed=None):
     want |= {"Banners/%s.blp" % c for c in re.findall(r"^\t(\w+) = \{[^}]*?\n\t\tbanner = ", tables["Cities"], re.M)}
     for n, cols, rows in re.findall(r'\{ "(\w+)", "\w+", [\d.-]+, [\d.-]+, (\d+), (\d+) \}', tables["Labels"]):
         want |= {"Names/%s_%d_%d.blp" % (n, i, j) for i in range(int(cols)) for j in range(int(rows))}
-    want |= {"Marks/Dungeon.blp", "Marks/Raid.blp"}
     for n, floors in re.findall(r'file = "(\w+)", floors = \{ ([\d, ]+) \}.*own = true', tables["Dungeons"]):
         want |= {"Dungeons/%s%s_%d.blp" % (n, f, i) for f in floors.split(", ") for i in range(1, 13)}
     have = set()
