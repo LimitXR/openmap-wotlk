@@ -2,13 +2,13 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-### [⬇ Download openmap-wotlk 0.3.4](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.4/OpenMap-WotLK-3.3.5a-0.3.4.zip)
+### [⬇ Download openmap-wotlk 0.3.5](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.5/openmap-wotlk-0.3.5.zip)
 
-The addon's ZIP, 138 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
+The addon's ZIP, 153 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
-The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
+The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support.
 
 > **Work in progress (0.3.5).** Kalimdor, the Eastern Kingdoms and Outland work from the whole map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet.
 
@@ -34,7 +34,7 @@ Not in yet: Northrend up close, flight paths, caves and map pins. In battlegroun
 
 ## Install
 
-Download [OpenMap-WotLK-3.3.5a-0.3.4.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.4/OpenMap-WotLK-3.3.5a-0.3.4.zip) and unzip it into `Interface/AddOns`.
+Download [openmap-wotlk-0.3.5.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.5/openmap-wotlk-0.3.5.zip) and unzip it into `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
@@ -53,7 +53,7 @@ python tools/wotlk/package.py "<your client>/Interface/AddOns"
 
 ## Help build it
 
-Pull requests are welcome, and so is a screenshot of a spot that looks off. [wotlk/README.md](wotlk/README.md) says how to build and test the port. Please don't report 3.3.5a problems to the original project: they're this fork's.
+Pull requests are welcome, and so is a screenshot of a spot that looks off. [wotlk/README.md](wotlk/README.md) says how to build and test the port. Please don't report 3.3.5a problems to the original project: they belong here.
 
 Playing WoW Forever? Get [the original](https://github.com/openmap-world/openmap).
 
