@@ -2,9 +2,9 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-### [⬇ Download openmap-wotlk 0.3.5](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.5/openmap-wotlk-0.3.5.zip)
+### [⬇ Download openmap-wotlk 0.3.6](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.6/openmap-wotlk-0.3.6.zip)
 
-The addon's ZIP, 153 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
+The addon's ZIP, 170 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
@@ -35,7 +35,7 @@ Not in yet: flight paths, caves and map pins. In battlegrounds, the map key open
 
 ## Install
 
-Download [openmap-wotlk-0.3.5.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.5/openmap-wotlk-0.3.5.zip) and unzip it into `Interface/AddOns`.
+Download [openmap-wotlk-0.3.6.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.6/openmap-wotlk-0.3.6.zip) and unzip it into `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
