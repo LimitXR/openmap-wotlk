@@ -105,6 +105,16 @@ local function Crumb(i)
 end
 for i = 1, 3 do crumbs[i] = Crumb(i) end
 
+-- after a dungeon's floor, the button to the next (a right click: to the one before)
+local change = Window.Button(Window.strip, L["Change floor"], function(_, button)
+	local _, at, last = ns.DungeonMap.Floor()
+	if at then ns.DungeonMap.Show((at - 1 + (button == "RightButton" and -1 or 1)) % last + 1) end
+end)
+change:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+change:SetPoint("LEFT", crumbs[3], "RIGHT", 6, 0)
+change:Hide()
+Info.change = change
+
 local function World() Window.GlideTo(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0) end
 local shown = {}
 local function Say(i, name, go)
@@ -121,10 +131,12 @@ end
 
 local function Path()
 	local dungeon = ns.DungeonMap.Shown()
+	local name = ns.DungeonMap.Floor()
+	Look.Show(change, name)
 	if dungeon then
 		Say(1, L["World"], World)
 		Say(2, ns.DungeonMap.Name(dungeon))
-		return Say(3)
+		return Say(3, name)
 	end
 	local view = Window.view
 	local times = view.scale / view:MinScale()

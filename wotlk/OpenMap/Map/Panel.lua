@@ -75,7 +75,7 @@ local function Rows(tab)
 	if tab == "show" then
 		local rows = {
 			{ L["Places"] },
-			Switch(L["Dungeon's map when inside"], "dungeonMap", ns.Points.DUNGEON),
+			Switch(L["Dungeon's map"], "dungeonMap", ns.Points.DUNGEON),
 			Switch(L["Boats"], "boats", ns.Points.BOAT),
 			Switch(L["Zeppelins"], "zeppelins", ns.Points.ZEPPELIN),
 			Switch(L["Flight masters"], "flightMasters", ns.Points.FLIGHT),

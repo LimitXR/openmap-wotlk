@@ -13,7 +13,8 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 - Your arrow, your group in class colours, your body while you're a ghost, the zone under the cursor with its levels, coordinates and a search box.
 - Boats and zeppelins with where they go (click one to see its other end), your faction's flight masters, and the ways into
   dungeons and raids, Northrend's too, once you're zoomed in on a zone.
-- The maps of dungeons and raids: click a way in, or search for one, for its floors and bosses. Inside, the map key opens
+- The maps of dungeons and raids: click a way in, or search for one, for its map with its bosses, and the button by its
+  name for its other floors; a right click goes back. Inside, the map key opens
   that map with you and your group on it, or the world map if you'd rather (an option in the menu). For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
 - Vendors, repairers, innkeepers, mailboxes, trainers by profession, spirit healers, rare mobs and more, each its own option in
   the menu, off to begin with. No other addon is needed: where they are comes in the `OpenMap_Places` folder.

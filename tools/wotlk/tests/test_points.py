@@ -138,11 +138,22 @@ class Points(wow.Game):
         self.assertEqual(self.ns.DungeonMap.Shown(), (36, 1))
         self.assertFalse(self.W.canvas.shown)
         self.assertEqual(self.ns.DungeonMap.pieces[1].file, "Interface\\AddOns\\OpenMap\\Media\\Dungeons\\TheDeadmines1_1")
-        self.ns.DungeonMap.Show(2)
+        self.assertEqual(self.ns.DungeonMap.view.w, self.W.view.w)  # (nothing beside it)
+        change = self.ns.Info.change
+        self.assertTrue(change.shown)
+        for button, floor in (("LeftButton", 2), ("LeftButton", 1), ("RightButton", 2)):      # (after the last, the first)
+            self.script(change, "OnClick", button)
+            self.assertEqual(self.ns.DungeonMap.Shown(), (36, floor))
         self.assertEqual([p.boss for p in self.ns.DungeonMap.pins.values() if p.shown], [3, 4, 5, 6, 7])
         self.script(self.ns.DungeonMap.sheet, "OnMouseUp", "RightButton")
         self.assertIsNone(self.ns.DungeonMap.Shown()[0])
         self.assertTrue(self.W.canvas.shown)
+        self.tick(1)
+        self.assertFalse(change.shown)
+        self.ns.DungeonMap.Open(389)                                # (Ragefire Chasm has one floor)
+        self.tick(1)
+        self.assertFalse(change.shown)
+        self.ns.DungeonMap.Close()
         self.near((self.W.view.x, self.W.view.y), (x, y), 1)        # (the map as it was left)
 
     def test_every_dungeon_opens_on_every_floor(self):

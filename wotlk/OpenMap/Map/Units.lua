@@ -6,7 +6,7 @@ local Units = {}
 ns.Units = Units
 
 local ARROW, DOT = 32, 28                    -- (the dot itself is a little over half of its picture)
-local CORPSE = 24                            -- as upstream (Map/PadView.lua), as is the picture: the game's tombstone
+local CORPSE = 18                            -- upstream's is 24 (Map/PadView.lua); the picture is as there: the game's tombstone
 local EVERY = 0.1                            -- seconds between looks for the player
 local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- ... for the group on the player's map, and anywhere
 local REACH = 10                             -- px from a dot its name shows
