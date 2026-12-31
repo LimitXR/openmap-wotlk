@@ -31,7 +31,7 @@ end
 -- sheets: Layers.lua's, for the grids underneath and those above, and each's in grey (this client can't take only
 -- some of a picture's colour out: a grey copy lies over it, thinly)
 function Terrain.Draw(view, under, underGrey, over, overGrey)
-	local alpha = Terrain.Mix(view.scale / view:MinScale())
+	local alpha = Terrain.Mix(view:Times())
 	if alpha <= 0 then return end
 	local x0, y0 = view:ToWorld(0, 0)
 	local x1, y1 = view:ToWorld(view.w, view.h)

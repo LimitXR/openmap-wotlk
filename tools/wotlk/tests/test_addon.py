@@ -112,8 +112,8 @@ class Position(wow.Game):
         self.assertTrue(x0 < x < x1 and y0 < y < y1)
         self.assertTrue(self.ns.Position.InWorld())
 
-    def test_no_player_in_outland_or_an_instance(self):
-        self.start("T.where = { c = 3, z = 1 }; local p = T.units.player; p.file, p.c = 'Hellfire', 3")
+    def test_no_player_in_northrend_or_an_instance(self):
+        self.start("T.where = { c = 4, z = 1 }; local p = T.units.player; p.file, p.c = 'Dragonblight', 4")
         self.assertIsNone(self.ns.Position.Player(True))
         self.assertFalse(self.ns.Position.InWorld())
         self.start("T.instance = true; T.where = { file = 'Stratholme' }; T.units.player.file = 'Stratholme'")
@@ -183,7 +183,7 @@ class Position(wow.Game):
         for _ in range(10):
             self.tick()
             self.assertEqual(self.T.SelectedFile(), "Elwynn")
-        self.assertEqual(seen, ["AzuremystIsle", "Barrens", "Durotar", "Ogrimmar", "Elwynn", "EversongWoods", "SilvermoonCity", "Stormwind", "Westfall"])
+        self.assertEqual(seen, ["AzuremystIsle", "Barrens", "Durotar", "Ogrimmar", "Elwynn", "EversongWoods", "SilvermoonCity", "Stormwind", "Westfall", "Hellfire"])
         self.assertEqual(self.ns.Geometry.Name("Ogrimmar"), "Orgrimmar")
 
     def test_scan_restores_after_an_error(self):
@@ -283,7 +283,7 @@ class Opening(wow.Game):
             self.assertFalse(self.blizzard())
 
     def test_the_key_is_blizzards_elsewhere(self):
-        for before in ("T.instance = 'pvp'; T.where = { file = 'WarsongGulch' }", "T.instance = true; T.where = { file = 'ScarletEnclave' }", "T.where = { c = 3, z = 1 }",
+        for before in ("T.instance = 'pvp'; T.where = { file = 'WarsongGulch' }", "T.instance = true; T.where = { file = 'ScarletEnclave' }",
                        "T.where = { c = 4, z = 1 }", "T.where = { file = 'ScarletEnclave' }"):
             self.start(before)
             self.assertEqual(self.bound(), {}, before)
@@ -294,9 +294,12 @@ class Opening(wow.Game):
 
     def test_the_key_follows_the_player(self):
         self.start()
-        self.do("T.where = { c = 3, z = 1 }")
+        self.do("T.where = { c = 4, z = 1 }")
         self.T.Fire("ZONE_CHANGED_NEW_AREA")
         self.assertEqual(self.bound(), {})
+        self.do("T.where = { c = 3, z = 1 }")
+        self.T.Fire("ZONE_CHANGED_NEW_AREA")
+        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
         self.do("T.where = { c = 1, z = 3 }")
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
@@ -457,7 +460,7 @@ class PeopleOnTheMap(wow.Game):
         self.do("T.sel = { c = 1, z = 3 }; WorldMapFrame:Show()")
         self.tick(2)
         self.assertTrue(self.ns.Units.arrow.shown)                  # Blizzard's map is on another zone: the last place stands
-        self.do("WorldMapFrame:Hide(); T.where = { c = 3, z = 1 }; T.units.player.file = 'Hellfire'; T.units.player.c = 3")
+        self.do("WorldMapFrame:Hide(); T.where = { c = 4, z = 1 }; T.units.player.file = 'Dragonblight'; T.units.player.c = 4")
         self.T.Fire("PLAYER_ENTERING_WORLD")
         self.tick(2)
         self.assertFalse(self.ns.Units.arrow.shown)
@@ -540,27 +543,27 @@ class PeopleOnTheMap(wow.Game):
         self.assertEqual(self.ns.Info.Levels("Stormwind"), "")
 
     def test_the_path_at_the_top(self):
-        """World > continent > zone, as far in as the map is; each goes there"""
+        """Cosmic > world > continent > zone, as far in as the map is; each goes there"""
         self.start()
         self.open()
         crumbs = lambda: [c.text.GetText(c.text) for c in self.ns.Info.crumbs.values() if c.shown]
         v = self.W.view
         self.look(*self.zone("Elwynn"), v.MinScale(v))
-        self.assertEqual(crumbs(), ["World"])
+        self.assertEqual(crumbs(), ["Cosmic", "Azeroth"])
         self.look(*self.zone("Elwynn"), v.MinScale(v) * 3)
-        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])
+        self.assertEqual(crumbs(), ["Cosmic", "Azeroth", "Eastern Kingdoms"])
         self.look(*self.zone("Elwynn"), v.MinScale(v) * 8)
-        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms", "Elwynn Forest"])
+        self.assertEqual(crumbs(), ["Cosmic", "Azeroth", "Eastern Kingdoms", "Elwynn Forest"])
         for x in (375, 500, 625):
             self.look(x, 120, v.MinScale(v) * 3)
-            self.assertEqual(crumbs(), ["World", "Northrend"], x)
+            self.assertEqual(crumbs(), ["Cosmic", "Azeroth", "Northrend"], x)
         self.look(*self.zone("Elwynn"), v.MinScale(v) * 8)
+        self.script(self.ns.Info.crumbs[3], "OnClick")
+        self.tick(2)
+        self.assertEqual(crumbs(), ["Cosmic", "Azeroth", "Eastern Kingdoms"])
         self.script(self.ns.Info.crumbs[2], "OnClick")
         self.tick(2)
-        self.assertEqual(crumbs(), ["World", "Eastern Kingdoms"])
-        self.script(self.ns.Info.crumbs[1], "OnClick")
-        self.tick(2)
-        self.assertEqual(crumbs(), ["World"])
+        self.assertEqual(crumbs(), ["Cosmic", "Azeroth"])
 
 
 class Searching(wow.Game):

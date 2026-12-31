@@ -27,6 +27,15 @@ function DungeonMap.Name(id)
 	return GetLFGDungeonInfo(d.parts[1][1]) or L[d.name]
 end
 
+-- the world its way in is in, or nil
+function DungeonMap.World(id)
+	for _, at in ipairs(ns.Entrances) do
+		for _, there in ipairs(at[3]) do
+			if there == id then return ns.Geometry.WorldAt(at[1]) end
+		end
+	end
+end
+
 local function Coloured(lo, hi)
 	local level = UnitLevel("player") or 1
 	local c = level < lo and GetQuestDifficultyColor(lo) or level > hi and GetQuestDifficultyColor(hi - 2) or { r = 1, g = 0.5, b = 0.25 }
@@ -272,6 +281,7 @@ end
 local since, sinceAnew
 function DungeonMap.Open(id)
 	if not Window.IsOpen() then Window.Open() end
+	ns.Cosmic.Close()
 	Look.NoTip()
 	shown = id
 	since, sinceAnew = EVERY, ANEW
@@ -305,7 +315,7 @@ local function Inside()
 	DungeonMap.Close()
 	for _, at in ipairs(ns.Entrances) do
 		for _, there in ipairs(at[3]) do
-			if there == id then return Window.CenterOn(at[1], at[2], Window.view:MinScale() * OUTSIDE) end
+			if there == id then return Window.CenterOn(at[1], at[2], Window.view:Whole() * OUTSIDE) end
 		end
 	end
 end

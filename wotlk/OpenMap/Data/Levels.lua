@@ -48,5 +48,12 @@ ns.Levels = {
 	DeadwindPass = { 55, 60 },
 	Moonglade = { 55, 60 },
 	Silithus = { 55, 60 },
+	Hellfire = { 58, 63 },
+	Zangarmarsh = { 60, 64 },
+	TerokkarForest = { 62, 65 },
+	Nagrand = { 64, 67 },
+	BladesEdgeMountains = { 65, 68 },
+	Netherstorm = { 67, 70 },
+	ShadowmoonValley = { 67, 70 },
 	Sunwell = { 70, 73 },
 }

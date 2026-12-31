@@ -7,6 +7,10 @@ ns.Geometry = Geometry
 
 Geometry.WIDTH, Geometry.HEIGHT = 1002, 668
 
+-- the worlds there are on the plane: Azeroth, and Outland well to the right of it. The map shows one at a time
+Geometry.WORLDS = { azeroth = { 0, 0, Geometry.WIDTH, Geometry.HEIGHT }, outland = ns.Outland.rect }
+function Geometry.WorldAt(x) return x > Geometry.WIDTH + 50 and "outland" or "azeroth" end
+
 -- a zone's, city's or continent's map: its left, top, right and bottom
 function Geometry.Rect(name)
 	local z = name and ns.Zones[name]
@@ -29,17 +33,19 @@ function Geometry.ToZone(name, x, y)
 end
 
 local names                  -- zone id -> name
-local rows = {}              -- Owner.lua's rows, taken apart as they're asked for
+local rows = { azeroth = {}, outland = {} }      -- the owners' rows, taken apart as they're asked for
 
--- the zone or city a spot is in, or nil (the sea)
+-- the zone or city a spot is in, or nil (the sea, the void)
 function Geometry.ZoneAt(x, y)
 	if not names then
 		names = {}
 		for name, z in pairs(ns.Zones) do names[z[1]] = name end
 	end
-	local step = ns.Owner.step
-	local col, r = math.floor(x / step), math.floor(y / step) + 1
-	local packed = ns.Owner.rows[r]
+	local world = Geometry.WorldAt(x)
+	local owner, at = world == "outland" and ns.Outland.owner or ns.Owner, Geometry.WORLDS[world]
+	local rows, step = rows[world], owner.step
+	local col, r = math.floor((x - at[1]) / step), math.floor((y - at[2]) / step) + 1
+	local packed = owner.rows[r]
 	if not packed or col < 0 then return nil end
 	local row = rows[r]
 	if not row then

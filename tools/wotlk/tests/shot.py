@@ -298,7 +298,7 @@ def main(out, zone, scale, *options):
         with open(options.pop("lua"), encoding="utf-8") as f:
             before += f.read()
     menu, window, quest = options.pop("menu", None), options.pop("window", None), options.pop("quest", None)
-    dungeon = options.pop("dungeon", None)
+    dungeon, cosmic = options.pop("dungeon", None), options.pop("cosmic", None)
     with client.Client(os.environ["OPENMAP_WOTLK"]) as files:
         shot = Shot(game, files)
         game.start(before, measure=lambda text, size: shot.font(size).getlength(re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text)))
@@ -318,6 +318,10 @@ def main(out, zone, scale, *options):
             id_, _, floor = dungeon.partition(":")
             game.ns.DungeonMap.Open(int(id_))
             game.ns.DungeonMap.Show(int(floor or 1))
+        if cosmic:                                             # (the world lit, or anything else)
+            game.ns.Cosmic.Open()
+            if cosmic in game.ns.Cosmic.buttons:
+                game.script(game.ns.Cosmic.buttons[cosmic], "OnEnter")
         if menu:
             game.ns.Panel.SetOpen(True)
             game.script(next(b for b in game.ns.Panel.tabs.values() if b.key == menu), "OnClick")

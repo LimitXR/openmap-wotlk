@@ -35,6 +35,27 @@ def image_fault(path):
     return None
 
 
+def outland(path, listed):
+    """Outland.lua's zones, each with its near tiles' px a unit; the images it needs; and what's wrong with it"""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    def table(name):
+        return next(p for p in text.split("for name, t in pairs({\n") if re.search(r"^\}\) do ns\.%s\[" % name, p, re.M))
+    zones = {n: tuple(map(float, r.split(","))) for n, r in re.findall(r"^\t(\w+) = \{ \d+, ([\d., ]+?)(?:, city = true)? \}", table("Zones"), re.M)}
+    wrong = ["%s: in only one of zones.json and Outland.lua" % n for n in sorted(set(zones) ^ set(listed))]
+    want, near = set(), 0
+    for kind, folder in (("near", "Tiles"), ("far", "Far"), ("shore", "Shore"), ("lands", "Lands")):
+        px, keys = re.search(r"^\t%s = \{ px = ([\d.]+), .*?list = \{([\d, ]*)\}" % kind, text, re.M).groups()
+        near = float(px) if kind == "near" else near
+        want |= {"%s/%d_%d.blp" % (folder, *divmod(int(k), 256)) for k in keys.split(",") if k.strip()}
+    fog = table("Fog")
+    names = re.findall(r'\{ "(\w+)"', fog)
+    wrong += ["%s: no border shade in Outland.lua" % n for n in zones if n not in re.findall(r"^\t(\w+) = \{ border = ", fog, re.M) and n + " = " in fog]
+    want |= {"Fog/%s.blp" % n for n in names} | {"Bare/%s.blp" % n for n in names if not n.endswith("_border")}
+    want |= {"%s/%s_%d.blp" % (d, c, n) for d in ("Cities", "Plain") for c in re.findall(r"^\t(\w+) = ", table("Cities"), re.M) for n in range(1, 13)}
+    return {n: (z, near) for n, z in zones.items()}, {"Outland/" + n for n in want}, wrong
+
+
 def check(addon=bake.ADDON, listed=None):
     listed, wrong = listed or extract.listed(), []
     media, tables = os.path.join(addon, "Media"), {}
@@ -61,6 +82,11 @@ def check(addon=bake.ADDON, listed=None):
         want |= {"Names/%s_%d_%d.blp" % (n, i, j) for i in range(int(cols)) for j in range(int(rows))}
     for n, floors in re.findall(r'file = "(\w+)", floors = \{ ([\d, ]+) \}.*own = true', tables["Dungeons"]):
         want |= {"Dungeons/%s%s_%d.blp" % (n, f, i) for f in floors.split(", ") for i in range(1, 13)}
+    other = {}
+    if listed.get("outland"):
+        other, more, faults = outland(os.path.join(addon, "Data", "Outland.lua"), listed["outland"])
+        want |= more
+        wrong += faults
     have = set()
     for folder, _, files in os.walk(media):
         have |= {os.path.relpath(os.path.join(folder, f), media).replace(os.sep, "/") for f in files if f.endswith(".blp")}
@@ -68,12 +94,13 @@ def check(addon=bake.ADDON, listed=None):
     faults = {n: image_fault(os.path.join(media, *n.split("/"))) for n in sorted(want & have)}
     wrong += ["%s: %s" % f for f in faults.items() if f[1]]
 
-    for name, (x0, y0, x1, y1) in zones.items():        # no zone or city whose middle is a hole in the map
+    spots = [(n, z, "Tiles", bake.SIZE, bake.PX) for n, z in zones.items()] + [(n, z, "Outland/Tiles", bake.STEP / px, px) for n, (z, px) in other.items()]
+    for name, (x0, y0, x1, y1), folder, size, scale in spots:        # no zone or city whose middle is a hole in the map
         x, y = (x0 + x1) / 2, (y0 + y1) / 2
-        i, j = int(x // bake.SIZE), int(y // bake.SIZE)
-        tile = "Tiles/%d_%d.blp" % (i, j)
+        i, j = int(x // size), int(y // size)
+        tile = "%s/%d_%d.blp" % (folder, i, j)
         if tile in have and not faults.get(tile):
-            px, py = int((x - i * bake.SIZE) * bake.PX) + 1, int((y - j * bake.SIZE) * bake.PX) + 1
+            px, py = int((x - i * size) * scale) + 1, int((y - j * size) * scale) + 1
             alpha = np.asarray(Image.open(os.path.join(media, *tile.split("/"))).convert("RGBA"))[py, px, 3]
             if alpha > 200:
                 continue

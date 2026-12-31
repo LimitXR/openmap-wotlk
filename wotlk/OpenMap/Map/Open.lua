@@ -1,5 +1,5 @@
 -- Opening the map: the world map's key where the stitched map shows the player or in a dungeon there's a map of,
--- Blizzard's map elsewhere (battlegrounds, Outland, Northrend). No function of Blizzard's is replaced: the key is bound over
+-- Blizzard's map elsewhere (battlegrounds, Northrend). No function of Blizzard's is replaced: the key is bound over
 -- while OpenMap has it, which the client only allows out of combat.
 
 local _, ns = ...

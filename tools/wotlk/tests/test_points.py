@@ -262,10 +262,12 @@ class Points(wow.Game):
         self.assertEqual({k if not k.startswith("class ") else "class" for k in found}, keys)
         for places in found.values():
             for p in places.values():
-                self.assertTrue(0 < p[1] < 1002 and 0 < p[2] < 668)
+                x0, y0, x1, y1 = self.ns.Geometry.WORLDS[self.ns.Geometry.WorldAt(p[1])].values()
+                self.assertTrue(x0 < p[1] < x1 and y0 < p[2] < y1)
                 self.assertFalse((p[4] or "").startswith("["))         # (the makers' tests: "[DND] TAR Pedestal - Gems")
         at = {p[4]: self.ns.Geometry.ZoneAt(p[1], p[2]) for p in found.innkeeper.values()}
         self.assertEqual((at["Innkeeper Farley"], at["Innkeeper Gryshka"]), ("Elwynn", "Ogrimmar"))
+        self.assertEqual((at["Innkeeper Grilka"], at["Sid Limbardi"]), ("TerokkarForest", "Hellfire"))
 
     def test_spirit_healers_need_no_questie(self):
         self.start()

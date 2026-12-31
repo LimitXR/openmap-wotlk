@@ -13,6 +13,7 @@ ns.Labels = {
 		{ "en_4", "sea", 4.30, 269.54, 1, 1 },   -- The Veiled Sea
 		{ "en_5", "sea", 507.15, 242.63, 1, 1 },   -- The Great Sea
 		{ "en_6", "sea", 854.75, 255.39, 2, 1 },   -- The Forbidding Sea
+		{ "en_7", "land", 1259.81, 428.16, 1, 1 },   -- Outland
 	},
 	es = {
 		{ "es_1", "land", 98.72, 379.18, 2, 1 },   -- Kalimdor
@@ -21,5 +22,6 @@ ns.Labels = {
 		{ "es_4", "sea", 6.09, 269.54, 1, 1 },   -- Mar de la Bruma
 		{ "es_5", "sea", 497.18, 270.88, 1, 1 },   -- Mare Magnum
 		{ "es_6", "sea", 878.64, 280.90, 1, 1 },   -- Mar Adusto
+		{ "es_7", "land", 1257.85, 428.16, 1, 1 },   -- Terrallende
 	},
 }

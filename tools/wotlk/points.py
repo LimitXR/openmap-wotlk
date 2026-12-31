@@ -29,6 +29,7 @@ import bake  # noqa: E402
 import client as wow  # noqa: E402
 import extract  # noqa: E402
 import mpq  # noqa: E402
+import outland  # noqa: E402
 import world  # noqa: E402
 
 UPSTREAM = os.path.join(HERE, "..", "upstream", "data")
@@ -57,8 +58,8 @@ SAILINGS = {
     1079: ("boat", None, ("Moa'ki Harbor", "Dragonblight"), ("Kamagua", "Howling Fjord")),
     1221: ("zeppelin", "Horde", ("Thunder Bluff", "Mulgore"), ("Orgrimmar", "Durotar")),
 }
-# the two whose ghosts' way back (Map) isn't given: the triggers of their own ways in (AreaTrigger)
-DOORS = {533: (5191, 5192, 5193, 5194), 724: (5869,)}
+# those whose ghosts' way back (Map) isn't given: the triggers of their own ways in (AreaTrigger)
+DOORS = {533: (5191, 5192, 5193, 5194), 724: (5869,), 550: (4470,), 552: (4468,), 553: (4467,), 554: (4469,)}
 UNUSED = {169, 44, 598}                                     # instances nobody can go into
 EVENTS = {285, 286, 287, 288}                               # the dungeon finder's holiday bosses
 NAMES = {534: "Hyjal Summit", 269: "The Black Morass", 560: "Old Hillsbrad Foothills", 580: "Sunwell Plateau",
@@ -70,6 +71,10 @@ LATER = {"Lord Godfrey's Chamber"}                          # a floor's name fro
 # flight masters friendly to both sides, though the table has one side's mount only:
 # https://warcraft.wiki.gg/wiki/Morlia_Doomwing, https://warcraft.wiki.gg/wiki/Grimwing
 BOTH = {"The Shadow Vault, Icecrown", "Acherus: The Ebon Hold"}
+# ... and the other way round: https://warcraft.wiki.gg/wiki/Du%27ga, https://warcraft.wiki.gg/wiki/Halu
+ONE = {"Zabra'jin, Zangarmarsh": "Horde", "Orebor Harborage, Zangarmarsh": "Alliance"}
+# nodes no flight master stands at: the Skyguard's own flights, and quests'
+NOBODY = r"Quest|Generic|Transport|Filming|\(to |Beach|^Skettis$|^Ogri'La$"
 TOGETHER = 60                                               # yards: ways in nearer than this are one mark
 
 Dungeon = dict
@@ -84,10 +89,11 @@ class Ground:
         rows = client.dbc("WorldMapArea")
         self.outer = [(r.int(8), [r.float(i) for i in range(4, 8)]) for r in rows
                       if r.int(1) == OUTLAND and r.int(8) >= 0 and r.text(3) in self.zones]
+        self.outland = outland.placed(client)
         self.north = next([r.float(i) for i in range(4, 8)] for r in rows if r.text(3) == "Northrend")
 
     def at(self, game_map, x, y):
-        """x north, y west, as the tables give them; None off the map (Outland, instances)"""
+        """x north, y west, as the tables give them; None off the map (instances)"""
         if game_map in extract.WORLD_PARTS:
             return extract.to_plane(game_map, y, x)
         if game_map == NORTHREND:
@@ -99,6 +105,9 @@ class Ground:
                 if right <= y <= left and bottom <= x <= top:
                     north, west = self.moved[str(part)]
                     return extract.to_plane(part, y + west, x + north)
+            x, y = outland.at(self.outland, (x, y))
+            left, top, right, bottom = self.outland.rect
+            return (x, y) if left < x < right and top < y < bottom else None
         return None
 
 
@@ -127,11 +136,14 @@ def flights(client, ground):
     out = []
     for r in client.dbc("TaxiNodes"):
         name, horde, alliance = r.text(5), r.int(22), r.int(23)
-        if not name or not (horde or alliance) or r.int(0) not in served or re.search(r"Quest|Generic|Transport|Filming|\(to ", name):
+        if not name or not (horde or alliance) or r.int(0) not in served or re.search(NOBODY, name):
             continue
         at = ground.at(r.int(1), r.float(2), r.float(3))
-        if at and 0 < at[0] < extract.WIDTH and 0 < at[1] < extract.HEIGHT:
-            out.append((name, None if horde and alliance or name in BOTH else "Horde" if horde else "Alliance", *at))
+        if at and (0 < at[0] < extract.WIDTH and 0 < at[1] < extract.HEIGHT or r.int(1) == OUTLAND):
+            whose = ONE.get(name) or (None if horde and alliance or name in BOTH else "Horde" if horde else "Alliance")
+            if ", The Dark Portal, " in name:                # (the one that begins with its zone)
+                name = "The Dark Portal, " + name.split(", ")[0]
+            out.append((name, whose, *at))
     return out
 
 
@@ -253,14 +265,16 @@ def entrances(client, ground, found):
 
 # WorldSafeLocs that no spirit healer stands at: where battlegrounds, a boat or an arena put you, the makers' own places, and
 # those of the cities, whose dead go to the graveyard outside (as the server's own spawns have it)
-NO_HEALER = {1, 33, 102, 107, 589, 809, 810, 829, 830, 891, 892, 917, 938, 1246, 1373, 1374, 1375, 1377, 1378, 1476, 1493, 1681, 1691}
+NO_HEALER = {1, 33, 102, 107, 589, 809, 810, 829, 830, 891, 892, 917, 938, 1246, 1373, 1374, 1375, 1377, 1378, 1476, 1493, 1681, 1691,
+             1036, 1291, 1298}
 
 
 def graves(client, ground):
     """[(x, y)]: the graveyards"""
     out = []
     for r in client.dbc("WorldSafeLocs"):
-        at = r.int(0) not in NO_HEALER and ground.at(r.int(1), r.float(2), r.float(3))
+        # (Outland's edges have hundreds that say where the body goes of who falls off)
+        at = r.int(0) not in NO_HEALER and not re.search("Corpse (Location|Catcher)", r.text(5)) and ground.at(r.int(1), r.float(2), r.float(3))
         if at and not any(math.dist(at, o) < 0.5 for o in out):
             out.append(at)
     return out

@@ -161,14 +161,15 @@ class NamesTest(unittest.TestCase):
             text = f.read()
         size = float(re.search(r"size = ([\d.]+)", text).group(1))
         found = re.findall(r'\{ "(\w+)", "\w+", (-?[\d.]+), (-?[\d.]+), (\d+), (\d+) \}', text)
-        self.assertEqual(len(found), 12)
+        self.assertEqual(len(found), 14)
         for name, left, top, cols, _ in found:
             for i in range(int(cols)):
                 pic = np.asarray(world.Image.open(os.path.join(world.bake.MEDIA, "Names", "%s_%d_0.blp" % (name, i))).convert("RGBA"))
                 xs = np.flatnonzero((pic[..., 3] > 200).any(0))
                 if len(xs):
                     at = float(left) + i * size + (xs[[0, -1]] - 1) / names.PX
-                    self.assertTrue(0 < at[0] < at[1] < world.bake.WIDTH, (name, at))
+                    x0, x1 = (names.outland.LEFT, names.outland.LEFT + 392) if name.endswith("_7") else (0, world.bake.WIDTH)
+                    self.assertTrue(x0 < at[0] < at[1] < x1, (name, at))
             self.assertTrue(-names.PAD < float(top) < world.bake.HEIGHT, name)
 
 

@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import client as wow  # noqa: E402
 import extract  # noqa: E402
+import outland  # noqa: E402
 import world  # noqa: E402
 
 PX = 4                                      # px a unit
@@ -25,13 +26,14 @@ PAD = 6                                     # units round the letters, for their
 CAP = 0.69                                  # Friz Quadrata's capitals, in font sizes
 SMALL = 0.78                                # small capitals, to the capitals
 TRACK, WIDEST = 0.1, 0.9                    # the least and the most between letters, in capital heights
+OUTLAND = 107, 391, 622, 33                 # where its own map has Outland's (px): left, right, foot, capitals' height
 SPACE = 0.4                                 # a word space, more than that
 STYLE = {                                   # ink, halo, how strong that is
     "land": ((78, 44, 12), (243, 189, 81), 0.85),
     "sea": ((78, 44, 12), (243, 189, 81), 0.65),        # (Blizzard letters the seas in the same brown; fainter, as they're smaller)
 }
 # the English is the maps' own; the Spanish client's names for them
-SPANISH = {"Kalimdor": "Kalimdor", "Eastern Kingdoms": "Reinos del Este", "Northrend": "Rasganorte",
+SPANISH = {"Kalimdor": "Kalimdor", "Eastern Kingdoms": "Reinos del Este", "Northrend": "Rasganorte", "Outland": "Terrallende",
            "The Veiled Sea": "Mar de la Bruma", "The Great Sea": "Mare Magnum", "The Forbidding Sea": "Mar Adusto"}
 
 
@@ -107,9 +109,13 @@ def run(folder):
     with wow.Client(folder) as client:
         face = client.read("Fonts\\FRIZQT__.TTF")
         rects = {z.name: z.rect for z in extract.continents(client)}
+        l, t, r, b = outland.placed(client).rect
+    kx, ky = (r - l) / 1002, (b - t) / 668
+    x0, x1, foot, cap = OUTLAND
+    named = world.names(rects) + [("Outland", "land", [(l + x0 * kx, l + x1 * kx, t + foot * ky, cap * ky)])]
     tables = {"en": [], "es": []}
     with bake.new_set(os.path.join(bake.MEDIA, "Names")) as out:
-        for n, (text, fade, places) in enumerate(world.names(rects), 1):
+        for n, (text, fade, places) in enumerate(named, 1):
             for lang, said in (("en", text), ("es", SPANISH[text])):
                 picture, left, top = letter(face, said, places, fade)
                 name = "%s_%d" % (lang, n)

@@ -1,10 +1,12 @@
 # OpenMap for WoW 3.3.5a
 
-One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
+One seamless map of Azeroth, and one of Outland, for the 3.3.5a client (build 12340), a backport of
 [OpenMap](https://github.com/openmap-world/openmap). In English and Spanish.
 
 - Drag to move, wheel to zoom toward the cursor, from Blizzard's world map down to a single camp. Click a zone to go
   into it, right-click to go back out, middle-click to find yourself. The path at the top does the same.
+- Outland is a map of its own, its seven zones and Shattrath joined on Blizzard's starry void. With a whole world in view, a
+  right click opens the game's cosmic map: click Azeroth or Outland there. The map opens on the world you're in.
 - Zoomed in, the game's own terrain images come in over the painted map, cut along its coasts.
   City maps appear in place as you get closer, and give way to the terrain a little later; Ironforge, the Undercity and the Exodar show the game's pictures from inside.
 - Place names, if you turn them on in the menu, stay readable up close: zones' as you've explored them, and cities'.
@@ -30,11 +32,11 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 It has a window of its own rather than a place inside Blizzard's map, unlike the original: that's what lets it open and
 be resized in combat on this client.
 
-The world map key opens it wherever it can show you. In battlegrounds, Outland and Northrend the key
+The world map key opens it wherever it can show you. In battlegrounds and Northrend the key
 opens Blizzard's map. If another addon has a world map of its own, OpenMap asks once which the key should open.
 `/openmap` opens it too; `/openmap status` says how many images are loaded.
 
-Not in yet: Outland, Northrend's zones up close, flight paths and caves.
+Not in yet: Northrend's zones up close, flight paths and caves.
 
 ## Install
 
@@ -52,7 +54,7 @@ folders and stops if there's one that isn't this port's.
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand. `wotlk/OpenMap_Places/Places.lua` is
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `outland.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand. `wotlk/OpenMap_Places/Places.lua` is
 `folk.py`'s, from Questie-335's tables.
 
 ```bash

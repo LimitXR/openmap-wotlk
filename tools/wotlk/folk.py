@@ -15,7 +15,7 @@ import sys
 from lupa.lua51 import LuaRuntime
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ZONES = os.path.join(REPO, "wotlk", "OpenMap", "Data", "Zones.lua")
+ZONES = [os.path.join(REPO, "wotlk", "OpenMap", "Data", n + ".lua") for n in ("Zones", "Outland")]
 OUT = os.path.join(REPO, "wotlk", "OpenMap_Places")
 WANDER = 6                                  # past so many places in a zone, it's one who walks about: one place
 
@@ -38,7 +38,7 @@ FILES = ("Database/AzerothCore/acoreNpcDB.lua", "Database/AzerothCore/acoreItemD
 
 def zones(text):
     """{the game's number of a zone's map: (left, top, right, bottom)} of OpenMap's"""
-    found = re.findall(r"\{ (\d+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)", text)
+    found = re.findall(r"^\t\w+ = \{ (\d+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)", text, re.M)
     return {int(f[0]): tuple(map(float, f[1:])) for f in found}
 
 
@@ -144,8 +144,11 @@ def text(found):
 
 
 def run(folder, out=OUT):
-    with open(ZONES, encoding="utf-8") as f:
-        found = folk(Questie(folder), zones(f.read()))
+    rects = {}
+    for path in ZONES:
+        with open(path, encoding="utf-8") as f:
+            rects.update(zones(f.read()))
+    found = folk(Questie(folder), rects)
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "Places.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text(found))

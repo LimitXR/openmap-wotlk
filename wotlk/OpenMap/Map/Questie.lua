@@ -178,7 +178,7 @@ local function Scale(v) return (tonumber(v) or 0.6) / 0.6 end
 local function Draw()
 	local n = 0
 	local view = Window.view
-	local times = view.scale / view:MinScale()
+	local times = view:Times()
 	local alpha = math.max(0, math.min(1, (times - FROM) / (FULL - FROM)))
 	local profile = alpha > 0 and #list > 0 and Wanted()
 	if profile and profile.hideIconsOnContinents and times < ZONE then profile = nil end
@@ -276,5 +276,5 @@ function Questie.GoTo(quest)
 	end
 	local view = Window.view
 	local fit = math.min(view.w / (x1 - x0 + 25), view.h / (y1 - y0 + 25))
-	Window.GlideTo((x0 + x1) / 2, (y0 + y1) / 2, math.min(fit, view:MinScale() * 10))
+	Window.GlideTo((x0 + x1) / 2, (y0 + y1) / 2, math.min(fit, view:Whole() * 10))
 end

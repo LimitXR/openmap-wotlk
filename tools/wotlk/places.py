@@ -35,6 +35,7 @@ CITIES = {
     "Undercity": (("Ruins of Lordaeron", 661, 67), ("War Quarter", 537, 176), ("Magic Quarter", 794, 176), ("The Sewers", 240, 190),
                   ("The Apothecarium", 530, 387), ("Rogues' Quarter", 800, 387)),
     "TheExodar": (("The Crystal Hall", 361, 200), ("Seat of the Naaru", 581, 279), ("The Vault of Lights", 367, 444), ("Traders' Tier", 591, 533)),
+    "ShattrathCity": (("Terrace of Light", 556, 263), ("Aldor Rise", 255, 240), ("Lower City", 701, 195), ("Scryer's Tier", 414, 461)),
 }
 
 
@@ -108,7 +109,9 @@ def run(folder, data=bake.DATA):
     with wow.Client(folder) as client:
         zones = extract.placed(client)
         places = of_zones(client, zones)
-    for city, names in CITIES.items():
+    here = {z.name for z in zones}
+    for city in here & set(CITIES):                      # (Shattrath's are outland.py's)
+        names = CITIES[city]
         places[city] = [(name.replace("\n", " "), x, y, None) for name, x, y in names]
     with open(os.path.join(data, "Places.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write(lua(zones, places))

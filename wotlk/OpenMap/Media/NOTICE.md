@@ -16,7 +16,11 @@ and `bake.py` write the images.
   round them (`lettering.py`) and, for Kalimdor and part of the Eastern Kingdoms, from OpenMap's own cleaned copies
   of Blizzard's maps (`tools/upstream/art`). `world.py` moves each land whole to where the game has it, and takes away
   Gilneas, which this client's world hasn't got.
-- `Names/`: the names of the continents and seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
+- `Outland/`: Outland, by `outland.py`, in folders as those above. `Lands/`: the game's map of it, whose lettered name is covered
+  with a piece of the same map's void, as the addon letters it itself. `Far/`, `Tiles/`: its zones' maps joined where the
+  client has them, on that map's void. `Shore/`: that void and the painted cliffs, for over the terrain's black one. `Cities/`,
+  `Plain/`: Shattrath's map, cut down to the city. `Fog/`, `Bare/`: as below.
+- `Names/`: the names of the continents, Outland and the seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
   in English and Spanish.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.
 - `Inside/`: Ironforge, the Undercity and the Exodar from inside, for close up: the game's own minimap pictures of their rooms

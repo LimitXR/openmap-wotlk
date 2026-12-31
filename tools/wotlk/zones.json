@@ -69,17 +69,18 @@
     "SilvermoonCity": 1954,
     "Sunwell": 1957
   },
+  "outland": {
+    "Hellfire": 1944,
+    "Zangarmarsh": 1946,
+    "ShadowmoonValley": 1948,
+    "BladesEdgeMountains": 1949,
+    "Nagrand": 1951,
+    "TerokkarForest": 1952,
+    "Netherstorm": 1953,
+    "ShattrathCity": 1955
+  },
   "excluded": {
-    "Expansion01": "Outland's continent map: stage 3",
     "Northrend": "Northrend's continent map: stage 3",
-    "Hellfire": "Outland, its own map: stage 3",
-    "Zangarmarsh": "Outland, its own map: stage 3",
-    "ShadowmoonValley": "Outland, its own map: stage 3",
-    "BladesEdgeMountains": "Outland, its own map: stage 3",
-    "Nagrand": "Outland, its own map: stage 3",
-    "TerokkarForest": "Outland, its own map: stage 3",
-    "Netherstorm": "Outland, its own map: stage 3",
-    "ShattrathCity": "Outland, its own map: stage 3",
     "BoreanTundra": "Northrend: stage 3",
     "Dragonblight": "Northrend: stage 3",
     "GrizzlyHills": "Northrend: stage 3",

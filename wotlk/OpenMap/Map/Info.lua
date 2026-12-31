@@ -1,6 +1,6 @@
 -- What the map says of itself (upstream's Map/Extras.lua): the zone under the cursor with its levels, large at the
 -- top; the player's place and the cursor's in the bottom right corner; and over the map, the path to what's in
--- view, World > continent > zone, each a button.
+-- view, Cosmic > world > continent > zone, each a button.
 
 local _, ns = ...
 local L = ns.L
@@ -101,9 +101,10 @@ local function Crumb(i)
 		arrow:SetPoint("RIGHT", c, "LEFT", -2, 0)
 		c:SetPoint("LEFT", crumbs[i - 1], "RIGHT", 18, 0)
 	end
+	c:Hide()
 	return c
 end
-for i = 1, 3 do crumbs[i] = Crumb(i) end
+for i = 1, 4 do crumbs[i] = Crumb(i) end
 
 -- after a dungeon's floor, the button to the next (a right click: to the one before)
 local change = Window.Button(Window.strip, L["Change floor"], function(_, button)
@@ -111,15 +112,14 @@ local change = Window.Button(Window.strip, L["Change floor"], function(_, button
 	if at then ns.DungeonMap.Show((at - 1 + (button == "RightButton" and -1 or 1)) % last + 1) end
 end)
 change:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-change:SetPoint("LEFT", crumbs[3], "RIGHT", 6, 0)
+change:SetPoint("LEFT", crumbs[4], "RIGHT", 6, 0)
 change:Hide()
 Info.change = change
 
-local function World() Window.GlideTo(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0) end
 local shown = {}
 local function Say(i, name, go)
 	local c = crumbs[i]
-	c.go = go
+	c.go, name = go, name or nil
 	if shown[i] == name then return end
 	shown[i] = name
 	Look.Show(c, name)
@@ -129,23 +129,53 @@ local function Say(i, name, go)
 	end
 end
 
-local function Path()
+-- the cosmic map and a world of it, or none; short: where there's little room, only dots for the first
+local WORLDS = { azeroth = L["Azeroth"], outland = L["Outland"] }
+local short = false
+local function Worlds(world)
+	Say(1, short and "..." or L["Cosmic"], ns.Cosmic.Open)
+	Say(2, world and WORLDS[world], world and function() Window.ShowWorld(world) end)
+end
+
+local function Fill()
 	local dungeon = ns.DungeonMap.Shown()
 	local name = ns.DungeonMap.Floor()
 	Look.Show(change, name)
 	if dungeon then
-		Say(1, L["World"], World)
-		Say(2, ns.DungeonMap.Name(dungeon))
-		return Say(3, name)
+		Worlds(ns.DungeonMap.World(dungeon))
+		Say(3, ns.DungeonMap.Name(dungeon))
+		return Say(4, name)
 	end
-	local view = Window.view
-	local times = view.scale / view:MinScale()
+	local view, world = Window.view, Window.World()
+	if ns.Cosmic.IsOpen() then world = nil end
+	Worlds(world)
+	local times = view:Times()
 	local file, name, zone
-	if times >= 1.5 then file, name = Continent(view.x, view.y) end
-	if times >= 4.5 then zone = ns.Geometry.ZoneAt(view.x, view.y) end
-	Say(1, L["World"], World)
-	Say(2, name, file and function() Window.ShowContinent(view.x, view.y) end)
-	Say(3, name and zone and ns.Geometry.Name(zone) or nil, zone and function() Window.ShowZone(zone) end)
+	if world == "azeroth" and times >= 1.5 then file, name = Continent(view.x, view.y) end
+	if world and times >= 4.5 then zone = ns.Geometry.ZoneAt(view.x, view.y) end
+	local called = zone and ns.Geometry.Name(zone)
+	local function Go() Window.ShowZone(zone) end
+	-- (Outland's a world and a continent)
+	if world == "outland" then
+		Say(3, called, zone and Go)
+		return Say(4)
+	end
+	Say(3, name, file and function() Window.ShowContinent(view.x, view.y) end)
+	Say(4, name and called, zone and Go)
+end
+
+local ROOM = 190                             -- px the search keeps at the end of it
+local function Path()
+	Fill()
+	local wide = 48
+	for i = 1, 4 do if shown[i] then wide = wide + crumbs[i]:GetWidth() + (i > 1 and 18 or 0) end end
+	if change:IsShown() then wide = wide + change:GetWidth() + 6 end
+	-- (with what the dots save, so it doesn't go to and fro)
+	if short then wide = wide + 60 end
+	if (wide > Window.view.w - ROOM) ~= short then
+		short = not short
+		Fill()
+	end
 end
 
 --------------------------------------------------------------------------------

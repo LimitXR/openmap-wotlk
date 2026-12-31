@@ -13,11 +13,11 @@ local list = ns.Labels[GetLocale():sub(1, 2)] or ns.Labels.en
 
 -- sheet: Layers.lua's, for them
 function Names.Draw(view, times, sheet)
-	local size = ns.Labels.size
+	local size, world = ns.Labels.size, ns.Geometry.WorldAt(view.x)
 	for _, label in ipairs(list) do
 		local out = OUT[label[2]]
 		local alpha = 1 - math.max(0, math.min(1, (times - out[1]) / (out[2] - out[1])))
-		if alpha > 0 then
+		if alpha > 0 and ns.Geometry.WorldAt(label[3]) == world then
 			for i = 0, label[5] - 1 do
 				for j = 0, label[6] - 1 do
 					local name = label[1] .. "_" .. i .. "_" .. j

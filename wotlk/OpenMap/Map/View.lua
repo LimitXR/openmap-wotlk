@@ -10,9 +10,9 @@ ns.View = View
 local SPEED = 12         -- how fast a zoom closes in on its target (per second)
 
 -- bounds = { x0, y0, x1, y1 }: the map can't be moved past them. view.max is the closest scale
--- (32: two screen px per px of a baked tile), view.times the closest in times the whole map
+-- (32: two screen px per px of a baked tile), view.times the closest in times the whole of them
 function View.New(w, h, bounds)
-	local view = setmetatable({ w = w, h = h, px = w / 2, py = h / 2, bounds = bounds, max = 32 }, View)
+	local view = setmetatable({ w = w, h = h, px = w / 2, py = h / 2, bounds = bounds, max = 32, whole = { bounds[3] - bounds[1], bounds[4] - bounds[2] } }, View)
 	view:CenterOn((bounds[1] + bounds[3]) / 2, (bounds[2] + bounds[4]) / 2, 1)
 	return view
 end
@@ -23,9 +23,20 @@ function View:MinScale()
 	return math.min(self.w / (b[3] - b[1]), self.h / (b[4] - b[2]))
 end
 
+-- the scale the whole of the first bounds, Azeroth's, fits at: what the zoom's steps are told in, in any world
+function View:Whole() return math.min(self.w / self.whole[1], self.h / self.whole[2]) end
+
+-- how many times closer than that it is
+function View:Times(scale) return (scale or self.scale) / self:Whole() end
+
 function View:ClampScale(scale)
-	local least = self:MinScale()
-	return math.max(least, math.min(self.max, least * (self.times or 1e9), scale))
+	return math.max(self:MinScale(), math.min(self.max, self:Whole() * (self.times or 1e9), scale))
+end
+
+-- to another world: all of it in view
+function View:Enter(bounds)
+	self.bounds = bounds
+	self:CenterOn((bounds[1] + bounds[3]) / 2, (bounds[2] + bounds[4]) / 2, 0)
 end
 
 -- one axis: the view's centre kept inside, or in the middle where the view is the wider

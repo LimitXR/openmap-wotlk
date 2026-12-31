@@ -10,11 +10,12 @@ OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn an
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This fork brings them to a client the original doesn't support.
 
-> **Work in progress (0.3.4).** Kalimdor and the Eastern Kingdoms work from the world map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet, and Outland isn't in at all.
+> **Work in progress (0.3.5).** Kalimdor, the Eastern Kingdoms and Outland work from the whole map down to a single camp. Northrend is on the world map, but its zones aren't in up close yet.
 
 ## What it does
 
 - **One seamless map.** Drag to move, wheel to zoom toward the cursor. Click a zone to go into it, right-click to go back out, middle-click to find yourself.
+- **Outland too.** Its seven zones and Shattrath joined on Blizzard's starry void. Right-click with the whole world in view for the game's cosmic map, and pick Azeroth or Outland.
 - **The game's own terrain up close.** Its images come in over the painted map, so you see the roads, trees and buildings.
 - **Cities in place.** Their maps appear as you get closer, then give way to the terrain. Ironforge, the Undercity and the Exodar show the game's pictures from inside.
 - **Zones that join up.** Neighbouring zones fade into each other. Ground the game never finished is covered with mountains painted in the colours of the land round it.
@@ -29,7 +30,7 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet from the original: Outland, Northrend up close, flight paths, caves and map pins. In battlegrounds, Outland and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet: Northrend up close, flight paths, caves and map pins. In battlegrounds and Northrend, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 

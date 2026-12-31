@@ -245,7 +245,8 @@ end
 
 -- the whole continent about that spot
 function Window.ShowContinent(x, y)
-	Window.GlideTo(x, y, view:MinScale() * 2.6)
+	if ns.Geometry.WorldAt(x) ~= "azeroth" then return Window.ShowWorld(ns.Geometry.WorldAt(x)) end
+	Window.GlideTo(x, y, view:Whole() * 2.6)
 end
 
 function Window.ShowZone(file)
@@ -253,14 +254,27 @@ function Window.ShowZone(file)
 	Window.ShowRect(x0, y0, x1, y1)
 end
 
--- from a zone to its continent, from there to the world
+-- the whole of a world, the one on show if it isn't said
+function Window.World() return ns.Geometry.WorldAt(view.x) end
+function Window.ShowWorld(name)
+	local b = ns.Geometry.WORLDS[name or Window.World()]
+	Window.GlideTo((b[1] + b[3]) / 2, (b[2] + b[4]) / 2, 0)
+end
+
+-- from a zone to its continent, from there to the world, and from all of that to both of them
 function Window.Out()
-	if view.target / view:MinScale() > 4.2 then Window.ShowContinent(view.x, view.y) else Window.GlideTo(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0) end
+	if view:Times(view.target) > 4.2 then
+		Window.ShowContinent(view.x, view.y)
+	elseif view.target > view:MinScale() * 1.01 then
+		Window.ShowWorld()
+	else
+		ns.Cosmic.Open()
+	end
 end
 
 -- as on the game's own map: a click goes into the zone, the right button out, the middle one to the player
 local function Click(button)
-	local times = view.target / view:MinScale()
+	local times = view:Times(view.target)
 	if button == "MiddleButton" then
 		ns.Search.FindMe(true)
 	elseif button == "RightButton" then
@@ -320,8 +334,18 @@ frame:SetScript("OnHide", function()
 	for _, fn in ipairs(closed) do fn() end
 end)
 
+-- the world that spot is in on show; true if it wasn't
+local function Enter(x)
+	local bounds = ns.Geometry.WORLDS[ns.Geometry.WorldAt(x)]
+	if view.bounds == bounds then return false end
+	view:Enter(bounds)
+	return true
+end
+
 function Window.CenterOn(x, y, scale)
-	view:CenterOn(x, y, scale or view.target)
+	scale = scale or view.target
+	Enter(x)
+	view:CenterOn(x, y, scale)
 	dirty = true
 end
 
@@ -331,6 +355,7 @@ function Window.OnGoing(fn) going[#going + 1] = fn end
 function Window.GlideTo(x, y, scale)
 	for _, fn in ipairs(going) do fn() end
 	Window.following = nil
+	Enter(x)                                 -- (another world is there at once, whole, and then the spot in it)
 	view:GlideTo(x, y, scale)
 	dirty = true
 end
@@ -359,10 +384,9 @@ end
 
 local function Last()
 	local last = ns.char.last
-	if type(last) == "table" and ns.IsNumber(last.x, 0, ns.Geometry.WIDTH) and ns.IsNumber(last.y, 0, ns.Geometry.HEIGHT)
-		and ns.IsNumber(last.scale, 0, 1e3) then
-		return last.x, last.y, last.scale
-	end
+	if type(last) ~= "table" or not ns.IsNumber(last.x, 0, 1e4) or not ns.IsNumber(last.y, 0, 1e4) or not ns.IsNumber(last.scale, 0, 1e3) then return end
+	local b = ns.Geometry.WORLDS[ns.Geometry.WorldAt(last.x)]
+	if last.x >= b[1] and last.x <= b[3] and last.y >= b[2] and last.y <= b[4] then return last.x, last.y, last.scale end
 end
 
 function Window.Open()
@@ -375,12 +399,16 @@ function Window.Open()
 		x, y = ns.Position.Player(true)
 		scale = OPEN_SCALE
 	end
-	if not x then x, y, scale = Last() end
-	if x then
-		Window.CenterOn(x, y, scale)
-	else
-		Window.CenterOn(ns.Geometry.WIDTH / 2, ns.Geometry.HEIGHT / 2, 0)      -- (all of it)
+	if not x then
+		x, y, scale = Last()
+		-- (never on a world the player isn't in)
+		local home = ns.Position.InWorld() and ns.Geometry.WorldAt((ns.Geometry.Rect(ns.Position.Home())))
+		if not x or home and home ~= ns.Geometry.WorldAt(x) then
+			local b = ns.Geometry.WORLDS[home or "azeroth"]
+			x, y, scale = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, 0      -- (all of it)
+		end
 	end
+	Window.CenterOn(x, y, scale)
 	frame:Show()
 	ns.Explored.Start()
 	for _, fn in ipairs(opened) do fn() end

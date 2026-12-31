@@ -27,6 +27,10 @@ local STAIN_FROM, STAIN_FULL, STAIN = 5, 9, 0.8     -- the scales the open sea's
 local STAIN_PX = 256                         -- ... and the least it's drawn at: it keeps its size, however close
 
 local left, waiting, gen = 0, false, 0
+local place = "azeroth"                      -- the world on show, and what's put before its pictures' names
+local ELSE = 1e6                             -- ... and added to its tiles' numbers, which start again in each
+local PREFIX = { azeroth = MEDIA, outland = MEDIA .. "Outland\\" }
+local function Of(rect, i) return PREFIX[ns.Geometry.WorldAt(rect[i])] end
 
 --------------------------------------------------------------------------------
 -- a sheet: one layer's textures, made as they're needed; those not used by a drawing are hidden
@@ -114,7 +118,7 @@ end
 -- the layers
 --------------------------------------------------------------------------------
 local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, inside, cities, banners, names
-local listed = {}
+local tiles, listed = { azeroth = ns.Tiles, outland = ns.Outland.tiles }, { azeroth = {}, outland = {} }
 
 function Layers.Create(canvas)
 	world, lands, far = NewSheet(canvas, 1), NewSheet(canvas, 2), NewSheet(canvas, 3)
@@ -127,16 +131,18 @@ function Layers.Create(canvas)
 	names = NewSheet(canvas, 15)
 	ns.Places.Create(canvas, 15)
 	Layers.top = canvas:GetFrameLevel() + 16
-	for kind, t in pairs(ns.Tiles) do
-		listed[kind] = {}
-		for _, key in ipairs(t.list) do listed[kind][key] = true end
+	for world, kinds in pairs(tiles) do
+		for kind, t in pairs(kinds) do
+			listed[world][kind] = {}
+			for _, key in ipairs(t.list) do listed[world][kind][key] = true end
+		end
 	end
 end
 
 local function Ramp(x, range) return math.max(0, math.min(1, (x - range[1]) / (range[2] - range[1]))) end
 
 -- how many times the whole map's view this is
-local function Times(view) return view.scale / view:MinScale() end
+local function Times(view) return view:Times() end
 
 -- how much the zones' own maps show
 function Layers.ZonesAlpha(times)
@@ -170,10 +176,10 @@ end
 
 -- fn(key, i, j) for each of a kind's tiles in view
 local function InView(kind, x0, y0, x1, y1, fn)
-	local size = ns.Tiles[kind].size
+	local size, there = tiles[place][kind].size, listed[place][kind]
 	for i = math.max(0, math.floor(x0 / size)), math.floor(x1 / size) do
 		for j = math.max(0, math.floor(y0 / size)), math.floor(y1 / size) do
-			if listed[kind][i * 256 + j] then fn(i * 256 + j, i, j) end
+			if there[i * 256 + j] then fn(i * 256 + j, i, j) end
 		end
 	end
 end
@@ -182,9 +188,11 @@ local FOLDERS = { world = "World", lands = "Lands", far = "Far", near = "Tiles",
 
 -- draws a kind's tiles in view; how many are still to come
 local function DrawKind(view, kind, sheet, alpha, x0, y0, x1, y1)
-	local size, missing = ns.Tiles[kind].size, 0
-	local folder = MEDIA .. FOLDERS[kind] .. "\\"
+	if not tiles[place][kind] then return 0 end      -- (Outland's own map is all there's under it)
+	local size, missing = tiles[place][kind].size, 0
+	local folder, more = PREFIX[place] .. FOLDERS[kind] .. "\\", place == "outland" and ELSE or 0
 	InView(kind, x0, y0, x1, y1, function(key, i, j)
+		key = key + more
 		local tex = sheet:Get(key, folder .. i .. "_" .. j, 4)
 		if tex then
 			if tex.cut ~= key then
@@ -217,7 +225,7 @@ local function DrawNear(view, x0, y0, x1, y1)
 	local missing = 0
 	if view.scale >= NEAR_FROM then missing = DrawKind(view, "near", near, 1, x0 - AHEAD, y0 - AHEAD, x1 + AHEAD, y1 + AHEAD) end
 	stained = missing == 0 or stained and missing <= 2
-	if stained then DrawStain(view, x0, y0, x1, y1) end
+	if stained and place == "azeroth" then DrawStain(view, x0, y0, x1, y1) end
 end
 
 -- each zone's shades there still are, worked out once and again when more of it has been explored
@@ -227,7 +235,7 @@ ns.Explored.OnChange(function(zone) shades[zone] = nil end)
 local function Shades(zone)
 	local list = {}
 	local x0, y0, x1, y1 = ns.Geometry.Rect(zone)
-	local kx, ky = (x1 - x0) / 1002, (y1 - y0) / 668
+	local kx, ky, MEDIA = (x1 - x0) / 1002, (y1 - y0) / 668, Of(ns.Zones[zone], 2)
 	local function Add(file, u, v, l, t, r, b)
 		list[#list + 1] = { dark = MEDIA .. "Fog\\" .. file, bare = u and MEDIA .. "Bare\\" .. file, u = u or 1, v = v or 1, l = l, t = t, r = r, b = b }
 	end
@@ -243,13 +251,15 @@ local function Shades(zone)
 	return list
 end
 
+local NONE = {}
 -- unexplored: darker, or as the zone's own map is before anyone's been there
 local function DrawFog(view, zones, x0, y0, x1, y1)
 	local how = ns.Get("unexplored")
 	if how == "show" or zones <= 0 then return end
 	local hide = how == "hide"
 	for zone in pairs(ns.Fog) do
-		local list = shades[zone]
+		local here = ns.Geometry.WorldAt(ns.Zones[zone][2]) == place
+		local list = here and shades[zone] or not here and NONE
 		if not list then
 			list = Shades(zone)
 			shades[zone] = list
@@ -316,7 +326,7 @@ local function DrawCity(view, sheet, folder, name, c, alpha)
 	local w, h = (c[3] - c[1]) * 256 / 1002, (c[4] - c[2]) * 256 / 668
 	for n = 0, c.cols * c.rows - 1 do
 		local file = name .. "_" .. (n + 1)
-		local tex = sheet:Get(folder .. file, MEDIA .. folder .. "\\" .. file, 2)
+		local tex = sheet:Get(folder .. file, Of(c, 1) .. folder .. "\\" .. file, 2)
 		if tex then
 			local l, t = c[1] + n % c.cols * w, c[2] + math.floor(n / c.cols) * h
 			tex:SetAlpha(alpha)
@@ -341,6 +351,7 @@ end
 -- draws the view; true if there's more to load, so it has to be drawn again
 function Layers.Draw(view)
 	left, waiting, gen = BUDGET, false, gen + 1
+	place = ns.Geometry.WorldAt(view.x)
 	local x0, y0 = view:ToWorld(0, 0)
 	local x1, y1 = view:ToWorld(view.w, view.h)
 	local zones = Layers.ZonesAlpha(Times(view))

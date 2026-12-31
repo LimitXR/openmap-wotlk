@@ -47,7 +47,7 @@ class PlacedTest(unittest.TestCase):
 
     def test_a_map_nobody_listed_is_reported(self):
         listed = extract.listed()
-        del listed["placed"]["Durotar"], listed["excluded"]["Hellfire"]
+        del listed["placed"]["Durotar"], listed["outland"]["Hellfire"]
         self.assertEqual(sorted(extract.unlisted(self.client, listed)), ["Durotar", "Hellfire"])
 
     def test_forever_ids_keep_their_zones(self):

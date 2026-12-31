@@ -121,7 +121,7 @@ end
 
 local function Draw()
 	local n, view = 0, Window.view
-	local times = view.scale / view:MinScale()
+	local times = view:Times()
 	local level, scale = layer:GetFrameLevel(), ns.Get("iconSize")      -- (it's raised with the window)
 	for _, set in ipairs(sets) do
 		local alpha = (set.always or ns.Get(set.key)) and math.min(1, (times - set.from) / FADE) or 0
@@ -216,7 +216,7 @@ end
 
 local function Sail(mark)
 	local to = ns.Docks[mark.dock[7]]
-	Window.GlideTo(to[3], to[4], Window.view:MinScale() * GOES)
+	Window.GlideTo(to[3], to[4], Window.view:Whole() * GOES)
 end
 
 local function DockTip(pin)
