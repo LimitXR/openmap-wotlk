@@ -1,12 +1,12 @@
 """What the addon marks on the map from the client's tables, and the maps of its dungeons and raids:
 wotlk/OpenMap/Data/Points.lua and Dungeons.lua, Media/Dungeons and Media/Marks.
 
-    python tools/wotlk/points.py <client folder> <dungeon maps' archive> <ship's picture>
+    python tools/wotlk/points.py <client folder> <dungeon maps' archive> <ship's picture> <cursors' archive>
 
 3.3.5a has maps of the Northrend dungeons only. The archive (patch-enUS-M.MPQ, which players put in Data/enUS) has the ones
 Blizzard drew later for the older dungeons, with the tables that say how they lie; its maps go in the addon, the client's
 own are used from the client. The ship is the later client's Interface/Garrison/ShipsCargoShipMap.blp, which upstream marks
-boats with. Where the bosses are on the older ones is upstream's (tools/upstream/data).
+boats with. The cursors (NeticSoul's patch-y.mpq) are the later client's too: the flight masters' and townsfolk's marks. Where the bosses are on the older ones is upstream's (tools/upstream/data).
 """
 import difflib
 import io
@@ -283,7 +283,33 @@ def dungeons_lua(found):
 
 
 
-def run(folder, archive, ship, addon=bake.ADDON):
+CURSORS = {"Flight": "Taxi", "Vendor": "Buy", "Mailbox": "Mail", "Innkeeper": "Innkeeper", "Repair": "RepairNPC", "Trainer": "Trainer"}
+
+
+def cursor(data):
+    """a cursor's picture: a BLP2 with a palette and a byte of alpha for each pixel"""
+    if data[:4] != b"BLP2" or data[8:10] != bytes((1, 8)):
+        raise ValueError("not a paletted BLP2")
+    (w, h), (at,) = struct.unpack("<II", data[12:20]), struct.unpack("<I", data[20:24])
+    palette = np.frombuffer(data, np.uint8, 1024, 148).reshape(256, 4)[:, [2, 1, 0]]
+    index, alpha = (np.frombuffer(data, np.uint8, w * h, at + i * w * h).reshape(h, w) for i in (0, 1))
+    return np.dstack([palette[index], alpha])
+
+
+def unpointed(picture, pointer):
+    """a cursor without the pointer in its corner (the bare one's pixels), what's left in the middle"""
+    left = np.where((pointer[..., 3] > 0)[..., None], 0, picture)
+    ys, xs = np.nonzero(left[..., 3])
+    art = left[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    out = np.zeros_like(picture)
+    y, x = ((a - b) // 2 for a, b in zip(out.shape, art.shape[:2]))
+    out[y:y + art.shape[0], x:x + art.shape[1]] = art
+    return out
+
+
+def run(folder, archive, ship, cursors, addon=bake.ADDON):
+    pack = mpq.Archive(cursors)
+    pointer = cursor(pack.read("Interface\\Cursor\\Item.blp"))
     with Image.open(ship) as picture:
         boat = np.asarray(picture.convert("RGBA"))
     later = Later(archive)
@@ -296,6 +322,9 @@ def run(folder, archive, ship, addon=bake.ADDON):
             f.write(text)
     os.makedirs(os.path.join(addon, "Media", "Marks"), exist_ok=True)
     bake.blp.write(os.path.join(addon, "Media", "Marks", "Boat.blp"), boat)       # (with the smaller sizes it lacks)
+    for name, of in CURSORS.items():
+        art = unpointed(cursor(pack.read("Interface\\Cursor\\%s.blp" % of)), pointer)
+        bake.blp.write(os.path.join(addon, "Media", "Marks", name + ".blp"), art)
     out = os.path.join(addon, "Media", "Dungeons")
     shutil.rmtree(out + ".new", ignore_errors=True)
     os.makedirs(out + ".new")
@@ -314,6 +343,6 @@ def run(folder, archive, ship, addon=bake.ADDON):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         raise SystemExit(__doc__)
     run(*sys.argv[1:])

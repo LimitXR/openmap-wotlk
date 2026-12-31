@@ -8,7 +8,7 @@ local L = ns.L
 local Townsfolk = {}
 ns.Townsfolk = Townsfolk
 
-local TRACKING, GOSSIP = "Interface\\Minimap\\Tracking\\", "Interface\\GossipFrame\\"
+local TRACKING, MARKS = "Interface\\Minimap\\Tracking\\", "Interface\\AddOns\\OpenMap\\Media\\Marks\\"
 local PER_FRAME = 400                        -- NPCs looked at a frame
 local WANDER = 6                             -- past so many places in a zone, it's one who walks about: one icon
 local RETRY = 5                              -- seconds between looks while Questie's database loads
@@ -16,13 +16,13 @@ local RANKS = { [2] = L["Rare Elite"], [4] = L["Rare"] }
 
 -- each kind: its look, the zoom it shows from (times the whole map), and what picks its NPCs
 local KINDS = {
-	{ key = "vendor", name = L["Vendors"], flag = "VENDOR", from = 8, look = { texture = GOSSIP .. "VendorGossipIcon" }, size = 14 },
+	{ key = "vendor", name = L["Vendors"], flag = "VENDOR", from = 8, look = { texture = MARKS .. "Vendor" }, size = 14 },
 	{ key = "ammo", name = L["Ammo"], from = 6, look = { texture = TRACKING .. "Ammunition" }, size = 18,
 		items = { 2512, 2515, 3030, 11285, 28053, 28056, 41586, 2516, 2519, 3033, 11284, 28060, 28061, 41584 } },
-	{ key = "repair", name = L["Repair"], flag = "REPAIR", from = 6, look = { texture = TRACKING .. "Repair" } },
-	{ key = "innkeeper", name = L["Innkeepers"], flag = "INNKEEPER", from = 4, look = { texture = TRACKING .. "Innkeeper" } },
+	{ key = "repair", name = L["Repair"], flag = "REPAIR", from = 6, look = { texture = MARKS .. "Repair" } },
+	{ key = "innkeeper", name = L["Innkeepers"], flag = "INNKEEPER", from = 4, look = { texture = MARKS .. "Innkeeper" } },
 	{ key = "banker", name = L["Bankers"], flag = "BANKER", from = 6, look = { texture = TRACKING .. "Banker" } },
-	{ key = "mailbox", name = L["Mailboxes"], from = 6, look = { texture = TRACKING .. "Mailbox" } },
+	{ key = "mailbox", name = L["Mailboxes"], from = 6, look = { texture = MARKS .. "Mailbox" } },
 	{ key = "auctioneer", name = L["Auctioneers"], flag = "AUCTIONEER", from = 6, look = { texture = TRACKING .. "Auctioneer" } },
 	{ key = "stable", name = L["Stable masters"], flag = "STABLEMASTER", from = 6, look = { texture = TRACKING .. "StableMaster" } },
 	{ key = "alchemy", name = L["Alchemy"], trainer = "alchemy", from = 6 },
@@ -214,7 +214,7 @@ local function Tip(pin)
 end
 
 for _, kind in ipairs(KINDS) do
-	kind.look = kind.look or { texture = TRACKING .. "Profession" }
+	kind.look = kind.look or { texture = MARKS .. "Trainer" }
 	local key = "folk_" .. kind.key
 	ns.NewSetting(key, false)
 	kind.set = ns.Points.Add({ key = key, from = kind.from, size = kind.size or 16, look = kind.look, Tip = Tip }, true)

@@ -28,5 +28,8 @@ and `bake.py` write the images.
   game, unchanged. This client hasn't got them: `points.py` copies them from the archive players share as `patch-enUS-M.MPQ`.
 - `Marks/Boat.blp`: the boats' icon, a later client's `Interface\Garrison\ShipsCargoShipMap.blp` (the one OpenMap uses there),
   unchanged but for the smaller sizes `points.py` adds.
+- The rest of `Marks/`: Blizzard's later cursors (`Taxi`, `Buy`, `Mail`, `Innkeeper`, `RepairNPC`, `Trainer`), as NeticSoul's
+  [Retail Cursor Pack](https://github.com/NeticSoul/retail-cursor-pack) (`patch-y.mpq`) has them for this client. `points.py` takes the
+  pointer out of their corner and centres them.
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

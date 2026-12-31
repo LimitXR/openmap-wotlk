@@ -1,7 +1,14 @@
 """The places' icons, the dungeons' maps and Questie's townsfolk, on the stand-in client."""
+import os
+import sys
 import unittest
 
+import numpy as np
+
 import wow
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import points  # noqa: E402
 
 INSIDE = """T.instance, T.inside = 'party', 'Deadmines'
 T.where = { file = 'TheDeadmines', floor = 2 }
@@ -24,6 +31,18 @@ local modules = { QuestieDB = { npcFlags = FLAGS, NPCPointers = T.npcs, QueryNPC
 	QueryItemSingle = function(id) return id == 2512 and { 295 } or nil end, QueryObjectSingle = function() return { [12] = { { 42, 65 } } } end },
 	ZoneDB = { GetUiMapIdByAreaId = function(_, area) return area == 12 and 1429 or nil end }, Townsfolk = { GetMailboxes = function() return { 1 } end } }
 QuestieLoader = { ImportModule = function(_, name) return modules[name] or {} end }"""
+
+
+class Cursors(unittest.TestCase):
+    def test_the_pointer_comes_out_and_the_art_is_centred(self):
+        pointer, picture = np.zeros((32, 32, 4), np.uint8), np.zeros((32, 32, 4), np.uint8)
+        pointer[:6, :6] = 255
+        picture[:6, :6] = 255
+        picture[12:32, 20:30] = (9, 8, 7, 255)
+        out = points.unpointed(picture, pointer)
+        ys, xs = np.nonzero(out[..., 3])
+        self.assertEqual((ys.min(), ys.max(), xs.min(), xs.max()), (6, 25, 11, 20))
+        self.assertEqual(set(map(tuple, out[ys, xs].tolist())), {(9, 8, 7, 255)})
 
 
 class Points(wow.Game):
@@ -109,7 +128,7 @@ class Points(wow.Game):
 
     def test_places_look_as_in_openmap(self):
         self.start()
-        self.assertEqual(self.ns.Points.FLIGHT.texture, "Interface\\TaxiFrame\\UI-Taxi-Icon-Green")
+        self.assertEqual(self.ns.Points.FLIGHT.texture, "Interface\\AddOns\\OpenMap\\Media\\Marks\\Flight")
         self.assertEqual(self.ns.Points.ZEPPELIN.texture, "Interface\\Minimap\\Vehicle-Air-Horde")
         self.assertEqual(self.ns.Points.BOAT.texture, "Interface\\AddOns\\OpenMap\\Media\\Marks\\Boat")
         self.assertEqual({s.key: s.size for s in self.ns.Points.sets.values() if s.key in ("flightMasters", "zeppelins", "boats")},
