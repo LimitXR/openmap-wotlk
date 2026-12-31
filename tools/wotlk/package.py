@@ -3,7 +3,7 @@
     python tools/wotlk/package.py <AddOns folder>
     python tools/wotlk/package.py <out.zip>
 
-Into AddOns it writes only the OpenMap folder, and stops if there's one that isn't this port's (OpenMap for
+Into AddOns it writes only the OpenMap and OpenMap_Places folders, and stops if there's one that isn't this port's (OpenMap for
 another client, say). Restart the game afterwards: it finds new files at start-up.
 """
 import os
@@ -12,25 +12,29 @@ import sys
 import zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDON = os.path.join(REPO, "wotlk", "OpenMap")
-OURS = "https://github.com/LimitXR/openmap-wotlk"          # the toc's X-Website
+WOTLK = os.path.join(REPO, "wotlk")
+NAMES = ("OpenMap", "OpenMap_Places")                     # (the second is under a licence of its own)
+OURS = "https://github.com/LimitXR/openmap-wotlk"          # the tocs' X-Website
 
 
-def files():
+def files(addon="OpenMap"):
     """(path in the addon, file) for everything it needs"""
-    out = [("LICENSE", os.path.join(REPO, "LICENSE")), ("CREDITS.md", os.path.join(REPO, "wotlk", "CREDITS.md"))]
-    for folder, inside, names in os.walk(ADDON):
+    here = os.path.join(WOTLK, addon)
+    out = []
+    if addon == "OpenMap":
+        out = [("LICENSE", os.path.join(REPO, "LICENSE")), ("CREDITS.md", os.path.join(WOTLK, "CREDITS.md"))]
+    for folder, inside, names in os.walk(here):
         inside[:] = [d for d in inside if not d.endswith((".new", ".old"))]       # (a set still being baked)
         for name in names:
-            if name.endswith((".lua", ".toc", ".xml", ".blp", ".md")):
+            if name.endswith((".lua", ".toc", ".xml", ".blp", ".md")) or name == "LICENSE":
                 path = os.path.join(folder, name)
-                out.append((os.path.relpath(path, ADDON).replace(os.sep, "/"), path))
+                out.append((os.path.relpath(path, here).replace(os.sep, "/"), path))
     return sorted(out)
 
 
 def is_ours(folder):
     try:
-        with open(os.path.join(folder, "OpenMap.toc"), encoding="utf-8") as f:
+        with open(os.path.join(folder, os.path.basename(folder) + ".toc"), encoding="utf-8") as f:
             return OURS in f.read()
     except (OSError, UnicodeDecodeError):
         return False
@@ -39,14 +43,20 @@ def is_ours(folder):
 def install(addons):
     if os.path.basename(os.path.normpath(addons)).lower() != "addons" or not os.path.isdir(addons):
         sys.exit("not an AddOns folder: %s" % addons)
-    out = os.path.join(addons, "OpenMap")
-    if os.path.lexists(out) and not is_ours(out):
-        sys.exit("%s is there already and isn't this port: nothing was written. Move it away first." % out)
-    half = [n for n in os.listdir(os.path.join(ADDON, "Media")) if n.endswith((".new", ".old"))]
+    for name in NAMES:
+        out = os.path.join(addons, name)
+        if os.path.lexists(out) and not is_ours(out):
+            sys.exit("%s is there already and isn't this port's: nothing was written. Move it away first." % out)
+    half = [n for n in os.listdir(os.path.join(WOTLK, "OpenMap", "Media")) if n.endswith((".new", ".old"))]
     if half:
         sys.exit("a set of textures is still being baked, or was cut short: %s" % ", ".join(half))
+    return addons, sum(put(name, os.path.join(addons, name)) for name in NAMES)
+
+
+def put(addon, out):
+    """one of the folders; how many files it has"""
     # (the toc first: a copy cut short is still known as this port's)
-    todo = sorted(files(), key=lambda f: f[0] != "OpenMap.toc")
+    todo = sorted(files(addon), key=lambda f: f[0] != addon + ".toc")
     for name, path in todo:
         to = os.path.join(out, *name.split("/"))
         os.makedirs(os.path.dirname(to), exist_ok=True)
@@ -58,15 +68,17 @@ def install(addons):
             path = os.path.join(folder, name)
             if name.endswith((".lua", ".xml", ".blp")) and os.path.relpath(path, out).replace(os.sep, "/").casefold() not in have:
                 os.remove(path)
-    return out, len(todo)
+    return len(todo)
 
 
 def pack(out):
-    todo = files()
+    n = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, path in todo:
-            z.write(path, "OpenMap/" + name)
-    return out, len(todo)
+        for addon in NAMES:
+            for name, path in files(addon):
+                z.write(path, addon + "/" + name)
+                n += 1
+    return out, n
 
 
 if __name__ == "__main__":

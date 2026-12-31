@@ -398,12 +398,28 @@ function T.Press(key)
 	if action == "OPENMAP_TOGGLE" then OpenMap_Toggle() elseif action == "TOGGLEWORLDMAP" then ToggleFrame(WorldMapFrame) end
 end
 function GetNumAddOns() return #T.addons end
-function GetAddOnInfo(i) return T.addons[i].name, T.addons[i].title end
 local function AddOn(which)
 	if type(which) == "number" then return T.addons[which] end
 	for _, a in ipairs(T.addons) do if a.name == which then return a end end
 end
-function IsAddOnLoaded(which) return AddOn(which) and 1 or nil end
+-- (one asked for by name that isn't there still has its name)
+function GetAddOnInfo(which)
+	local a = AddOn(which)
+	if not a then return which, nil, nil, nil, nil, "MISSING" end
+	return a.name, a.title, nil, 1, 1
+end
+function IsAddOnLoaded(which) local a = AddOn(which); return a and not a.asleep and 1 or nil end
+-- { asleep = true, Load = fn() }: one that loads on demand
+function LoadAddOn(which)
+	local a = AddOn(which)
+	if not a then return nil, "MISSING" end
+	if a.asleep then
+		a.asleep = nil
+		a.Load()
+		T.Fire("ADDON_LOADED", a.name)
+	end
+	return 1
+end
 function GetAddOnMetadata(which, field)
 	if which == "OpenMap" then return field == "Version" and "test" or nil end
 	local a = AddOn(which)

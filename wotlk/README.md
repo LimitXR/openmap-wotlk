@@ -15,8 +15,8 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
   dungeons and raids, Northrend's too, once you're zoomed in on a zone.
 - The maps of dungeons and raids: click a way in, or search for one, for its floors and bosses. Inside, the map key opens
   that map with you and your group on it, or the world map if you'd rather (an option in the menu). For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
-- Spirit healers, and, with Questie (Questie-335), vendors, innkeepers, mailboxes, trainers by profession, rare mobs and more,
-  each its own option in the menu, off to begin with.
+- Vendors, repairers, innkeepers, mailboxes, trainers by profession, spirit healers, rare mobs and more, each its own option in
+  the menu, off to begin with. No other addon is needed: where they are comes in the `OpenMap_Places` folder.
 - Your quest log beside the map, each quest with its goals: search it, tick a quest to track it, and set its letters' size in
   the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are; there, or with a
   right click on the list, you can share, track or abandon it.
@@ -37,21 +37,22 @@ Not in yet: Outland, Northrend's zones up close, flight paths and caves.
 
 ## Install
 
-Download the [latest release](https://github.com/LimitXR/openmap-wotlk/releases/latest) and put its `OpenMap` folder into your client's `Interface/AddOns`. Or, from a
+Download the [latest release](https://github.com/LimitXR/openmap-wotlk/releases/latest) and put its two folders, `OpenMap` and `OpenMap_Places`, into your client's `Interface/AddOns`. Or, from a
 copy of this repository:
 
 ```bash
 python tools/wotlk/package.py "<your client>/Interface/AddOns"
 ```
 
-Close the game first: it only finds new files at start-up. The script writes only the `OpenMap` folder and stops
-if there's one that isn't this port's.
+Close the game first: it only finds new files at start-up. The script writes only the `OpenMap` and `OpenMap_Places`
+folders and stops if there's one that isn't this port's.
 
 ## Build and test
 
 The tools need Python 3.12+ with `pillow`, `numpy`, `scipy` and `lupa`. The data and textures under
 `wotlk/OpenMap/Data` and `Media` are made from a 3.3.5a client's own archives by the scripts in `tools/wotlk`
-(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand.
+(`extract.py`, `run_upstream.py`, `bake.py`, `world.py`, `names.py`, `made.py`, `minimap.py`, `inside.py`, `places.py`, `points.py`): don't edit them by hand. `wotlk/OpenMap_Places/Places.lua` is
+`folk.py`'s, from Questie-335's tables.
 
 ```bash
 python -m unittest discover -s tools/wotlk/tests     # the addon on a stand-in client, and the tools
@@ -62,4 +63,4 @@ python tools/wotlk/tests/shot.py out.png Elwynn 12   # a picture of the addon as
 Some tests need the client's folder in `OPENMAP_WOTLK` and the tools' work folder in `OPENMAP_WORK`, and are
 skipped without them.
 
-Credits: [CREDITS.md](CREDITS.md).
+Credits: [CREDITS.md](CREDITS.md). `OpenMap_Places` is under the GPL version 3, not MIT: see [its README](OpenMap_Places/README.md).

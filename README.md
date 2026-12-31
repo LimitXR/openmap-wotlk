@@ -45,6 +45,7 @@ python tools/wotlk/package.py "<your client>/Interface/AddOns"
 ## What's in this repository
 
 - `wotlk/OpenMap`: the 3.3.5a addon.
+- `wotlk/OpenMap_Places`: where the townsfolk are, for it. GPL version 3, from AzerothCore's data.
 - `tools/wotlk`: the scripts that make its data and textures from a 3.3.5a client's files, and their tests.
 - `tools/upstream`: the few scripts and images of the original that those use, unchanged. For the original addon and its docs, see [its own repository](https://github.com/openmap-world/openmap).
 
@@ -60,6 +61,6 @@ The port is written with Claude (Anthropic's AI) as a coding partner, as the ori
 
 ## Licence and credits
 
-The code, data tables and tools are MIT, see [LICENSE](LICENSE). The map art, minimap images and icons are Blizzard Entertainment's and aren't covered by it: [wotlk/OpenMap/Media/NOTICE.md](wotlk/OpenMap/Media/NOTICE.md) lists each texture and the script that makes it. Full credits are in [wotlk/CREDITS.md](wotlk/CREDITS.md).
+The code, data tables and tools are MIT, see [LICENSE](LICENSE), but for `wotlk/OpenMap_Places`, which is under the [GPL version 3](wotlk/OpenMap_Places/LICENSE). The map art, minimap images and icons are Blizzard Entertainment's and aren't covered by it: [wotlk/OpenMap/Media/NOTICE.md](wotlk/OpenMap/Media/NOTICE.md) lists each texture and the script that makes it. Full credits are in [wotlk/CREDITS.md](wotlk/CREDITS.md).
 
 This is a fan project, not affiliated with or endorsed by Blizzard Entertainment or the OpenMap project.

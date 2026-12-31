@@ -11,5 +11,7 @@ other, and the tools that make the masks are theirs. MIT licence: see `LICENSE`.
 - The vendors' icon is Blizzard's, from NeticSoul's [Retail Cursor Pack](https://github.com/NeticSoul/retail-cursor-pack). The dungeons'
   and raids' are too, from DragonUI's map; and the spirit healers' and rare mobs', from the copy of its map icons in
   [Questie](https://github.com/Questie/Questie)'s version for this client. No other addon is needed for them.
+- Where the townsfolk and rare mobs are: [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk)'s data, by way of Questie-335.
+  It's in an addon of its own, `OpenMap_Places`, under the GPL version 3.
 - Zone level ranges: the Warcraft Wiki's "Zones by level (original)" (see `Data/Levels.lua`).
 - The 3.3.5a port: LimitXR.

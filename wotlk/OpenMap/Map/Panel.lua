@@ -98,7 +98,7 @@ local function Rows(tab)
 			if all and kind.key == "class" then rows[#rows + 1] = { L["Trainers"] } end
 			if all or kind.own then rows[#rows + 1] = Switch(kind.name, kind.set.key, kind.look) end
 		end
-		if not all then rows[#rows + 1] = { L["The rest come from Questie: install it to see them."] } end
+		if not all then rows[#rows + 1] = { L["The rest are in the OpenMap_Places folder: put it beside OpenMap's."] } end
 		return rows
 	elseif tab == "look" then
 		return {

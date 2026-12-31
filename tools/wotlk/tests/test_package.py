@@ -19,7 +19,7 @@ class Package(unittest.TestCase):
         # (installing is tried with a few of the textures: there are thousands)
         every = package.files
         self.addCleanup(setattr, package, "files", every)
-        package.files = lambda: [f for f in every() if not f[0].endswith(".blp") or f[0].startswith(("Media/Stain", "Media/World/"))]
+        package.files = lambda addon="OpenMap": [f for f in every(addon) if not f[0].endswith(".blp") or f[0].startswith(("Media/Stain", "Media/World/"))]
         self.every = every
 
     def put(self, name, text):
@@ -29,10 +29,14 @@ class Package(unittest.TestCase):
             f.write(text)
         return path
 
-    def test_writes_only_its_folder(self):
+    def test_writes_only_its_folders(self):
         package.install(self.addons)
-        self.assertEqual(sorted(os.listdir(self.addons)), ["OpenMap", "Other"])
+        self.assertEqual(sorted(os.listdir(self.addons)), ["OpenMap", "OpenMap_Places", "Other"])
         self.assertEqual(os.listdir(os.path.join(self.addons, "Other")), [])
+        for name in ("OpenMap_Places.toc", "LICENSE", "README.md", "Places.lua"):
+            self.assertTrue(os.path.isfile(os.path.join(self.addons, "OpenMap_Places", name)), name)
+        with open(os.path.join(self.addons, "OpenMap_Places", "LICENSE"), encoding="utf-8") as f:
+            self.assertIn("GNU GENERAL PUBLIC LICENSE", f.read())
         for name in ("OpenMap.toc", "Bindings.xml", "LICENSE", "CREDITS.md", "Media/NOTICE.md", "Media/Stain.blp", "Map/Window.lua"):
             self.assertTrue(os.path.isfile(os.path.join(self.addons, "OpenMap", *name.split("/"))), name)
 
@@ -56,10 +60,11 @@ class Package(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.addons, "OpenMap", "Map", "Window.lua")))
 
     def test_stops_while_a_set_is_being_baked(self):
-        half = os.path.join(self.addons, "Media", "Far.old")
+        half = os.path.join(self.addons, "OpenMap", "Media", "Far.old")
         os.makedirs(half)
-        self.addCleanup(setattr, package, "ADDON", package.ADDON)
-        package.ADDON = self.addons
+        self.put("OpenMap/OpenMap.toc", package.OURS)
+        self.addCleanup(setattr, package, "WOTLK", package.WOTLK)
+        package.WOTLK = self.addons
         with self.assertRaises(SystemExit):
             package.install(self.addons)
 
@@ -84,9 +89,9 @@ class Package(unittest.TestCase):
         package.pack(out)
         with zipfile.ZipFile(out) as z:
             names = z.namelist()
-        self.assertTrue(all(n.startswith("OpenMap/") for n in names))
-        self.assertTrue({"OpenMap/OpenMap.toc", "OpenMap/LICENSE", "OpenMap/CREDITS.md", "OpenMap/Media/NOTICE.md"} <= set(names))
-        media = [f for d, _, files in os.walk(os.path.join(package.ADDON, "Media")) for f in files if f.endswith(".blp") and not d.endswith((".new", ".old"))]
+        self.assertTrue(all(n.startswith(("OpenMap/", "OpenMap_Places/")) for n in names))
+        self.assertTrue({"OpenMap/OpenMap.toc", "OpenMap/LICENSE", "OpenMap/CREDITS.md", "OpenMap/Media/NOTICE.md", "OpenMap_Places/LICENSE"} <= set(names))
+        media = [f for d, _, files in os.walk(os.path.join(package.WOTLK, "OpenMap", "Media")) for f in files if f.endswith(".blp") and not d.endswith((".new", ".old"))]
         self.assertGreater(len(media), 1500)
         self.assertEqual(sum(n.endswith(".blp") for n in names), len(media))
 

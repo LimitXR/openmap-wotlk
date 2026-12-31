@@ -1,4 +1,4 @@
-"""The places' icons, the dungeons' maps and Questie's townsfolk, on the stand-in client."""
+"""The places' icons, the dungeons' maps and the townsfolk, on the stand-in client."""
 import os
 import sys
 import unittest
@@ -16,21 +16,11 @@ T.units.player = { name = 'Me', class = 'MAGE', file = 'TheDeadmines', floor = 2
 T.units.party1 = { name = 'Bo', class = 'WARRIOR', file = 'TheDeadmines', floor = 2, x = 0.5, y = 0.6 }
 T.units.party2 = { name = 'Ana', class = 'MAGE', file = 'TheDeadmines', floor = 1, x = 0.5, y = 0.6 }"""
 
-QUESTIE = """T.addons = { { name = 'Questie-335', title = 'Questie' } }
-local FLAGS = { TRAINER = 16, VENDOR = 128, REPAIR = 4096, SPIRIT_HEALER = 16384, INNKEEPER = 65536, BANKER = 131072, AUCTIONEER = 2097152,
-	STABLEMASTER = 4194304 }
-T.npcs = {
-	[295] = { name = 'Farley', npcFlags = 65536 + 128, friendlyToFaction = 'A', spawns = { [12] = { { 40, 60 } }, [999] = { { 1, 1 } } } },
-	[3934] = { name = 'Boorand', npcFlags = 65536, friendlyToFaction = 'H', spawns = { [12] = { { 40, 60 } } } },
-	[328] = { name = 'Zaldimar', subName = 'Mage Trainer', npcFlags = 16, friendlyToFaction = 'A', spawns = { [12] = { { 43, 66 } } } },
-	[377] = { name = 'Josetta', subName = 'Priest Trainer', npcFlags = 16, friendlyToFaction = 'A', spawns = { [12] = { { 43, 65 } } } },
-	[514] = { name = 'Argus', subName = 'Expert Blacksmith', npcFlags = 16, friendlyToFaction = 'A', spawns = { [12] = { { 41, 65 } } } },
-	[471] = { name = 'Mother Fang', npcFlags = 0, rank = 4, spawns = { [12] = { { 60, 50 }, { 61, 50 }, { 62, 50 }, { 63, 50 }, { 64, 50 }, { 65, 50 }, { 66, 50 } } } },
-}
-local modules = { QuestieDB = { npcFlags = FLAGS, NPCPointers = T.npcs, QueryNPCSingle = function(id, k) return T.npcs[id][k] end,
-	QueryItemSingle = function(id) return id == 2512 and { 295 } or nil end, QueryObjectSingle = function() return { [12] = { { 42, 65 } } } end },
-	ZoneDB = { GetUiMapIdByAreaId = function(_, area) return area == 12 and 1429 or nil end }, Townsfolk = { GetMailboxes = function() return { 1 } end } }
-QuestieLoader = { ImportModule = function(_, name) return modules[name] or {} end }"""
+PLACES = """T.addons = { { name = 'OpenMap_Places', asleep = true, Load = function() OpenMap_Places = {
+	innkeeper = { { 730, 470, 'A', 'Farley', 'Innkeeper', 30, 30, 0 }, { 731, 470, 'H', 'Boorand', 'Innkeeper', 30, 30, 0 } },
+	['class Mage'] = { { 730, 471, 'A', 'Zaldimar', 'Mage Trainer', 9, 9, 0 } }, ['class Priest'] = { { 730, 471, 'A', 'Josetta', 'Priest Trainer', 9, 9, 0 } },
+	repair = { { 730, 470, 'A', 'Smith', '', 9, 9, 0 }, { 730.01, 470, 'AH', 'Armourer', '', 9, 9, 0 } },
+	rare = { { 735, 470, '', 'Mother Fang', '', 10, 10, 4 } }, mailbox = { { 730, 469 } } } end } }"""
 
 
 class Cursors(unittest.TestCase):
@@ -228,34 +218,43 @@ class Points(wow.Game):
         return [m.info.name for m in kind.set.marks.values()]
 
     def test_townsfolk_wait_for_their_option(self):
-        self.start(QUESTIE)
+        self.start(PLACES)
         self.open()
         self.assertEqual(self.ns.Townsfolk.State(), "none")
+        self.assertTrue(self.ns.Townsfolk.IsHere())
+        self.assertFalse(self.g.IsAddOnLoaded("OpenMap_Places"))
         self.ns.Set("folk_innkeeper", True)
-        self.tick(0.5)
+        self.tick()
         self.assertEqual(self.ns.Townsfolk.State(), "read")
-        self.assertEqual(self.folk("innkeeper"), ["Farley"])        # (the Horde's isn't yours; nor a place that's on no map)
-        self.assertEqual(self.folk("class"), ["Zaldimar"])
-        self.assertEqual(self.folk("blacksmithing"), ["Argus"])
-        self.assertEqual(self.folk("other"), [])
-        self.assertEqual(self.folk("ammo"), ["Farley"])
-        self.assertEqual(self.folk("rare"), ["Mother Fang"])        # (one who walks about is one icon)
-        self.assertEqual(self.folk("mailbox"), ["Mailbox"])
-        self.look(*self.zone("Elwynn", 0.4, 0.6), self.at(10))
+        self.assertEqual({k: self.folk(k) for k in ("innkeeper", "class", "rare", "mailbox", "cooking")},     # (the Horde's isn't yours)
+                         {"innkeeper": ["Farley"], "class": ["Zaldimar"], "rare": ["Mother Fang"], "mailbox": ["Mailbox"], "cooking": []})
+        self.look(730, 470, self.at(10))
         self.assertEqual(len(self.pins("folk_innkeeper")), 1)
         self.assertEqual(self.pins("folk_rare"), [])
 
-    def test_what_the_games_makers_left_isnt_marked(self):
-        self.start(QUESTIE + " T.npcs[7] = { name = '[DND] TAR Pedestal - Gems', npcFlags = 4096, friendlyToFaction = 'AH', spawns = { [12] = { { 40, 60 } } } }"
-                   " T.npcs[8] = { name = 'Smith', npcFlags = 4096, friendlyToFaction = 'A', spawns = { [12] = { { 40, 60 } } } }"
-                   " T.npcs[9] = { name = 'Armourer', npcFlags = 4096, friendlyToFaction = 'A', spawns = { [12] = { { 40.1, 60 } } } }")
+    def test_neighbours_of_a_kind_are_one_icon(self):
+        self.start(PLACES)
         self.ns.Set("folk_repair", True)
-        self.open(6)
-        self.assertEqual(sorted(self.folk("repair")), ["Armourer", "Smith"])
-        self.look(*self.zone("Elwynn", 0.4, 0.6), self.at(8))
-        pin, = self.pins("folk_repair")                             # (side by side: one icon that says both)
+        self.open()
+        self.look(730, 470, self.at(8))
+        pin, = self.pins("folk_repair")
         self.script(pin, "OnEnter")
         self.assertEqual(set(self.T.tooltip.values()), {"Repair", "Armourer", "Smith"})
+
+    def test_the_real_places(self):
+        with open(os.path.join(wow.REPO, "wotlk", "OpenMap_Places", "Places.lua"), encoding="utf-8") as f:
+            made = f.read()
+        self.start()
+        self.lua.execute(made)
+        found = self.g.OpenMap_Places
+        keys = {k.key for k in self.ns.Townsfolk.KINDS.values() if not k.own}
+        self.assertEqual({k if not k.startswith("class ") else "class" for k in found}, keys)
+        for places in found.values():
+            for p in places.values():
+                self.assertTrue(0 < p[1] < 1002 and 0 < p[2] < 668)
+                self.assertFalse((p[4] or "").startswith("["))         # (the makers' tests: "[DND] TAR Pedestal - Gems")
+        at = {p[4]: self.ns.Geometry.ZoneAt(p[1], p[2]) for p in found.innkeeper.values()}
+        self.assertEqual((at["Innkeeper Farley"], at["Innkeeper Gryshka"]), ("Elwynn", "Ogrimmar"))
 
     def test_spirit_healers_need_no_questie(self):
         self.start()
@@ -265,11 +264,12 @@ class Points(wow.Game):
         self.look(grave[1], grave[2], self.at(8))
         self.assertTrue(self.pins("folk_spirit"))
 
-    def test_without_questie_the_rest_are_none(self):
+    def test_without_that_folder_the_rest_are_none(self):
         self.start()
         self.ns.Set("folk_vendor", True)
         self.open(6)
-        self.assertEqual((self.ns.Townsfolk.State(), self.ns.Townsfolk.IsHere()), ("none", False))
+        self.assertEqual((self.ns.Townsfolk.State(), self.ns.Townsfolk.IsHere()), ("missing", False))
+
 
 
 if __name__ == "__main__":
