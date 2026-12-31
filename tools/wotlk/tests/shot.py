@@ -70,7 +70,7 @@ class Shot:
         if f.kind != "FontString":
             return f.w, f.h
         lines = self.lines(f, f.w)
-        long = max((sum(self.font(f.font[2]).getlength(b) for b, _ in line) for line in lines), default=0)
+        long = max((sum(self.font(f.font[2], f.font[1]).getlength(b) for b, _ in line) for line in lines), default=0)
         return f.w or long, f.h or len(lines) * f.font[2] * 1.15
 
     def rect(self, f):
@@ -140,7 +140,7 @@ class Shot:
         l, t, r, b = self.rect(fs)
         s = fs.parent.GetEffectiveScale(fs.parent)
         size = fs.font[2]
-        font = self.font(size * s)
+        font = self.font(size * s, fs.font[1])
         lines = self.lines(fs, fs.w)
         ink = list(fs.ink.values()) if fs.ink else [1, 1, 1, 1]
         layer = Image.new("RGBA", (self.canvas.shape[1], self.canvas.shape[0]))
@@ -152,7 +152,8 @@ class Shot:
             for bit, colour in line:
                 fill = tuple(int(255 * c) for c in (colour or ink[:3])) + (255,)
                 outline = size > 20 or fs.font[3] == "OUTLINE"
-                draw.text((x + 1, y + 1), bit, (0, 0, 0, 255), font)
+                if fs.shade[4] > 0:
+                    draw.text((x + s, y + s), bit, (0, 0, 0, 255), font)
                 draw.text((x, y), bit, fill, font, stroke_width=1 if outline else 0, stroke_fill=(0, 0, 0, 255))
                 x += font.getlength(bit)
             y += size * 1.15 * s
@@ -210,7 +211,12 @@ class Shot:
                 x, y = l + (r - l - n) * k + n / 2, (t + b) / 2
             else:
                 x, y = (l + r) / 2, t + (b - t - n) * k + n / 2
-            self.cut(f.thumb, (x - n / 2, y - n / 2, x + n / 2, y + n / 2), clip, alpha=alpha)
+            if f.knob.colour:                              # (one with a size and colour of its own)
+                n, wide = f.knob.h * s, f.knob.w * s
+                y = t + (b - t - n) * k + n / 2
+                self.put(self.image(f.thumb), (x - wide / 2, y - n / 2, x + wide / 2, y + n / 2), clip, [0, 0, 0, 1, 1, 0, 1, 1], list(f.knob.colour.values()), alpha)
+            else:
+                self.cut(f.thumb, (x - n / 2, y - n / 2, x + n / 2, y + n / 2), clip, alpha=alpha)
 
     def paint(self, screen):
         self.screen = screen
@@ -295,6 +301,7 @@ def main(out, zone, scale, *options):
     with client.Client(os.environ["OPENMAP_WOTLK"]) as files:
         shot = Shot(game, files)
         game.start(before, measure=lambda text, size: shot.font(size).getlength(re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text)))
+        game.T.lines = lambda fs: len(shot.lines(fs, fs.w))
         if options.pop("explored", None):
             for name, pieces in game.ns.Fog.items():
                 lists = ", ".join("{ %s }" % k.replace(":", ",") for k in pieces if k != "border")

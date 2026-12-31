@@ -736,11 +736,12 @@ class QuestList(wow.Game):
         self.assertTrue(quests.page.shown)
         self.assertFalse(quests.list.shown)
         said = [t.text_ for t in quests.texts.values() if t.shown]
-        for text in ("Wolves Across the Border", "Bring meat.", "Level 5  \u2022  Elwynn Forest", "\u2022 3/8 Tough Wolf Meat", "\u2022 Seen (Complete)", "I hate wolves!", "0g 2s 50c", "Experience: 90"):
+        for text in ("Wolves Across the Border", "Bring meat.", "Level 5  \u2022  Elwynn Forest", "\u2022 3/8 Tough Wolf Meat", "\u2022 Seen (Complete)", "I hate wolves!", "0g 2s 50c", "Experience:"):
             self.assertIn(text, said)
         self.assertEqual([b.name.text_ for b in quests["items"].values() if b.shown], ["Boots", "Gloves", "Bread"])
         self.assertEqual(self.T.entry, 5)                           # (the game's own log is as it was)
-        self.assertEqual({t.font[1] for t in quests.texts.values()}, {"Fonts\\FRIZQT__.TTF"})      # (Forever's: no blackletter)
+        self.assertEqual([t.text_ for t in quests.texts.values() if t.font[1] == "Fonts\\MORPHEUS.TTF"], ["Wolves Across the Border", "Description", "Rewards"])
+        self.assertEqual((quests.xp.shown, quests.xp.text_), (True, "90"))
         self.script(quests["items"][2], "OnEnter")
         self.assertEqual(list(self.T.tooltip.values()), ["choice:2"])
         self.script(quests.track, "OnClick")

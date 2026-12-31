@@ -13,7 +13,8 @@ local Window, Look = ns.Window, ns.Look
 local PAD, TOP = 10, 34
 local WIDTH = Window.QUESTS - 2 * PAD - 12
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local INK, FADED = { 0.17, 0.10, 0.04 }, { 0.33, 0.22, 0.11 }        -- the page's writing, and that of what's done
+-- the page's writing, that of what's done, and its titles'
+local INK, FADED, HEAD = { 0.20, 0.11, 0.05 }, { 0.31, 0.19, 0.09 }, { 0, 0, 0 }
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local panel = CreateFrame("Frame", nil, Window.frame)
@@ -43,16 +44,38 @@ grain:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizont
 grain:SetVertexColor(0.3, 0.26, 0.23, 0.4)
 grain:SetPoint("TOPLEFT", well, "TOPLEFT", 4, -4)
 grain:SetPoint("BOTTOMRIGHT", well, "BOTTOMRIGHT", -4, 4)
--- the page's: an even tan, with a little of the game's parchment over it
-local paper = well:CreateTexture(nil, "ARTWORK")
-paper:SetTexture(WHITE)
-paper:SetVertexColor(0.80, 0.66, 0.45)
-paper:SetAllPoints(grain)
-local fibres = well:CreateTexture(nil, "OVERLAY")
-fibres:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment")
-fibres:SetTexCoord(0.15, 0.85, 0.12, 0.88)
-fibres:SetVertexColor(1, 0.95, 0.85, 0.4)
-fibres:SetAllPoints(grain)
+-- the page's: the torn parchment of the game's own quest windows (Forever's too), as it's drawn. The window is taller, so
+-- its middle is laid an odd number of times, every other one upside down, for its stains to run on
+local SHEET, TORN, MIDDLE = 300, 60, 214       -- its width, and the heights of its ends and its middle (px)
+local paper = {}
+local function Paper(high)
+	local y, i = 0, 0
+	local function Strip(h, from, to)
+		i = i + 1
+		local pair = paper[i] or {}
+		paper[i] = pair
+		for side, art in ipairs({ { "Left", 348 / 512, 1, 0, 164 }, { "RIGHT", 0, 136 / 256, 164, 136 } }) do
+			local tex = pair[side] or well:CreateTexture(nil, "ARTWORK")
+			pair[side] = tex
+			tex:SetTexture("Interface\\QuestFrame\\UI-QuestLogDualPane-" .. art[1])
+			tex:SetTexCoord(art[2], art[3], from / 512, to / 512)
+			tex:SetVertexColor(0.92, 0.90, 0.87)
+			Look.Size(tex, art[5], h)
+			tex:SetPoint("TOPLEFT", grain, "TOPLEFT", art[4], -y)
+			tex:Show()
+		end
+		y = y + h
+	end
+	Strip(TORN, 76, 76 + TORN)
+	local top, foot = 76 + TORN, 76 + TORN + MIDDLE
+	local room = math.max(1, high - 2 * TORN)
+	local times = 2 * math.floor(room / MIDDLE / 2) + 1
+	for n = 1, times do
+		if n % 2 == 1 then Strip(room / times, top, foot) else Strip(room / times, foot, top) end
+	end
+	Strip(TORN, foot, foot + TORN)
+	for n = i + 1, #paper do for _, tex in ipairs(paper[n]) do tex:Hide() end end
+end
 local edge = Sheet("ARTWORK", WHITE, 0, 0, 0, 0.8)
 edge:SetWidth(2)
 edge:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
@@ -300,16 +323,18 @@ end
 --------------------------------------------------------------------------------
 -- a quest's page
 --------------------------------------------------------------------------------
-local page = Look.Scroll(well, WIDTH - 6, 100)
+local page = Look.Scroll(well, SHEET - 28, 100)
+page.bar:SetPoint("TOPLEFT", page, "TOPRIGHT", 24, -Look.ARROW)
 page:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 6, -TOP - 12)
 Quests.page = page
-local WIDE = WIDTH - 10
+local WIDE = SHEET - 28
 local texts, items = {}, {}
 local under = page.body:CreateTexture(nil, "ARTWORK")      -- the rule under its title
 under:SetTexture(WHITE)
-under:SetVertexColor(0.3, 0.17, 0.07, 0.8)
+under:SetVertexColor(0.3, 0.17, 0.07, 0.6)
 Look.Size(under, WIDE, 1)
-Quests.texts, Quests.items = texts, items
+local xp = Look.Text(page.body, "NumberFontNormalSmall")        -- (white, as the game has it)
+Quests.texts, Quests.items, Quests.xp = texts, items, xp
 
 -- its writing and rewards: the client gives them for the entry that's selected in its own log, which is put back
 local read
@@ -334,19 +359,19 @@ end
 
 local function Item(i)
 	local b = CreateFrame("Button", nil, page.body)
-	Look.Size(b, WIDE, 34)
-	-- (its name on a dark plate, for its quality's colour to be read)
-	b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	b:SetBackdropColor(0.10, 0.07, 0.045, 0.88)
-	b:SetBackdropBorderColor(0.45, 0.30, 0.17, 1)
-	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	b.icon = Look.Framed(b, 28)
-	b.icon.slot:SetPoint("LEFT", b, "LEFT", 3, 0)
+	Look.Size(b, 210, 40)
+	local plate = b:CreateTexture(nil, "BACKGROUND")           -- (the game's, behind a reward's name)
+	plate:SetTexture("Interface\\QuestFrame\\UI-QuestItemNameFrame")
+	plate:SetTexCoord(11 / 128, 117 / 128, 11 / 64, 53 / 64)
+	plate:SetPoint("TOPLEFT", b, "TOPLEFT", 38, 0)
+	plate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+	b.icon = Look.Framed(b, 38)
+	b.icon.slot:SetPoint("LEFT", b, "LEFT", 0, 0)
 	b.many = Look.Text(b, "NumberFontNormalSmall")
 	b.many:SetPoint("BOTTOMRIGHT", b.icon.slot, "BOTTOMRIGHT", -1, 2)
 	b.name = Look.Text(b, "GameFontHighlightSmall")
 	b.name:SetPoint("LEFT", b.icon.slot, "RIGHT", 8, 0)
-	b.name:SetWidth(WIDE - 46)
+	b.name:SetWidth(158)
 	b:SetScript("OnEnter", function()
 		if not b.link then return end
 		GameTooltip:SetOwner(b, "ANCHOR_LEFT")
@@ -362,13 +387,13 @@ end
 local function FillPage(line)
 	local story = Story(line)
 	local y, t, n = 0, 0, 0
-	local function Write(size, text, ink, gap, x)
+	local function Write(size, text, ink, gap, x, font)
 		if text == "" then return end
 		t = t + 1
 		local fs = texts[t] or Look.Text(page.body, "QuestFont")
 		texts[t] = fs
-		Sized(fs, "QuestFont", size)
-		fs:SetShadowOffset(0, 0)
+		Sized(fs, font or "QuestFont", size)
+		fs:SetShadowColor(0, 0, 0, 0)            -- (ink on paper: a shadow makes it look twice printed)
 		fs:SetWidth(WIDE - (x or 0))
 		fs:SetText(text)
 		fs:SetTextColor(ink[1], ink[2], ink[3])
@@ -387,35 +412,40 @@ local function FillPage(line)
 			b.many:SetText(item.many > 1 and tostring(item.many) or "")
 			Sized(b.name, "GameFontHighlight", 12)
 			b.name:SetText(item.name)
-			local c = ITEM_QUALITY_COLORS[item.quality or 1] or ITEM_QUALITY_COLORS[1]
-			b.name:SetTextColor(c.r, c.g, c.b)
 			y = y + 5
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", page.body, "TOPLEFT", 0, -y)
 			b:Show()
-			y = y + 34
+			y = y + 40
 		end
 	end
-	Write(19, line.title, INK, 0)
+	Write(19, line.title, HEAD, 0, 0, "QuestTitleFont")
 	Write(13, LEVEL .. " " .. line.level .. (line.zone and "  \226\128\162  " .. line.zone or ""), FADED, 4)
 	under:SetPoint("TOPLEFT", page.body, "TOPLEFT", 0, -y - 5)
 	Write(13, story.asked, INK, 14)
 	for i, goal in ipairs(Goals(line.index)) do
 		Write(13, "\226\128\162 " .. goal.text .. (goal.done and " (" .. COMPLETE .. ")" or ""), goal.done and FADED or INK, i == 1 and 9 or 4, 6)
 	end
-	Write(17, QUEST_DESCRIPTION, INK, 18)
+	Write(17, QUEST_DESCRIPTION, HEAD, 16, 0, "QuestTitleFont")
 	Write(13, story.story, INK, 7)
 	if #story.choices + #story.given > 0 or story.money > 0 or story.xp > 0 then
-		Write(17, QUEST_REWARDS, INK, 18)
+		Write(17, QUEST_REWARDS, HEAD, 16, 0, "QuestTitleFont")
 		if #story.choices > 0 then Write(13, REWARD_CHOICES, INK, 7) end
 		Row(story.choices)
 		if #story.given > 0 or story.money > 0 or story.xp > 0 then
 			Write(13, #story.choices > 0 and REWARD_ITEMS or REWARD_ITEMS_ONLY, INK, 8)
 		end
-		if story.money > 0 then Write(13, GetCoinTextureString(story.money), INK, 4, 6) end
-		if story.xp > 0 then Write(13, EXPERIENCE_COLON .. " " .. story.xp, INK, 4, 6) end
+		if story.money > 0 then Write(13, GetCoinTextureString(story.money), INK, 4) end
+		if story.xp > 0 then
+			Write(13, EXPERIENCE_COLON, INK, 4)
+			xp:ClearAllPoints()
+			xp:SetPoint("LEFT", texts[t], "LEFT", texts[t]:GetStringWidth() + 14, 0)
+			Sized(xp, "NumberFontNormalSmall", 14)
+			xp:SetText(tostring(story.xp))
+		end
 		Row(story.given)
 	end
+	Look.Show(xp, story.xp > 0)
 	for i = t + 1, #texts do texts[i]:Hide() end
 	for i = n + 1, #items do items[i]:Hide() end
 	page:Fit(y + 10)
@@ -444,20 +474,22 @@ function Quests.Fill()
 	stale = false
 	local room = math.max(40, Window.frame:GetHeight() - Window.TOP - Window.BOTTOM - TOP - 11)
 	list:SetHeight(room)
-	page:SetHeight(room - 14)
+	page:SetHeight(room - 24)
 	local all, quest, quests = Read()
 	lines = Found(all, (find:GetText() or ""):lower())
 	if not quest then open = nil end
 	for _, part in ipairs({ list, find, tally }) do Look.Show(part, not quest) end
-	for _, part in ipairs({ page, paper, fibres, back, track }) do Look.Show(part, quest) end
+	for _, part in ipairs({ page, back, track }) do Look.Show(part, quest) end
 	if quest then
 		list.bar:Hide()
 		track.index = quest.index
 		track:SetChecked(quest.watched and true or false)
+		Paper(room + 5)
 		FillPage(quest)
 		if shown ~= quest.key then page.bar:SetValue(0) end
 	else
 		page.bar:Hide()
+		for _, pair in ipairs(paper) do for _, tex in ipairs(pair) do tex:Hide() end end
 		count:SetText(L["Quests"] .. ": |cffffd100" .. quests .. "/" .. (MAX_QUESTLOG_QUESTS or 25) .. "|r")
 		FillList()
 	end

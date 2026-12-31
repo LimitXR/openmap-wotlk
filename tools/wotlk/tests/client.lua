@@ -43,20 +43,23 @@ function Widget:CreateTexture(_, layer) local t = New("Texture", nil, self); t.l
 -- the game's own fonts: their size and colour
 local FONTS = { GameFontNormal = { 12, 1, 0.82, 0 }, GameFontNormalSmall = { 10, 1, 0.82, 0 }, GameFontHighlight = { 12, 1, 1, 1 },
 	GameFontHighlightSmall = { 10, 1, 1, 1 }, GameFontDisable = { 12, 0.5, 0.5, 0.5 }, GameFontDisableSmall = { 10, 0.5, 0.5, 0.5 },
-	GameFontNormalLarge = { 16, 1, 0.82, 0 }, NumberFontNormalSmall = { 12, 1, 1, 1 },
+	GameFontNormalLarge = { 16, 1, 0.82, 0 }, NumberFontNormalSmall = { 12, 1, 1, 1, nil, "OUTLINE" },
 	QuestTitleFont = { 18, 0, 0, 0, "Fonts\\MORPHEUS.TTF" }, QuestFont = { 13, 0, 0, 0 }, QuestFontNormalSmall = { 12, 0, 0, 0 } }
 function Widget:SetFontObject(font)
 	local f = assert(FONTS[font], font)
-	self.font, self.ink = { f[5] or "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
+	self.font, self.ink = { f[5] or "Fonts\\FRIZQT__.TTF", f[1], f[6] }, { f[2], f[3], f[4], 1 }
+	self.shade = { 0, 0, 0, font:find("^Quest") and 0 or 1 }         -- (the quests' are plain ink)
 end
 function Widget:CreateFontString(_, layer, font)
 	local fs = New("FontString", nil, self)
 	local f = font and assert(FONTS[font], font) or { 12, 1, 1, 1 }
-	fs.layer, fs.font, fs.ink = layer, { f[5] or "Fonts\\FRIZQT__.TTF", f[1] }, { f[2], f[3], f[4], 1 }
+	fs.layer, fs.font, fs.ink = layer, { f[5] or "Fonts\\FRIZQT__.TTF", f[1], f[6] }, { f[2], f[3], f[4], 1 }
+	fs.shade = { 0, 0, 0, font and font:find("^Quest") and 0 or 1 }
 	return fs
 end
 function Widget:SetJustifyH(v) self.justify = v end
-function Widget:SetThumbTexture(file) self.thumb = file end
+function Widget:SetThumbTexture(file) self.thumb, self.knob = file, New("Texture", nil, self) end
+function Widget:GetThumbTexture() return self.knob end
 function Widget:SetMinMaxValues(lo, hi) self.lo, self.hi = lo, hi end
 function Widget:SetValue(v)
 	v = math.max(self.lo or v, math.min(self.hi or v, v))
@@ -84,7 +87,7 @@ function Widget:Click(button)
 end
 function Widget:GetStringHeight()
 	local size = self.font[2]
-	local lines = self.w > 0 and math.max(1, math.ceil(self:GetStringWidth() / self.w)) or 1
+	local lines = T.lines and T.lines(self) or self.w > 0 and math.max(1, math.ceil(self:GetStringWidth() / self.w)) or 1
 	return lines * size * 1.15
 end
 function Widget:SetScript(event, fn) self.scripts[event] = fn end
@@ -203,8 +206,6 @@ function IsShiftKeyDown() return T.shift end
 OKAY = "Okay"
 function PlaySound(name) T.sound = name end
 WORLD_MAP, PLAYER, QUEST_LOG, COMPLETE = "World Map", "Player", "Quest Log", "Complete"
-ITEM_QUALITY_COLORS = { [0] = { r = 0.62, g = 0.62, b = 0.62 }, { r = 1, g = 1, b = 1 }, { r = 0.12, g = 1, b = 0 }, { r = 0, g = 0.44, b = 0.87 },
-	{ r = 0.64, g = 0.21, b = 0.93 }, { r = 1, g = 0.5, b = 0 }, { r = 0.9, g = 0.8, b = 0.5 }, { r = 0.9, g = 0.8, b = 0.5 } }
 function ShowUIPanel(f) f:Show() end
 function UnitLevel() return T.level or 12 end
 function GetQuestDifficultyColor(level)
