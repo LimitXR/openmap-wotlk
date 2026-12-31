@@ -1,6 +1,6 @@
 -- Townsfolk and rare mobs (upstream's Map/Townsfolk.lua): vendors, innkeepers, trainers and the rest, read from Questie's
 -- own database while the game runs (Questie-335). Each kind is a set of Points.lua's, off until it's turned on, and all
--- of them are looked up the first time one is.
+-- of them are looked up the first time one is. The spirit healers are at the client's own graveyards (Data/Points.lua).
 
 local _, ns = ...
 local L = ns.L
@@ -8,7 +8,9 @@ local L = ns.L
 local Townsfolk = {}
 ns.Townsfolk = Townsfolk
 
-local TRACKING, MARKS = "Interface\\Minimap\\Tracking\\", "Interface\\AddOns\\OpenMap\\Media\\Marks\\"
+local TRACKING, ICONS = "Interface\\Minimap\\Tracking\\", "Interface\\Icons\\"
+local MARKS = "Interface\\AddOns\\OpenMap\\Media\\Marks\\"
+local CROWD = 1.3                            -- how near two of a kind are one icon, by its size: a street of smiths is a few
 local PER_FRAME = 400                        -- NPCs looked at a frame
 local WANDER = 6                             -- past so many places in a zone, it's one who walks about: one icon
 local RETRY = 5                              -- seconds between looks while Questie's database loads
@@ -16,13 +18,13 @@ local RANKS = { [2] = L["Rare Elite"], [4] = L["Rare"] }
 
 -- each kind: its look, the zoom it shows from (times the whole map), and what picks its NPCs
 local KINDS = {
-	{ key = "vendor", name = L["Vendors"], flag = "VENDOR", from = 8, look = { texture = MARKS .. "Vendor" }, size = 14 },
-	{ key = "ammo", name = L["Ammo"], from = 6, look = { texture = TRACKING .. "Ammunition" }, size = 18,
+	{ key = "vendor", name = L["Vendors"], flag = "VENDOR", from = 8, look = { texture = MARKS .. "Vendor" } },
+	{ key = "ammo", name = L["Ammo"], from = 6, look = { texture = TRACKING .. "Ammunition" },
 		items = { 2512, 2515, 3030, 11285, 28053, 28056, 41586, 2516, 2519, 3033, 11284, 28060, 28061, 41584 } },
-	{ key = "repair", name = L["Repair"], flag = "REPAIR", from = 6, look = { texture = MARKS .. "Repair" } },
-	{ key = "innkeeper", name = L["Innkeepers"], flag = "INNKEEPER", from = 4, look = { texture = MARKS .. "Innkeeper" } },
+	{ key = "repair", name = L["Repair"], flag = "REPAIR", from = 6, look = { texture = TRACKING .. "Repair" } },
+	{ key = "innkeeper", name = L["Innkeepers"], flag = "INNKEEPER", from = 4, look = { texture = TRACKING .. "Innkeeper" } },
 	{ key = "banker", name = L["Bankers"], flag = "BANKER", from = 6, look = { texture = TRACKING .. "Banker" } },
-	{ key = "mailbox", name = L["Mailboxes"], from = 6, look = { texture = MARKS .. "Mailbox" } },
+	{ key = "mailbox", name = L["Mailboxes"], from = 6, look = { texture = TRACKING .. "Mailbox" } },
 	{ key = "auctioneer", name = L["Auctioneers"], flag = "AUCTIONEER", from = 6, look = { texture = TRACKING .. "Auctioneer" } },
 	{ key = "stable", name = L["Stable masters"], flag = "STABLEMASTER", from = 6, look = { texture = TRACKING .. "StableMaster" } },
 	{ key = "alchemy", name = L["Alchemy"], trainer = "alchemy", from = 6 },
@@ -39,11 +41,10 @@ local KINDS = {
 	{ key = "mining", name = L["Mining"], trainer = "mining", from = 6 },
 	{ key = "skinning", name = L["Skinning"], trainer = "skinning", from = 6 },
 	{ key = "tailoring", name = L["Tailoring"], trainer = "tailoring", from = 6 },
-	{ key = "spirit", name = L["Spirit healers"], flag = "SPIRIT_HEALER", from = 3, anyone = true,
-		look = { texture = "Interface\\Minimap\\POIIcons", coord = { 0.56640625, 0.6328125, 0.001953125, 0.03515625 } } },
-	{ key = "rare", name = L["Rare mobs"], from = 3, anyone = true, look = { texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" } },
+	{ key = "spirit", name = L["Spirit healers"], from = 4.2, own = true, look = { texture = MARKS .. "Spirit", coord = { 14 / 64, 50 / 64, 14 / 64, 50 / 64 } } },
+	{ key = "rare", name = L["Rare mobs"], from = 3, anyone = true, look = { texture = MARKS .. "Rare" } },
 	{ key = "class", name = L["Class trainers"], trainer = "class", from = 6, look = { texture = TRACKING .. "Class" } },
-	{ key = "pet", name = L["Pet trainers"], trainer = "pet", from = 6 },
+	{ key = "pet", name = L["Pet trainers"], trainer = "pet", from = 6, look = { texture = ICONS .. "Ability_Hunter_BeastTaming", square = true } },
 	{ key = "other", name = L["Other trainers"], trainer = "other", from = 8 },
 }
 Townsfolk.KINDS = KINDS
@@ -76,7 +77,7 @@ end
 function Townsfolk.IsHere() return ns.Questie.IsLoaded() or type(QuestieLoader) == "table" end
 
 local function Any()
-	for _, kind in ipairs(KINDS) do if ns.Get(kind.set.key) then return true end end
+	for _, kind in ipairs(KINDS) do if not kind.own and ns.Get(kind.set.key) then return true end end
 	return false
 end
 
@@ -103,13 +104,13 @@ local function Zone(zones, area)
 end
 
 -- marks for someone at each of their places
-local function Place(kind, zones, spawns, info, walks)
+local function Place(kind, zones, spawns, info)
 	for area, places in pairs(type(spawns) == "table" and spawns or {}) do
 		local file = Zone(zones, area)
 		if file then
 			local on = {}
 			for _, p in ipairs(places) do if p[1] and p[1] >= 0 and p[2] then on[#on + 1] = p end end
-			if walks and #on > WANDER then on = Middle(on) end
+			if #on > WANDER then on = Middle(on) end
 			for _, p in ipairs(on) do
 				local x, y = ns.Geometry.FromZone(file, p[1] / 100, p[2] / 100)
 				kind.set.marks[#kind.set.marks + 1] = { x = x, y = y, look = kind.set.look, info = info }
@@ -179,6 +180,7 @@ local function Read(db, zones)
 			local bits, rank = db.QueryNPCSingle(id, "npcFlags") or 0, db.QueryNPCSingle(id, "rank") or 0
 			local trainer = bit.band(bits, flags.TRAINER) ~= 0 and Trade(id)
 			local info, spawns, friend
+			local test                               -- (what the game's makers left: "[DND] TAR Pedestal - Gems")
 			for _, kind in ipairs(KINDS) do
 				local flag = kind.flag and flags[kind.flag]
 				if flag and bit.band(bits, flag) ~= 0 or kind.items and sells[id] or kind.trainer and kind.trainer == trainer
@@ -189,7 +191,8 @@ local function Read(db, zones)
 						spawns = db.QueryNPCSingle(id, "spawns")
 						friend = (db.QueryNPCSingle(id, "friendlyToFaction") or ""):find(mine, 1, true)
 					end
-					if kind.anyone or friend then Place(kind, zones, spawns, info, kind.flag ~= "SPIRIT_HEALER") end
+					if test == nil then test = info.name:find("^%[") and true or false end
+					if not test and (kind.anyone or friend) then Place(kind, zones, spawns, info) end
 				end
 			end
 		end
@@ -206,6 +209,18 @@ local function Start()
 end
 
 local function Tip(pin)
+	if #pin.marks > 1 then
+		local lines, seen = {}, {}
+		for _, mark in ipairs(pin.marks) do
+			local info = mark.info
+			local line = info.name .. (info.sub and info.sub ~= "" and "  |cffb0b0b0" .. info.sub .. "|r" or "")
+			if not seen[line] then
+				seen[line] = true
+				lines[#lines + 1] = line
+			end
+		end
+		if #lines > 1 then return ns.Look.Tip(pin, "ANCHOR_RIGHT", pin.set.name, unpack(lines, 1, 12)) end
+	end
 	local info = pin.marks[1].info
 	local lo, hi = info.lo or 0, info.hi or 0
 	local level = hi > 0 and ("%s %s"):format(LEVEL, lo == hi and hi or lo .. "-" .. hi) or ""
@@ -213,12 +228,24 @@ local function Tip(pin)
 	ns.Look.Tip(pin, "ANCHOR_RIGHT", info.name, info.sub and info.sub ~= "" and info.sub or false, level ~= "" and { level, 0.8, 0.8, 0.8 } or false)
 end
 
+-- each trade's own icon in the game
+local TRADES = { alchemy = "Trade_Alchemy", blacksmithing = "Trade_BlackSmithing", cooking = "INV_Misc_Food_15", enchanting = "Trade_Engraving",
+	engineering = "Trade_Engineering", firstaid = "Spell_Holy_SealOfSacrifice", fishing = "Trade_Fishing", herbalism = "Trade_Herbalism",
+	inscription = "INV_Inscription_Tradeskill01", jewelcrafting = "INV_Misc_Gem_01", leatherworking = "Trade_LeatherWorking",
+	mining = "Trade_Mining", skinning = "INV_Misc_Pelt_Wolf_01", tailoring = "Trade_Tailoring" }
 for _, kind in ipairs(KINDS) do
-	kind.look = kind.look or { texture = MARKS .. "Trainer" }
+	kind.look = kind.look or TRADES[kind.key] and { texture = ICONS .. TRADES[kind.key], square = true } or { texture = TRACKING .. "Profession" }
 	local key = "folk_" .. kind.key
 	ns.NewSetting(key, false)
-	kind.set = ns.Points.Add({ key = key, from = kind.from, size = kind.size or 16, look = kind.look, Tip = Tip }, true)
+	kind.set = ns.Points.Add({ key = key, name = kind.name, from = kind.from, size = ns.Questie.SIZE, small = true, stack = CROWD, look = kind.look, Tip = Tip }, true)
 	ns.OnSetting(key, Start)
+end
+
+for _, kind in ipairs(KINDS) do
+	if kind.key == "spirit" then
+		local info = { name = L["Spirit healer"] }
+		for i, at in ipairs(ns.Graves) do kind.set.marks[i] = { x = at[1], y = at[2], look = kind.look, info = info } end
+	end
 end
 
 -- (Questie takes a while to read its own data after login)

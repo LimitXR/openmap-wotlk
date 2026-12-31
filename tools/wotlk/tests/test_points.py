@@ -97,17 +97,10 @@ class Points(wow.Game):
         self.assertEqual(len([r for r in self.ns.Points.chooser.rows.values() if r.shown]), 3)
         self.look(725, 220, self.at(8))
         self.assertFalse(self.ns.Points.chooser.shown)
-        for key in ("dungeons", "zeppelins", "flightMasters", "boats"):
+        for key in ("zeppelins", "flightMasters", "boats"):
             self.ns.Set(key, False)
         self.tick()
-        self.assertEqual([p for p in self.ns.Points.pins.values() if p.shown], [])
-
-    def test_ways_in_are_marked_as_dragonuis_map_does(self):
-        for addons, file in (("", "Interface\\LFGFrame\\LFGIcon-Dungeon"),
-                             ("T.addons = { { name = 'DragonUI' } }", "Interface\\AddOns\\DragonUI\\Textures\\WorldMap\\mappins")):
-            self.start(addons)
-            self.assertEqual(self.ns.Points.DUNGEON.texture, file)
-            self.open()
+        self.assertEqual({p.set.key for p in self.ns.Points.pins.values() if p.shown}, {"dungeons"})       # (always there)
 
     def test_ways_in_that_overlap_stand_side_by_side(self):
         self.start()
@@ -121,18 +114,20 @@ class Points(wow.Game):
         for a in at:
             for b in at:
                 if a < b:
-                    self.assertGreater(((at[a][0] - at[b][0]) ** 2 + (at[a][1] - at[b][1]) ** 2) ** 0.5, 28 * 0.8)
+                    self.assertGreater(((at[a][0] - at[b][0]) ** 2 + (at[a][1] - at[b][1]) ** 2) ** 0.5, 26 * 0.8)
         self.look(x + 5, y, self.at(6))                             # (moving the map moves them all alike)
         shift = {(round(at[i][0] - p[0]), round(at[i][1] - p[1])) for i, p in places().items() if i in at}
         self.assertEqual(len(shift), 1)
 
     def test_places_look_as_in_openmap(self):
         self.start()
-        self.assertEqual(self.ns.Points.FLIGHT.texture, "Interface\\AddOns\\OpenMap\\Media\\Marks\\Flight")
+        self.assertEqual(self.ns.Points.FLIGHT.texture, "Interface\\Minimap\\Tracking\\FlightMaster")
+        self.assertEqual((self.ns.Points.DUNGEON.texture, self.ns.Points.RAID.texture),
+                         ("Interface\\AddOns\\OpenMap\\Media\\Marks\\Dungeon", "Interface\\AddOns\\OpenMap\\Media\\Marks\\Raid"))
         self.assertEqual(self.ns.Points.ZEPPELIN.texture, "Interface\\Minimap\\Vehicle-Air-Horde")
         self.assertEqual(self.ns.Points.BOAT.texture, "Interface\\AddOns\\OpenMap\\Media\\Marks\\Boat")
         self.assertEqual({s.key: s.size for s in self.ns.Points.sets.values() if s.key in ("flightMasters", "zeppelins", "boats")},
-                         {"flightMasters": 22, "zeppelins": 30, "boats": 30})
+                         {"flightMasters": 16.5, "zeppelins": 30, "boats": 30})
 
     def test_only_your_sides_flight_masters(self):
         for side, other in (("Alliance", "Orgrimmar"), ("Horde", "Stormwind")):
@@ -155,8 +150,6 @@ class Points(wow.Game):
         self.assertEqual(self.ns.DungeonMap.pieces[1].file, "Interface\\AddOns\\OpenMap\\Media\\Dungeons\\TheDeadmines1_1")
         self.ns.DungeonMap.Show(2)
         self.assertEqual([p.boss for p in self.ns.DungeonMap.pins.values() if p.shown], [3, 4, 5, 6, 7])
-        self.ns.Set("bosses", False)
-        self.assertEqual([p.boss for p in self.ns.DungeonMap.pins.values() if p.shown], [])
         self.script(self.ns.DungeonMap.sheet, "OnMouseUp", "RightButton")
         self.assertIsNone(self.ns.DungeonMap.Shown()[0])
         self.assertTrue(self.W.canvas.shown)
@@ -203,6 +196,17 @@ class Points(wow.Game):
         self.T.Press("M")
         self.assertFalse(self.W.IsOpen())
 
+    def test_inside_the_map_can_be_the_worlds(self):
+        self.start(INSIDE)
+        self.ns.Set("dungeonMap", False)
+        self.T.Press("M")
+        self.tick()
+        self.assertTrue(self.W.IsOpen())
+        self.assertIsNone(self.ns.DungeonMap.Shown()[0])
+        self.assertEqual(self.ns.Geometry.ZoneAt(self.W.view.x, self.W.view.y), "Westfall")       # (at its way in)
+        self.ns.Set("dungeonMap", True)
+        self.assertEqual(self.ns.DungeonMap.Shown()[0], 36)
+
     def test_inside_without_the_clients_map_theres_ours_without_you(self):
         self.start("T.instance, T.inside = 'party', 'Deadmines'; T.where = { file = nil, c = -1, z = 0 }")
         self.T.Press("M")
@@ -241,7 +245,27 @@ class Points(wow.Game):
         self.assertEqual(len(self.pins("folk_innkeeper")), 1)
         self.assertEqual(self.pins("folk_rare"), [])
 
-    def test_without_questie_there_are_none(self):
+    def test_what_the_games_makers_left_isnt_marked(self):
+        self.start(QUESTIE + " T.npcs[7] = { name = '[DND] TAR Pedestal - Gems', npcFlags = 4096, friendlyToFaction = 'AH', spawns = { [12] = { { 40, 60 } } } }"
+                   " T.npcs[8] = { name = 'Smith', npcFlags = 4096, friendlyToFaction = 'A', spawns = { [12] = { { 40, 60 } } } }"
+                   " T.npcs[9] = { name = 'Armourer', npcFlags = 4096, friendlyToFaction = 'A', spawns = { [12] = { { 40.1, 60 } } } }")
+        self.ns.Set("folk_repair", True)
+        self.open(6)
+        self.assertEqual(sorted(self.folk("repair")), ["Armourer", "Smith"])
+        self.look(*self.zone("Elwynn", 0.4, 0.6), self.at(8))
+        pin, = self.pins("folk_repair")                             # (side by side: one icon that says both)
+        self.script(pin, "OnEnter")
+        self.assertEqual(set(self.T.tooltip.values()), {"Repair", "Armourer", "Smith"})
+
+    def test_spirit_healers_need_no_questie(self):
+        self.start()
+        self.ns.Set("folk_spirit", True)
+        self.open(6)
+        grave = next(g for g in self.ns.Graves.values() if self.ns.Geometry.ZoneAt(g[1], g[2]) == "Elwynn")
+        self.look(grave[1], grave[2], self.at(8))
+        self.assertTrue(self.pins("folk_spirit"))
+
+    def test_without_questie_the_rest_are_none(self):
         self.start()
         self.ns.Set("folk_vendor", True)
         self.open(6)

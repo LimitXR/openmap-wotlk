@@ -1,4 +1,5 @@
--- Questie's icons on this map (upstream's Map/QuestieLayer.lua). Questie hangs its own on Blizzard's map; here they're
+-- Questie's quests on this map (upstream's Map/QuestieLayer.lua): the places, people and dungeons it can mark too are this
+-- addon's own icons here (Points.lua, Townsfolk.lua). Questie hangs its own on Blizzard's map; here they're
 -- pictures of ours, placed from the list it keeps of them (QuestieCompat.HBDPins, Questie-335). Its frames are
 -- only read, never moved or shown; its own tooltip and clicks do what they do there.
 
@@ -21,7 +22,7 @@ layer:SetFrameLevel(ns.Layers.top + 2)
 Questie.layer = layer
 
 local pins, list = {}, {}                    -- the pictures; and { x, y, icon, over = } for each icon Questie has
-Questie.pins = pins
+Questie.pins, Questie.SIZE = pins, SIZE
 local pointed                                -- the quest pointed at in the list beside the map
 
 local function Lib() return type(QuestieCompat) == "table" and QuestieCompat or nil end
@@ -87,7 +88,7 @@ local function Read()
 	local lib = Lib()
 	for icon, at in pairs(lib.HBDPins.worldmapPins) do
 		local tex, data = icon.texture, icon.data
-		if tex and data and icon.type ~= "line" and not icon.hidden and tex.a ~= 0 then
+		if tex and data and data.Type ~= "manual" and icon.type ~= "line" and not icon.hidden and tex.a ~= 0 then
 			local e = known[icon]
 			if not e or e.wx ~= at.x or e.wy ~= at.y or e.map ~= at.uiMapID or e.instance ~= at.instanceID then
 				e = { icon = icon, wx = at.x, wy = at.y, map = at.uiMapID, instance = at.instanceID }
@@ -96,11 +97,9 @@ local function Read()
 			end
 			if e.x then
 				local kind = data.Type
-				-- (on an icon put there by hand it's a creature's number, not a quest's)
-				e.quest = kind ~= "manual" and data.Id or nil
+				e.quest = data.Id
 				e.zone = (at.worldMapShowFlag or 0) < 2
 				e.over = kind == "available" or kind == "complete"
-				e.sheet = data.TexCoords and true or false
 				list[#list + 1] = e
 			end
 		end
@@ -170,6 +169,9 @@ local function Pin(i)
 	return pin
 end
 
+-- how much of their size icons have at a zoom: they grow a little as it comes in
+function Questie.Grown(times) return FAR + (1 - FAR) * math.max(0, math.min(1, (times - FROM) / 6)) end
+
 -- its settings' usual size is 0.6
 local function Scale(v) return (tonumber(v) or 0.6) / 0.6 end
 
@@ -181,8 +183,7 @@ local function Draw()
 	local profile = alpha > 0 and #list > 0 and Wanted()
 	if profile and profile.hideIconsOnContinents and times < ZONE then profile = nil end
 	if profile then
-		local size = SIZE * ns.Get("iconSize") * (FAR + (1 - FAR) * math.min(1, (times - FROM) / 6))
-		local all, sheets = Scale(profile.globalScale), Scale(profile.globalInstanceScale)
+		local size = SIZE * ns.Get("iconSize") * Questie.Grown(times) * Scale(profile.globalScale)
 		local level = layer:GetFrameLevel()      -- (it's raised with the window)
 		for _, at in ipairs(list) do
 			local x, y = view:ToScreen(at.x, at.y)
@@ -192,7 +193,7 @@ local function Draw()
 				local tex, lit = at.icon.texture, pointed and pointed == at.quest
 				if pin.entered and pin.entered ~= at.icon then Leave(pin) end
 				pin.icon, pin.px, pin.py, pin.shown_ = at.icon, x, y, true
-				local s = size * (at.sheet and sheets or all) * (lit and 1.35 or 1)
+				local s = size * (lit and 1.35 or 1)
 				pin:SetWidth(s)
 				pin:SetHeight(s)
 				pin:ClearAllPoints()

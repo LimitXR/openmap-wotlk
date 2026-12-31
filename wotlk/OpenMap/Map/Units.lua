@@ -22,7 +22,7 @@ Units.arrow = arrow
 
 local corpse = layer:CreateTexture(nil, "ARTWORK")
 corpse:SetTexture("Interface\\Minimap\\POIIcons")
-corpse:SetTexCoord(0.56640625, 0.6328125, 0.001953125, 0.03515625)
+corpse:SetTexCoord(0.56640625, 0.6328125, 0.00390625, 0.0703125)      -- (its tombstone)
 corpse:SetWidth(CORPSE)
 corpse:SetHeight(CORPSE)
 corpse:Hide()

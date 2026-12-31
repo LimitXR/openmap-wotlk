@@ -28,8 +28,13 @@ and `bake.py` write the images.
   game, unchanged. This client hasn't got them: `points.py` copies them from the archive players share as `patch-enUS-M.MPQ`.
 - `Marks/Boat.blp`: the boats' icon, a later client's `Interface\Garrison\ShipsCargoShipMap.blp` (the one OpenMap uses there),
   unchanged but for the smaller sizes `points.py` adds.
-- The rest of `Marks/`: Blizzard's later cursors (`Taxi`, `Buy`, `Mail`, `Innkeeper`, `RepairNPC`, `Trainer`), as NeticSoul's
-  [Retail Cursor Pack](https://github.com/NeticSoul/retail-cursor-pack) (`patch-y.mpq`) has them for this client. `points.py` takes the
-  pointer out of their corner and centres them.
+- `Marks/Vendor.blp`: Blizzard's later cursor (`Buy`), as NeticSoul's
+  [Retail Cursor Pack](https://github.com/NeticSoul/retail-cursor-pack) (`patch-y.mpq`) has it for this client. `points.py` takes the
+  pointer out of its corner and centres it.
+- `Marks/Dungeon.blp`, `Raid.blp`: Blizzard's later whirls, cut by `points.py`, unscaled, from
+  [DragonUI](https://github.com/NeticSoul/DragonUI)'s `Textures/WorldMap/mappins.blp`.
+- `Marks/Spirit.blp`, `Rare.blp`: pieces of a later client's sheet of map icons
+  (`Interface\Minimap\ObjectIconsAtlas`), cut by `points.py`, unscaled, from the copy that comes with Questie-335
+  (`Icons/instance_icons.blp`).
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

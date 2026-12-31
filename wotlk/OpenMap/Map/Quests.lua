@@ -1,7 +1,8 @@
 -- The quest log beside the map, as the map upstream sits in has it: the zones and their quests, each with its goals under
 -- it, and a click opens its page: what it asks, its story and its rewards (and, with Questie, the map goes to where its
 -- goals are). It looks as Forever's does: zones on dark red bars, a box at each quest's end to track it, and a sheet of
--- parchment for the page. Read from the game's log, which it doesn't change but for folding a zone away and tracking a quest.
+-- parchment for the page. Read from the game's log, which it doesn't change but for folding a zone away, and
+-- tracking, sharing or abandoning a quest when that's clicked.
 
 local _, ns = ...
 local L = ns.L
@@ -46,7 +47,8 @@ grain:SetPoint("TOPLEFT", well, "TOPLEFT", 4, -4)
 grain:SetPoint("BOTTOMRIGHT", well, "BOTTOMRIGHT", -4, 4)
 -- the page's: the torn parchment of the game's own quest windows (Forever's too), as it's drawn. The window is taller, so
 -- its middle is laid an odd number of times, every other one upside down, for its stains to run on
-local SHEET, TORN, MIDDLE = 300, 60, 214       -- its width, and the heights of its ends and its middle (px)
+local SHEET, TORN, MIDDLE = 318, 60, 214       -- its width, and the heights of its ends and its middle (px)
+local FOOT = 27                                -- the buttons' room under it
 local paper = {}
 local function Paper(high)
 	local y, i = 0, 0
@@ -54,7 +56,7 @@ local function Paper(high)
 		i = i + 1
 		local pair = paper[i] or {}
 		paper[i] = pair
-		for side, art in ipairs({ { "Left", 348 / 512, 1, 0, 164 }, { "RIGHT", 0, 136 / 256, 164, 136 } }) do
+		for side, art in ipairs({ { "Left", 348 / 512, 1, 0, 174 }, { "RIGHT", 0, 136 / 256, 174, SHEET - 174 } }) do
 			local tex = pair[side] or well:CreateTexture(nil, "ARTWORK")
 			pair[side] = tex
 			tex:SetTexture("Interface\\QuestFrame\\UI-QuestLogDualPane-" .. art[1])
@@ -192,13 +194,77 @@ local function Track(index)
 	ns.Position.Home()
 end
 
+-- does something with an entry of the game's log selected in it, as those of its functions that ask for no number need
+local function With(index, fn)
+	local was = GetQuestLogSelection()
+	SelectQuestLogEntry(index)
+	local a, b = fn()
+	SelectQuestLogEntry(was)
+	return a, b
+end
+
+local function CanShare(index)
+	return With(index, GetQuestLogPushable) and (GetNumPartyMembers() > 0 or GetNumRaidMembers() > 1) and true or false
+end
+local function Share(index) With(index, function() QuestLogPushQuest() end) end
+
+-- the game's own question comes first, as its log's button has it
+local function Abandon(index)
+	local name, items = With(index, function()
+		SetAbandonQuest()
+		return GetAbandonQuestName(), GetAbandonQuestItems()
+	end)
+	if not name then return end
+	StaticPopup_Hide("ABANDON_QUEST")
+	StaticPopup_Hide("ABANDON_QUEST_WITH_ITEMS")
+	if items then StaticPopup_Show("ABANDON_QUEST_WITH_ITEMS", name, items) else StaticPopup_Show("ABANDON_QUEST", name) end
+end
+
+local function TrackText(watched) return watched and L["Untrack"] or TRACK_QUEST_ABBREV end
+
+-- a right click's menu, over all: a click anywhere else shuts it
+local away = CreateFrame("Button", nil, Window.frame)
+away:SetFrameStrata("DIALOG")
+away:SetAllPoints(UIParent)
+away:RegisterForClicks("AnyUp")
+away:Hide()
+local menu = Look.Menu(away)
+Quests.menu, Quests.away = menu, away
+away:SetScript("OnClick", function() away:Hide() end)
+away:SetScript("OnHide", function() menu:Hide() end)
+menu:SetScript("OnHide", function() away:Hide() end)
+panel:SetScript("OnHide", function() away:Hide() end)
+
+local function Menu(line)
+	local i = line.index
+	menu:Fill({
+		{ SHARE_QUEST_ABBREV, nil, CanShare(i) and function() Share(i) end or nil },
+		{ TrackText(line.watched), nil, function()
+			Track(i)
+			Quests.Fill()
+		end },
+		{ ABANDON_QUEST_ABBREV, nil, function() Abandon(i) end },
+	})
+	local x, y = GetCursorPosition()
+	local s = menu:GetEffectiveScale()
+	menu:ClearAllPoints()
+	menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / s, y / s)
+	menu:SetClampedToScreen(true)
+	Look.NoTip()
+	away:Show()
+	menu:Show()
+end
+
 local function Click(row, button)
 	local line = row.line
-	if line.kind == "head" then
+	if button == "RightButton" then
+		if line.kind ~= "head" then Menu(line) end
+		return
+	elseif line.kind == "head" then
 		if line.folded then ExpandQuestHeader(line.index) else CollapseQuestHeader(line.index) end
 	elseif IsShiftKeyDown() then
 		Track(line.index)
-	elseif button == "LeftButton" then
+	else
 		open = line.key
 		ns.Questie.GoTo(line.id)
 	end
@@ -255,7 +321,8 @@ local function Row(i)
 	row:SetScript("OnEnter", function()
 		if row.line.kind == "head" then return end
 		ns.Questie.Point(row.line.id)
-		Look.Tip(row, "ANCHOR_LEFT", row.line.title, L["Click: show what it asks for, and where."], L["Shift-click: track it or stop."])
+		Look.Tip(row, "ANCHOR_LEFT", row.line.title, L["Click: show what it asks for, and where."], L["Shift-click: track it or stop."],
+			L["Right-click: share, track or abandon it."])
 	end)
 	row:SetScript("OnLeave", function()
 		ns.Questie.Point(nil)
@@ -323,11 +390,18 @@ end
 --------------------------------------------------------------------------------
 -- a quest's page
 --------------------------------------------------------------------------------
-local page = Look.Scroll(well, SHEET - 28, 100)
-page.bar:SetPoint("TOPLEFT", page, "TOPRIGHT", 24, -Look.ARROW)
-page:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 6, -TOP - 12)
+-- its bar lies on the sheet's own margin, drawn in ink and only when there's more to read: the text is as wide without it
+local WIDE = SHEET - 42
+local page = Look.Scroll(well, WIDE, 100)
+page:SetPoint("TOPLEFT", panel, "TOPLEFT", 21, -TOP - 12)
+page.bar:SetPoint("TOPLEFT", page, "TOPRIGHT", 10, -Look.ARROW)
+page.bar:SetWidth(6)
+page.bar:SetBackdropColor(0.25, 0.14, 0.06, 0.28)
+page.bar:SetBackdropBorderColor(0, 0, 0, 0)
+page.bar:GetThumbTexture():SetWidth(4)
+page.bar:GetThumbTexture():SetVertexColor(0.34, 0.19, 0.09)
+for _, arrow in ipairs(page.bar.arrows) do arrow:Hide() end
 Quests.page = page
-local WIDE = SHEET - 28
 local texts, items = {}, {}
 local under = page.body:CreateTexture(nil, "ARTWORK")      -- the rule under its title
 under:SetTexture(WHITE)
@@ -457,16 +531,22 @@ local back = Window.Button(panel, BACK, function()
 end)
 Quests.back = back
 back:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -6)
-local track = TrackBox(panel)
-Quests.track = track
-track:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 14, -8)
-track.text = Look.Text(track, "GameFontHighlight", TRACK_QUEST_ABBREV)
-track.text:SetPoint("RIGHT", track, "LEFT", -6, 0)
-track:SetHitRectInsets(-track.text:GetStringWidth() - 6, 0, 0, 0)
-track:SetScript("OnClick", function()
-	if track.index then Track(track.index) end
-	Quests.Fill()
-end)
+-- under the sheet, as the game's own log has them
+local deeds = CreateFrame("Frame", nil, well)
+deeds:SetPoint("BOTTOMLEFT", well, "BOTTOMLEFT", 4, 4)
+Look.Size(deeds, SHEET, FOOT)
+local function Deed(i, text, fn)
+	local b = Window.Button(deeds, text, function()
+		if deeds.index then fn(deeds.index) end
+		Quests.Fill()
+	end)
+	Look.Size(b, SHEET / 3 - 2, 22)
+	b:SetPoint("LEFT", deeds, "LEFT", (i - 1) * SHEET / 3 + 1, 0)
+	return b
+end
+Quests.abandon = Deed(1, ABANDON_QUEST_ABBREV, Abandon)
+Quests.share = Deed(2, SHARE_QUEST_ABBREV, Share)
+Quests.track = Deed(3, TRACK_QUEST_ABBREV, Track)
 
 local shown                                  -- the page last filled, so another starts at its top
 function Quests.Fill()
@@ -474,17 +554,18 @@ function Quests.Fill()
 	stale = false
 	local room = math.max(40, Window.frame:GetHeight() - Window.TOP - Window.BOTTOM - TOP - 11)
 	list:SetHeight(room)
-	page:SetHeight(room - 24)
+	page:SetHeight(room - 24 - FOOT)
 	local all, quest, quests = Read()
 	lines = Found(all, (find:GetText() or ""):lower())
 	if not quest then open = nil end
 	for _, part in ipairs({ list, find, tally }) do Look.Show(part, not quest) end
-	for _, part in ipairs({ page, back, track }) do Look.Show(part, quest) end
+	for _, part in ipairs({ page, back, deeds }) do Look.Show(part, quest) end
 	if quest then
 		list.bar:Hide()
-		track.index = quest.index
-		track:SetChecked(quest.watched and true or false)
-		Paper(room + 5)
+		deeds.index = quest.index
+		Quests.track:SetText(TrackText(quest.watched))
+		if CanShare(quest.index) then Quests.share:Enable() else Quests.share:Disable() end
+		Paper(room + 5 - FOOT)
 		FillPage(quest)
 		if shown ~= quest.key then page.bar:SetValue(0) end
 	else
@@ -518,5 +599,7 @@ events:RegisterEvent("QUEST_LOG_UPDATE")
 events:RegisterEvent("QUEST_ITEM_UPDATE")
 events:RegisterEvent("QUEST_WATCH_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
+events:RegisterEvent("PARTY_MEMBERS_CHANGED")      -- (with nobody to share with, it can't be)
+events:RegisterEvent("RAID_ROSTER_UPDATE")
 events:SetScript("OnEvent", Stale)
 Window.OnOpened(Quests.Fill)

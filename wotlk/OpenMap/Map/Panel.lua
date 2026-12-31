@@ -75,8 +75,7 @@ local function Rows(tab)
 	if tab == "show" then
 		local rows = {
 			{ L["Places"] },
-			Switch(L["Dungeons and raids"], "dungeons", ns.Points.DUNGEON),
-			Switch(L["Bosses on dungeon maps"], "bosses", { texture = "Interface\\LFGFrame\\UI-LFG-ICON-HEROIC", coord = { 0, 0.625, 0, 0.625 } }),
+			Switch(L["Dungeon's map when inside"], "dungeonMap", ns.Points.DUNGEON),
 			Switch(L["Boats"], "boats", ns.Points.BOAT),
 			Switch(L["Zeppelins"], "zeppelins", ns.Points.ZEPPELIN),
 			Switch(L["Flight masters"], "flightMasters", ns.Points.FLIGHT),
@@ -87,18 +86,19 @@ local function Rows(tab)
 			Switch(L["Quest log beside the map"], "questLog", Icon("INV_Misc_Book_08")),
 		}
 		if ns.Questie.IsHere() or ns.Questie.IsLoaded() then
-			rows[#rows + 1] = Switch(L["Questie icons"], "questie", { texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
+			rows[#rows + 1] = Switch(L["Questie's quests"], "questie", { texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
 		end
 		return rows
 	elseif tab == "people" then
-		if not ns.Townsfolk.IsHere() then return { { L["These come from Questie: install it to see them."] } } end
-		local rows = { { L["Services"] } }
+		local rows, all = {}, ns.Townsfolk.IsHere()
+		if all then rows[1] = { L["Services"] } end
 		for _, kind in ipairs(ns.Townsfolk.KINDS) do
-			if kind.key == "alchemy" then rows[#rows + 1] = { L["Profession trainers"] } end
+			if all and kind.key == "alchemy" then rows[#rows + 1] = { L["Profession trainers"] } end
 			if kind.key == "spirit" then rows[#rows + 1] = { L["Out in the world"] } end
-			if kind.key == "class" then rows[#rows + 1] = { L["Trainers"] } end
-			rows[#rows + 1] = Switch(kind.name, kind.set.key, kind.look)
+			if all and kind.key == "class" then rows[#rows + 1] = { L["Trainers"] } end
+			if all or kind.own then rows[#rows + 1] = Switch(kind.name, kind.set.key, kind.look) end
 		end
+		if not all then rows[#rows + 1] = { L["The rest come from Questie: install it to see them."] } end
 		return rows
 	elseif tab == "look" then
 		return {

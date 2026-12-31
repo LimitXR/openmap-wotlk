@@ -241,6 +241,12 @@ function CollapseQuestHeader(i) Log()[i].collapsed = true; T.Fire("QUEST_LOG_UPD
 T.entry = 0
 function GetQuestLogSelection() return T.entry end
 function SelectQuestLogEntry(i) T.entry = i end
+T.shared, T.abandoning = {}, nil
+function GetQuestLogPushable() return Log()[T.entry] and Log()[T.entry].pushable and 1 or nil end
+function QuestLogPushQuest() T.shared[#T.shared + 1] = Log()[T.entry].id end
+function SetAbandonQuest() T.abandoning = Log()[T.entry] end
+function GetAbandonQuestName() return T.abandoning and T.abandoning[1] end
+function GetAbandonQuestItems() return T.abandoning and T.abandoning.items end
 local function Picked() return Log()[T.entry] or {} end
 function GetQuestLogQuestText() return Picked().story, Picked().asked end
 function GetQuestLogRewardMoney() return Picked().money or 0 end
@@ -252,6 +258,7 @@ function GetQuestLogRewardInfo(i) return unpack(Picked().given[i]) end
 function GetQuestLogItemLink(kind, i) return kind .. ":" .. i end
 function GetCoinTextureString(v) return ("%dg %ds %dc"):format(v / 10000, v / 100 % 100, v % 100) end
 BACK, FAILED, TRACK_QUEST_ABBREV, QUEST_DESCRIPTION, QUEST_REWARDS, LEVEL, DAILY = "Back", "Failed", "Track", "Description", "Rewards", "Level", "Daily"
+ABANDON_QUEST_ABBREV, SHARE_QUEST_ABBREV = "Abandon", "Share"
 REWARD_CHOICES, REWARD_ITEMS = "You will be able to choose one of these rewards:", "You will also receive:"
 REWARD_ITEMS_ONLY, EXPERIENCE_COLON = "You will receive:", "Experience:"
 function IsQuestWatched(i) return T.watched[Log()[i].id] end
@@ -404,6 +411,7 @@ function GetAddOnMetadata(which, field)
 end
 function UpdateAddOnMemoryUsage() end
 function GetAddOnMemoryUsage() return 2048 end
+function StaticPopup_Hide() end
 function StaticPopup_Show(which, text) T.popups[#T.popups + 1] = { which, text } end
 
 --------------------------------------------------------------------------------

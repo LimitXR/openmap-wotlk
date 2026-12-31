@@ -14,12 +14,14 @@ One seamless map of Azeroth for the 3.3.5a client (build 12340), a backport of
 - Boats and zeppelins with where they go (click one to see its other end), your faction's flight masters, and the ways into
   dungeons and raids, Northrend's too, once you're zoomed in on a zone.
 - The maps of dungeons and raids: click a way in, or search for one, for its floors and bosses. Inside, the map key opens
-  that map with you and your group on it. For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
-- With Questie (Questie-335): vendors, innkeepers, mailboxes, trainers by profession, rare mobs and more, each its own
-  option in the menu, off to begin with.
+  that map with you and your group on it, or the world map if you'd rather (an option in the menu). For you to show in the older ones the client needs their maps too (`patch-enUS-M.MPQ`).
+- Spirit healers, and, with Questie (Questie-335), vendors, innkeepers, mailboxes, trainers by profession, rare mobs and more,
+  each its own option in the menu, off to begin with.
 - Your quest log beside the map, each quest with its goals: search it, tick a quest to track it, and set its letters' size in
-  the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are.
-- Questie's icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too.
+  the menu. Click one to read it, with its rewards, and, with Questie, to go to where its goals are; there, or with a
+  right click on the list, you can share, track or abandon it.
+- Questie's quest icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too. The other
+  things it can mark are OpenMap's own icons here, so nothing shows twice.
 - The OpenMap tab on the map's edge opens the menu, as in the original: what the map shows, its look, sizes and zoom.
   A star on any of it puts a tab of its own on the map.
 - Resizable or full screen; it remembers its place for each character.

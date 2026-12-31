@@ -621,7 +621,7 @@ class PanelTest(wow.Game):
 
     def test_its_tabs_have_upstreams_rows(self):
         self.begin()
-        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog", "dungeons", "bosses", "boats", "zeppelins", "flightMasters"})
+        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog", "dungeonMap", "boats", "zeppelins", "flightMasters"})
         self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain", "placeNames"}, set(self.rows("look")))
         self.assertTrue(self.P.sliders.shown)
         self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))
@@ -754,6 +754,59 @@ class QuestList(wow.Game):
         self.assertEqual(dict(self.T.watched), {33: 1})
         self.script(quests.back, "OnClick")
         self.assertEqual((quests.page.shown, quests.list.shown, len(self.shown())), (False, True, 6))
+
+    def test_a_quest_is_shared_tracked_or_abandoned_on_its_page(self):
+        self.start(self.LOG + " T.quests[2].pushable = true; T.entry = 5")
+        self.open()
+        quests = self.ns.Quests
+        self.script(quests.rows[2], "OnClick", "LeftButton")
+        self.assertFalse(quests.share.enabled)                      # (there's nobody to share it with)
+        self.do("T.units.party1 = { name = 'Bo', class = 'MAGE' }; T.Fire('PARTY_MEMBERS_CHANGED')")
+        self.tick()
+        self.assertTrue(quests.share.enabled)
+        quests.share.Click(quests.share)
+        self.assertEqual(list(self.T.shared.values()), [33])
+        quests.abandon.Click(quests.abandon)
+        self.assertEqual([list(p.values()) for p in self.T.popups.values()], [["ABANDON_QUEST", "Wolves Across the Border"]])
+        quests.track.Click(quests.track)
+        self.assertEqual((dict(self.T.watched), quests.track.text_), ({33: 1}, "Untrack"))
+        self.assertEqual(self.T.entry, 5)
+
+    def test_a_right_click_on_the_list_offers_the_same(self):
+        self.start(self.LOG)
+        self.open()
+        quests = self.ns.Quests
+        self.script(quests.rows[1], "OnClick", "RightButton")       # (a zone has none)
+        self.assertFalse(quests.menu.shown)
+        self.script(quests.rows[2], "OnClick", "RightButton")
+        rows = [r for r in quests.menu.rows.values() if r.shown]
+        self.assertEqual([r.text.text_ for r in rows], ["Share", "Track", "Abandon"])
+        self.script(rows[0], "OnClick")
+        self.assertEqual((len(self.T.shared), quests.menu.shown), (0, True))
+        self.script(rows[1], "OnClick")
+        self.assertEqual((dict(self.T.watched), quests.menu.shown, quests.away.shown), ({33: 1}, False, False))
+        self.script(quests.rows[2], "OnClick", "RightButton")
+        self.script(rows[2], "OnClick")
+        self.assertEqual(self.T.popups[1][1], "ABANDON_QUEST")
+        self.script(quests.rows[2], "OnClick", "RightButton")
+        self.script(quests.away, "OnClick")                         # (a click anywhere else)
+        self.assertFalse(quests.menu.shown)
+        self.assertTrue(quests.list.shown)
+
+    def test_a_pages_bar_is_there_only_with_more_to_read(self):
+        self.start(self.LOG)
+        self.open()
+        quests = self.ns.Quests
+        self.script(quests.rows[2], "OnClick", "LeftButton")
+        wide = quests.texts[1].w
+        self.assertFalse(quests.page.bar.shown)
+        self.do("T.quests[2].story = string.rep('wolves ', 900)")
+        self.script(quests.back, "OnClick")
+        self.script(quests.rows[5], "OnClick", "LeftButton")
+        self.script(quests.back, "OnClick")
+        self.script(quests.rows[2], "OnClick", "LeftButton")
+        self.assertTrue(quests.page.bar.shown)
+        self.assertEqual(quests.texts[1].w, wide)
 
     def test_a_page_goes_with_its_quest(self):
         self.start(self.LOG)
@@ -912,9 +965,9 @@ class QuestieIcons(wow.Game):
         self.tick(0.1)
         self.assertGreater(self.pin().level, max(t.parent.level for t in self.textures("\\Media\\")))
 
-    def test_a_dungeons_icon_is_its_part_of_the_sheet(self):
-        self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "manual", Id = 5, TexCoords = {} }); T.a.texture:SetTexCoord(0.9, 0.95, 0.04, 0.06)')
-        self.assertEqual(list(self.pin().texture.coord.values()), [0.9, 0.95, 0.04, 0.06])
+    def test_only_its_quests_are_shown(self):
+        self.begin('T.Icon(1429, 0.4, 0.6, { Type = "manual", Id = 5, TexCoords = {} })')
+        self.assertEqual([p for p in self.ns.Questie.pins.values() if p.shown], [])
 
     def test_the_mark_of_a_quest_a_thing_starts(self):
         self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "available" }); local b = T.a:CreateTexture(); b:SetTexture("quest"); T.a.texture.questBadge = b')

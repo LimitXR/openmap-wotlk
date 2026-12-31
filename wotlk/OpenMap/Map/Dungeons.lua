@@ -9,6 +9,7 @@ local DungeonMap = {}
 ns.DungeonMap = DungeonMap
 
 local Window, Look = ns.Window, ns.Look
+local OUTSIDE = 6                            -- times the whole map its way in is shown at
 local WIDTH, HEIGHT = 1002, 668              -- of a map's picture, in 12 pieces of 256
 local CARD, PAD = 214, 14                    -- px: the card at its left, and the room inside it
 local CLOSEST = 4                            -- times the whole picture
@@ -261,7 +262,7 @@ end
 
 local function PutPins()
 	local n = 0
-	if shown and ns.Get("bosses") then
+	if shown then
 		for i, boss in ipairs(ns.Dungeons[shown].bosses) do
 			if boss[2] == floor then
 				n = n + 1
@@ -430,17 +431,26 @@ end
 
 Window.OnGoing(DungeonMap.Close)
 Window.OnClosed(DungeonMap.Close)
-Window.OnOpened(function()
+-- inside one the map opens on its own, or, as they've set it, on the world at its way in
+local function Inside()
 	local id = DungeonMap.Here()
-	if id then DungeonMap.Open(id) end
-end)
+	if not id then return end
+	if ns.Get("dungeonMap") then return DungeonMap.Open(id) end
+	DungeonMap.Close()
+	for _, at in ipairs(ns.Entrances) do
+		for _, there in ipairs(at[3]) do
+			if there == id then return Window.CenterOn(at[1], at[2], Window.view:MinScale() * OUTSIDE) end
+		end
+	end
+end
+Window.OnOpened(Inside)
+ns.OnSetting("dungeonMap", function() if Window.IsOpen() then Inside() end end)
 Window.OnChanged(function()
 	if not shown then return end
 	Fit()
 	FillCard()
 	Draw()
 end)
-ns.OnSetting("bosses", function() if shown then PutPins() end end)
 ns.OnSetting("iconSize", function() if shown then Draw() end end)
 ns.OnSetting("arrowSize", function() if shown then Draw() end end)
 

@@ -11,7 +11,7 @@ ns.Points = Points
 local Window, Look = ns.Window, ns.Look
 local FADE = 0.3                             -- times the whole map a set takes to come in
 local MOST = 500                             -- of the low sets' icons at once
-local STACKED = 0.95                         -- icons of a stacking set nearer than this much of one are drawn as one
+local STACKED = 0.95                         -- icons of a stacking set nearer than this much of one are drawn as one (or its own `stack`)
 local ZONE = 4.2                            -- times it the places show from: a zone fills the map (as for Questie's icons)
 local GOES = 6                               -- times the whole map the other end of a crossing is shown at
 
@@ -23,8 +23,8 @@ Points.layer = layer
 local sets, pins = {}, {}
 Points.sets, Points.pins = sets, pins
 
--- a set: { key = its setting, from = times the whole map it shows from, size = px, marks = { { x =, y =, look = } },
--- Tip = fn(pin), Click = fn(pin), stack =, levels = fn(marks) -> text under it }. A pin's marks: those drawn as one.
+-- a set: { key = its setting (always = it has none), from = times the whole map it shows from, size = px, marks = { { x =, y =, look = } },
+-- Tip = fn(pin), Click = fn(pin), stack = true or how near, small = sized as Questie's }. A pin's marks: those drawn as one.
 -- low: under all there are yet
 function Points.Add(set, low)
 	set.marks, set.low = set.marks or {}, low
@@ -78,7 +78,8 @@ local function Paint(pin, look)
 	pin.look = look
 	for _, tex in ipairs({ pin.icon, pin.lit }) do
 		tex:SetTexture(look.texture)
-		if look.coord then tex:SetTexCoord(unpack(look.coord)) else tex:SetTexCoord(0, 1, 0, 1) end
+		if look.coord then tex:SetTexCoord(unpack(look.coord))
+		elseif look.square then tex:SetTexCoord(0.06, 0.94, 0.06, 0.94) else tex:SetTexCoord(0, 1, 0, 1) end
 	end
 end
 
@@ -123,9 +124,10 @@ local function Draw()
 	local times = view.scale / view:MinScale()
 	local level, scale = layer:GetFrameLevel(), ns.Get("iconSize")      -- (it's raised with the window)
 	for _, set in ipairs(sets) do
-		local alpha = ns.Get(set.key) and math.min(1, (times - set.from) / FADE) or 0
+		local alpha = (set.always or ns.Get(set.key)) and math.min(1, (times - set.from) / FADE) or 0
 		if alpha > 0 then
-			local size, first = set.size * scale, n + 1
+			local size, first = set.size * scale * (set.small and ns.Questie.Grown(times) or 1), n + 1
+			local near = set.stack and (size * (set.stack == true and STACKED or set.stack)) ^ 2
 			if set.spread then Spread(set, view.scale, size) end
 			for _, mark in ipairs(set.marks) do
 				if set.low and n >= MOST then break end      -- (the places always have room)
@@ -135,7 +137,7 @@ local function Draw()
 					local under
 					if set.stack then
 						for i = first, n do
-							if (pins[i].px - x) ^ 2 + (pins[i].py - y) ^ 2 < (size * STACKED) ^ 2 then under = pins[i] break end
+							if (pins[i].px - x) ^ 2 + (pins[i].py - y) ^ 2 < near then under = pins[i] break end
 						end
 					end
 					if under then
@@ -172,49 +174,13 @@ ns.OnSetting("iconSize", Window.Redraw)
 --------------------------------------------------------------------------------
 -- where one icon stands for several: a list to pick from
 --------------------------------------------------------------------------------
-local chooser = CreateFrame("Frame", nil, Window.area)
+local chooser = Look.Menu(Window.area)
 chooser:SetFrameLevel(ns.Layers.top + 20)
-chooser:EnableMouse(true)
-chooser:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-chooser:Hide()
-chooser.rows = {}
 Points.chooser = chooser
 
-local function Row(i)
-	local row = CreateFrame("Button", nil, chooser)
-	row:SetHeight(20)
-	row:SetPoint("TOPLEFT", chooser, "TOPLEFT", 6, -6 - (i - 1) * 20)
-	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	row.text = Look.Text(row, "GameFontNormal")
-	row.text:SetPoint("LEFT", row, "LEFT", 5, 0)
-	row.more = Look.Text(row, "GameFontHighlightSmall")
-	row.more:SetPoint("RIGHT", row, "RIGHT", -5, 0)
-	row:SetScript("OnClick", function()
-		chooser:Hide()
-		row.go()
-	end)
-	chooser.rows[i] = row
-	return row
-end
-
--- items: { text, what's at its right, fn() }
+-- items: Look.Menu's
 function Points.Choose(pin, items)
-	local wide = 0
-	for i, item in ipairs(items) do
-		local row = chooser.rows[i] or Row(i)
-		row.text:SetText(item[1])
-		row.more:SetText(item[2] or "")
-		row.go = item[3]
-		wide = math.max(wide, row.text:GetStringWidth() + row.more:GetStringWidth() + 34)
-		row:Show()
-	end
-	for i, row in ipairs(chooser.rows) do
-		row:SetWidth(wide)
-		if i > #items then row:Hide() end
-	end
-	local w, h = wide + 12, #items * 20 + 12
-	Look.Size(chooser, w, h)
+	local w, h = chooser:Fill(items)
 	chooser:ClearAllPoints()
 	-- (kept on the map)
 	chooser:SetPoint("TOPLEFT", Window.area, "TOPLEFT", math.max(4, math.min(Window.view.w - w - 4, pin.px + 8)),
@@ -282,10 +248,9 @@ end
 --------------------------------------------------------------------------------
 -- flight masters: your faction's
 --------------------------------------------------------------------------------
--- (the later clients' boot: this one's, on its flight map, is 16 px across)
-local FLIGHT = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Flight" }
+local FLIGHT = { texture = "Interface\\Minimap\\Tracking\\FlightMaster" }
 Points.FLIGHT = FLIGHT
-local flights = { key = "flightMasters", from = ZONE, size = 22, stack = true, marks = {} }
+local flights = { key = "flightMasters", from = ZONE, size = ns.Questie.SIZE, small = true, stack = true, marks = {} }
 function flights.Tip(pin)
 	local names = {}
 	for i, mark in ipairs(pin.marks) do names[i] = mark.name end
@@ -305,18 +270,13 @@ end)
 --------------------------------------------------------------------------------
 -- dungeons and raids: click for its map
 --------------------------------------------------------------------------------
--- this client has no such marks for a map: the group finder's, or Blizzard's later ones as DragonUI shows them on its
--- map (read from its own file, so both maps mark them alike)
-local DUNGEON = { texture = "Interface\\LFGFrame\\LFGIcon-Dungeon" }
-local RAID = { texture = "Interface\\LFGFrame\\LFGIcon-Raid" }
-if IsAddOnLoaded("DragonUI") then
-	local sheet = "Interface\\AddOns\\DragonUI\\Textures\\WorldMap\\mappins"
-	DUNGEON = { texture = sheet, coord = { 0, 50 / 256, 0, 50 / 128 } }
-	RAID = { texture = sheet, coord = { 64 / 256, 114 / 256, 0, 50 / 128 } }
-end
+-- Blizzard's later whirls, as DragonUI's map has them: this client has no such marks. (50 px across in the middle of 64)
+local WHIRL = { 7 / 64, 57 / 64, 7 / 64, 57 / 64 }
+local DUNGEON = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Dungeon", coord = WHIRL }
+local RAID = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Raid", coord = WHIRL }
 Points.DUNGEON, Points.RAID = DUNGEON, RAID
 
-local ways = { key = "dungeons", from = ZONE, size = 28, spread = true, marks = {} }
+local ways = { key = "dungeons", always = true, from = ZONE, size = 26, spread = true, marks = {} }
 function ways.Tip(pin)
 	local id = pin.marks[1].id
 	local lines = ns.DungeonMap.Parts(id)

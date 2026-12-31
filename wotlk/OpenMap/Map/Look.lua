@@ -273,6 +273,55 @@ end
 
 -- a list that scrolls, with a bar while there's more than fits: list.body holds what's in it; list:Fit(its height)
 Look.ARROW = 14                                  -- the room of each of its arrows
+-- a list to pick from: Fill({ { text, what's at its right, fn() (nil: it can't be picked) }, ... }) gives its size, and
+-- whoever has it places and shows it
+function Look.Menu(parent)
+	local menu = CreateFrame("Frame", nil, parent)
+	menu:EnableMouse(true)
+	menu:SetBackdrop({ bgFile = WHITE,
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	menu:SetBackdropColor(0.05, 0.043, 0.037, 0.97)
+	menu:SetBackdropBorderColor(0.72, 0.5, 0.32, 1)
+	menu:Hide()
+	menu.rows = {}
+	local function Row(i)
+		local row = CreateFrame("Button", nil, menu)
+		row:SetHeight(20)
+		row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -6 - (i - 1) * 20)
+		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		row.text = Look.Text(row, "GameFontNormal")
+		row.text:SetPoint("LEFT", row, "LEFT", 5, 0)
+		row.more = Look.Text(row, "GameFontHighlightSmall")
+		row.more:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+		row:SetScript("OnClick", function()
+			if not row.go then return end
+			menu:Hide()
+			row.go()
+		end)
+		menu.rows[i] = row
+		return row
+	end
+	function menu:Fill(items)
+		local wide = 0
+		for i, item in ipairs(items) do
+			local row = self.rows[i] or Row(i)
+			row.text:SetText(item[1])
+			row.more:SetText(item[2] or "")
+			row.go = item[3]
+			if item[3] then row.text:SetTextColor(1, 0.82, 0) else row.text:SetTextColor(0.5, 0.5, 0.5) end
+			wide = math.max(wide, row.text:GetStringWidth() + row.more:GetStringWidth() + 34)
+			row:Show()
+		end
+		for i, row in ipairs(self.rows) do
+			row:SetWidth(wide)
+			if i > #items then row:Hide() end
+		end
+		Look.Size(self, wide + 12, #items * 20 + 12)
+		return wide + 12, #items * 20 + 12
+	end
+	return menu
+end
+
 function Look.Scroll(parent, w, h)
 	local f = CreateFrame("ScrollFrame", nil, parent)
 	Look.Size(f, w, h)
@@ -292,8 +341,10 @@ function Look.Scroll(parent, w, h)
 	local thumb = bar:GetThumbTexture()
 	thumb:SetWidth(6)
 	thumb:SetVertexColor(0.50, 0.32, 0.20)
+	bar.arrows = {}
 	for i, way in ipairs({ "Up", "Down" }) do
 		local b = CreateFrame("Button", nil, bar)
+		bar.arrows[i] = b
 		Look.Size(b, 12)
 		b:SetPoint(i == 1 and "BOTTOM" or "TOP", bar, i == 1 and "TOP" or "BOTTOM", 0, i == 1 and 1 or -1)
 		local tex = Piece(b, "ARTWORK", "Interface\\Buttons\\Arrow-" .. way .. "-Up")
