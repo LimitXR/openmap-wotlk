@@ -18,7 +18,8 @@ and `bake.py` write the images.
   Gilneas, which this client's world hasn't got.
 - `Outland/`: Outland, by `outland.py`, in folders as those above. `Lands/`: the game's map of it, whose lettered name is covered
   with a piece of the same map's void, as the addon letters it itself. `Far/`, `Tiles/`: its zones' maps joined where the
-  client has them, on that map's void. `Shore/`: that void and the painted cliffs, for over the terrain's black one. `Cities/`,
+  client has them and cut along the edge of the land in the game's own pictures (`textures\Minimap`), on that map's void. Where a
+  zone's map stops short of that edge, the tone of the land next to it goes on. `Shore/`: that void alone, for over the terrain's black one. `Cities/`,
   `Plain/`: Shattrath's map, cut down to the city. `Fog/`, `Bare/`: as below.
 - `Names/`: the names of the continents, Outland and the seas, lettered by `names.py` with the client's own font (`Fonts/FRIZQT__.TTF`),
   in English and Spanish.
