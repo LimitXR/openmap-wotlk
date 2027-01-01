@@ -61,6 +61,11 @@ local function Pill(label)
 		self:SetText(text)
 		pill:SetWidth(math.floor(self:GetStringWidth() + NUMBERS + 28))
 	end
+	function fs:At(text)
+		if text == self.at.said then return end
+		self.at.said = text
+		self.at:SetText(text)
+	end
 	fs:Label(label)
 	fs.pill = pill
 	return fs
@@ -208,10 +213,10 @@ Window.OnTick(function(dt)
 	if not coords then return end
 	local px, py = ns.Units.PlayerPlace()
 	local home = px and ns.Geometry.ZoneAt(px, py)
-	Info.player.at:SetText(Coord(ns.Geometry.ToZone(home, px, py)))
+	Info.player:At(Coord(ns.Geometry.ToZone(home, px, py)))
 	Look.Show(Info.cursor.pill, zone)
 	if zone then
 		Info.cursor:Label(ns.Geometry.Name(zone))
-		Info.cursor.at:SetText(Coord(ns.Geometry.ToZone(zone, x, y)))
+		Info.cursor:At(Coord(ns.Geometry.ToZone(zone, x, y)))
 	end
 end)

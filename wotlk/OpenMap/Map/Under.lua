@@ -107,13 +107,14 @@ local function Place(view, sheet, n, c, alpha, x0, y0, x1, y1)
 			local at = (i - 1) * 100 + j - 1
 			if l < x1 and r > x0 and t < y1 and b > y0 and not (c[9] and c[9][at]) then
 				local key = n * 10000 + at
-				local tex = sheet:Get(key, CAVES .. c[2] .. "_" .. (i - 1) .. "_" .. (j - 1), 2)
+				local tex = sheet.all[key]
+				if tex == nil then tex = sheet:Get(key, CAVES .. c[2] .. "_" .. (i - 1) .. "_" .. (j - 1), 2) end
 				if tex then
 					if tex.cut ~= key then
 						tex.cut = key
 						tex:SetTexCoord(1 / u[3], (u[2] + 1) / u[3], 1 / v[3], (v[2] + 1) / v[3])
 					end
-					tex:SetAlpha(alpha)
+					sheet:Alpha(tex, alpha)
 					sheet:Place(tex, view, l, t, r, b)
 				end
 			end
@@ -138,9 +139,12 @@ function Under.Draw(view, sheet, x0, y0, x1, y1)
 	end
 	local dark = focus > 0.01 and sheet:Get("dark", "Interface\\Buttons\\WHITE8X8", 0)
 	if dark then
-		dark:SetDrawLayer("BACKGROUND")
-		dark:SetVertexColor(DARK[1], DARK[2], DARK[3])
-		dark:SetAlpha(DIM * focus)
+		if dark.cut ~= "dark" then
+			dark.cut = "dark"
+			dark:SetDrawLayer("BACKGROUND")
+			dark:SetVertexColor(DARK[1], DARK[2], DARK[3])
+		end
+		sheet:Alpha(dark, DIM * focus)
 		sheet:Place(dark, view, x0, y0, x1, y1)
 	end
 end

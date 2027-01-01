@@ -85,11 +85,9 @@ local function Members()
 	return out
 end
 
--- the instance the player is in, by Dungeons.lua's number, or nil: by its map, where the client has one, else by name
-function Position.Dungeon()
-	local inside, kind = IsInInstance()
-	if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
-	local file, name, any = Position.Home(), GetInstanceInfo(), nil
+local inst = {}              -- the last one looked up
+local function Instance(file, name, kind)
+	local any
 	for id, d in pairs(ns.Dungeons) do
 		if file and d.file == file then
 			-- (the Argent Coliseum's map is a dungeon's and a raid's)
@@ -101,6 +99,18 @@ function Position.Dungeon()
 	for id, d in pairs(ns.Dungeons) do
 		if name and (d.name == name or (GetLFGDungeonInfo(d.parts[1][1])) == name) then return id end
 	end
+end
+
+-- the instance the player is in, by Dungeons.lua's number, or nil: by its map, where the client has one, else by name
+function Position.Dungeon()
+	local inside, kind = IsInInstance()
+	if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
+	local file, name = Position.Home(), (GetInstanceInfo())
+	-- (asked in every frame while its map is open)
+	if inst.file == file and inst.name == name and inst.kind == kind then return inst.id end
+	inst.file, inst.name, inst.kind = file, name, kind
+	inst.id = Instance(file, name, kind)
+	return inst.id
 end
 
 -- inside a dungeon or raid the client has a map of: the floor the player is on (its picture's number) and where on it
@@ -131,24 +141,48 @@ function Position.Step()
 	if x and (x ~= 0 or y ~= 0) then return x, y end
 end
 
+local on, lost = {}, {}      -- unit -> the continent it was last found on; and looks to leave it out of, found on none (in an instance)
+local LEAVE = 4
+function Position.Anew() on, lost = {}, {} end
+
+-- looks for units on a continent; those not there stay in the list
+local function LookOn(c, units, found)
+	SetMapZoom(c)
+	for i = #units, 1, -1 do
+		local unit = units[i]
+		local x, y = Look(unit)
+		if x then
+			found[unit], on[unit] = { x, y }, c
+			table.remove(units, i)
+		end
+	end
+end
+
 -- the group's places on the map: { unit = { x, y } }, and the units it has. far: also those who aren't on the
 -- selected map, which takes selecting others
 function Position.Group(far)
 	local found, units, missing = {}, Members(), {}
 	for _, unit in ipairs(units) do
 		local x, y = Look(unit)
-		if x then found[unit] = { x, y } else missing[#missing + 1] = unit end
+		if x then
+			found[unit] = { x, y }
+		elseif far and (lost[unit] or 0) > 0 then
+			lost[unit] = lost[unit] - 1
+		else
+			missing[#missing + 1] = unit
+		end
 	end
 	if far and #missing > 0 and Position.CanSelect() then
+		-- (each map selected makes the whole interface look at it: where they were the last time first, and no more than it takes)
 		Kept(function()
+			local first = {}
+			for _, unit in ipairs(missing) do if on[unit] then first[on[unit]] = true end end
+			for c in pairs(first) do LookOn(c, missing, found) end
 			for _, c in ipairs(CONTINENTS) do
-				SetMapZoom(c)
-				for _, unit in ipairs(missing) do
-					local x, y = Look(unit)
-					if x then found[unit] = { x, y } end
-				end
+				if #missing > 0 and not first[c] then LookOn(c, missing, found) end
 			end
 		end)
+		for _, unit in ipairs(missing) do lost[unit], on[unit] = LEAVE, nil end
 	end
 	return found, units
 end
@@ -170,11 +204,16 @@ function Position.Corpse()
 	return x, y
 end
 
--- fn(name) with each zone's map selected in turn, a couple a frame, learning their names; then done()
-function Position.Scan(fn, done)
-	local list = {}
+-- fn(name) with each zone's map selected in turn, a couple a frame, learning their names; then done().
+-- known(name): one whose name is known already has nothing more to tell, so it isn't selected
+function Position.Scan(fn, done, known)
+	local list, files = {}, {}
+	for file, text in pairs(ns.names) do files[text] = files[text] == nil and file or false end      -- (false: of more than one)
 	for _, c in ipairs(CONTINENTS) do
-		for z, text in ipairs({ GetMapZones(c) }) do list[#list + 1] = { c, z, text } end
+		for z, text in ipairs({ GetMapZones(c) }) do
+			local file = files[text]
+			if known and file and known(file) then index[file] = { c, z } else list[#list + 1] = { c, z, text } end
+		end
 	end
 	ns.Slice(list, 2, function(items)
 		Kept(function()

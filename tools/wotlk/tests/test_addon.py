@@ -173,6 +173,14 @@ class Position(wow.Game):
         self.near(list(found["raid30"].values()), self.zone("Kalimdor", 0.33, 0.5))
         self.assertEqual(self.T.SelectedFile(), "Elwynn")
 
+    def test_a_far_group_is_looked_for_where_it_was(self):
+        self.start(self.GROUP)
+        self.ns.Position.Group(True)
+        before = self.T.selects
+        found, _ = self.ns.Position.Group(True)
+        self.assertEqual(set(found), {"raid%d" % i for i in range(1, 38)})
+        self.assertLessEqual(self.T.selects - before, 3)            # (two continents, and the map put back)
+
     def test_scan(self):
         self.start()
         seen = []
@@ -248,6 +256,27 @@ class Exploring(wow.Game):
         self.W.Close()
         before = self.T.selects
         self.open()
+        self.assertEqual(self.T.selects, before)
+
+    def test_a_quests_progress_selects_no_map(self):
+        self.start("ERR_ZONE_EXPLORED = 'Discovered: %s'; ERR_ZONE_EXPLORED_XP = 'Discovered %s: %d experience gained'")
+        self.open()
+        for text, more in (("Wolf Meat: 3/8", 0), ("Discovered: Goldshire", 1), ("Discovered Goldshire: 80 experience gained", 1)):
+            before = self.T.selects
+            self.T.Fire("UI_INFO_MESSAGE", text)
+            self.tick(1)
+            self.assertEqual(self.T.selects, before + more, text)
+
+    def test_a_zone_all_explored_isnt_read_again(self):
+        self.start()
+        self.do("T.explored.Elwynn = { %s }" % ", ".join("{ %s }" % k.replace(":", ",") for k in self.pieces("Elwynn")))
+        self.open()
+        self.tick(1)
+        self.assertTrue(self.ns.Explored.All("Elwynn"))
+        self.assertFalse(self.ns.Explored.All("Westfall"))
+        before = self.T.selects
+        self.T.Fire("ZONE_CHANGED")
+        self.tick(1)
         self.assertEqual(self.T.selects, before)
 
     def test_found_while_blizzards_map_shows_another_zone(self):
@@ -640,6 +669,9 @@ class PanelTest(wow.Game):
         self.script(next(b for b in self.P.tabs.values() if b.key == tab), "OnClick")
         return {b.row.id: b for b in self.P.boxes.values() if b.shown}
 
+    def sliders(self):
+        return {s.key for s in self.P.sliderRows.values() if s.shown}
+
     def test_the_quests_name_says_whose_they_are(self):
         self.begin()
         def name():
@@ -655,14 +687,16 @@ class PanelTest(wow.Game):
         self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog", "questie", "dungeonMap", "boats", "zeppelins", "flightMasters"})
         self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain", "placeNames",
                               "style.forever", "style.dark", "fadeMoving"}, set(self.rows("look")))
-        self.assertTrue(self.P.sliders.shown)
+        self.assertEqual(self.sliders(), set())
+        self.assertEqual(self.rows("sizes"), {})
+        self.assertEqual(self.sliders(), {"closest", "iconSize", "scale", "arrowSize", "questText", "menuSize"})
         self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))
-        self.assertFalse(self.P.sliders.shown)
+        self.assertEqual(self.sliders(), set())
 
     def test_every_setting_is_in_it(self):
         self.begin()
         self.do('T.addons = { { name = "Questie-335", title = "Questie" } }')
-        ids = {i.split(".")[0] for tab in ("show", "look", "more") for i in self.rows(tab)} | {s.key for s in self.P.sliderRows.values()}
+        ids = {i.split(".")[0] for tab in ("show", "look", "sizes", "more") for i in self.rows(tab)} | {s.key for s in self.P.sliderRows.values()}
         settings = set(re.findall(r"^\t(\w+) = ", wow.read("Core", "Settings.lua").split("local DEFAULTS = {")[1].split("\n}")[0], re.M))
         self.assertEqual(ids, settings | {"mapAddon"})
 
@@ -680,7 +714,7 @@ class PanelTest(wow.Game):
 
     def test_sliders(self):
         self.begin()
-        self.rows("look")
+        self.rows("sizes")
         row = {s.key: s for s in self.P.sliderRows.values()}
         row["scale"].slider.SetValue(row["scale"].slider, 0.8001)
         self.assertEqual((self.ns.Get("scale"), self.W.frame.scale), (0.8, 0.8))
@@ -688,68 +722,106 @@ class PanelTest(wow.Game):
         self.script(self.P.defaults, "OnClick")
         self.assertEqual((self.ns.Get("scale"), row["scale"].slider.value), (1, 1))
 
-    def test_a_star_puts_a_tab_on_the_map(self):
+    def buttons(self):
+        return {b.entry.id: b for b in self.P.rail.buttons.values() if b.shown}
+
+    def test_three_buttons_over_the_maps_own_and_the_arrow_folds_them(self):
         self.begin()
-        ids = lambda: [b.entry.id for b in self.P.rail.favs.values() if b.shown]
-        self.assertEqual(ids(), ["find", "questLog"])
-        self.script(self.rows("look")["showCoords"].star, "OnClick")
-        self.assertEqual(ids(), ["find", "questLog", "showCoords"])
-        tab = list(self.P.rail.favs.values())[2]
-        self.script(tab, "OnClick", "LeftButton")
-        self.assertFalse(self.ns.Get("showCoords"))
-        self.T.shift = True
-        self.script(tab, "OnClick", "RightButton")
-        self.assertEqual(ids(), ["find", "questLog"])
+        self.assertEqual(list(self.buttons()), ["find", "questLog", "fadeMoving"])
         self.script(self.P.rail.arrow, "OnClick")
-        self.assertEqual(ids(), [])
-        kept = list(self.g.OpenMapDB.menu.favorites.values())
-        self.assertEqual(kept, ["find", "questLog"])
-
-    def test_every_pinned_setting_turns_on_and_off(self):
-        self.begin("T.addons = { { name = 'Questie-335', title = 'Questie' } }")
-        ids = [i for tab in ("show", "people", "look", "more") for i in self.rows(tab)]
-        self.assertGreater(len(ids), 15)
-        for i in ids:
-            self.g.OpenMapDB.menu.favorites = self.lua.table(i)
-            self.P.Refresh()
-            tab = next(b for b in self.P.rail.favs.values() if b.shown)
-            on = lambda: bool((tab.entry[2] or tab.entry.lit)())
-            first, seen = on(), []
-            for _ in range(4):
-                self.script(tab, "OnClick", "LeftButton")
-                self.assertEqual(bool(tab.glow.shown), on(), i)
-                seen.append(on())
-            self.assertEqual(seen, [not first, first] * 2, i)
-
-    def test_a_pinned_settings_tip_says_what_it_is_now(self):
-        self.begin()
-        self.g.OpenMapDB.menu.favorites = self.lua.table("showCoords")
-        self.P.Refresh()
-        tab = next(b for b in self.P.rail.favs.values() if b.shown)
-        tips = []
-        self.ns.Look.Tip = lambda owner, anchor, title, text, *more: tips.append(text)
-        self.script(tab, "OnEnter")
-        self.script(tab, "OnClick", "LeftButton")
-        self.assertEqual(tips, ["On: click to turn it off", "Off: click to turn it on"])
-
-    def test_the_tab_opens_it_and_it_stays_open_with_the_map(self):
-        self.begin()
+        self.assertEqual(self.buttons(), {})
         self.W.Close()
         self.W.Open()
+        self.assertEqual(self.buttons(), {})
+        self.assertTrue(self.P.rail.arrow.shown and self.P.rail.main.shown)
+        self.script(self.P.rail.arrow, "OnClick")
+        self.assertEqual(len(self.buttons()), 3)
+
+    def test_the_maps_buttons_turn_their_setting_on_and_off(self):
+        self.begin()
+        for key in ("questLog", "fadeMoving"):
+            first = self.ns.Get(key)
+            for want in (not first, first):
+                self.script(self.buttons()[key], "OnClick", "LeftButton")
+                self.assertEqual(self.ns.Get(key), want)
+                self.assertEqual(self.buttons()[key].state, "on" if want else "off")
+                self.assertIn("On: click to turn it off" if want else "Off: click to turn it on", list(self.T.tooltip.values()))
+            self.script(self.buttons()[key], "OnClick", "RightButton")
+            self.assertEqual(self.ns.Get(key), first)
+
+    def test_it_is_always_the_same_size(self):
+        self.begin("T.addons = { { name = 'Questie-335', title = 'Questie' } }")
+        size = self.P.menu.w, self.P.menu.h
+        for tab in ("show", "people", "look", "sizes", "more"):
+            self.rows(tab)
+            self.assertEqual((self.P.menu.w, self.P.menu.h), size)
+            self.assertTrue(self.P.scroll.bar.shown == (self.P.scroll.body.h > self.P.scroll.h + 1))
+        self.ns.Set("menuSize", 0.8)
+        self.assertEqual((self.P.menu.scale, self.P.menu.w), (0.8, size[0]))
+
+    def test_it_needs_no_map(self):
+        self.start()
+        self.P = self.ns.Panel
+        self.P.SetOpen(True)
+        for tab in ("show", "people", "look", "sizes", "more"):
+            for i in list(self.rows(tab)):
+                self.rows(tab)[i].Click(self.rows(tab)[i])
+        self.assertEqual(self.errors(), [])
+        self.assertFalse(self.W.IsOpen())
         self.assertTrue(self.P.menu.shown)
+        self.script(self.P.place, "OnClick")
+        self.open()
+        self.assertEqual(self.errors(), [])
+
+    def test_the_ways_to_it(self):
+        self.begin()
         self.script(self.P.rail.main, "OnClick", "LeftButton")
         self.assertFalse(self.P.menu.shown)
+        self.assertIsNone(self.P.rail.main.state)
+        self.script(self.P.rail.main, "OnClick", "LeftButton")
+        self.assertEqual((bool(self.P.menu.shown), self.P.rail.main.state), (True, "on"))
+        self.P.menu.Hide(self.P.menu)                               # (Escape)
+        self.assertIsNone(self.P.rail.main.state)
+        self.assertIn("OpenMapMenu", list(self.g.UISpecialFrames.values()))
         self.W.Close()
-        self.W.Open()
+        button = self.g.OpenMapMinimapButton
+        self.script(button, "OnClick", "LeftButton")
+        self.assertTrue(self.P.menu.shown)
+        self.script(button, "OnClick", "LeftButton")
         self.assertFalse(self.P.menu.shown)
+        page, = self.T.categories.values()
+        self.assertEqual(page.name, "OpenMap")
+        self.g.InterfaceOptionsFrame.shown = self.g.GameMenuFrame.shown = True
+        self.script(page.open, "OnClick")
+        self.assertTrue(self.P.menu.shown)
+        self.assertFalse(self.g.InterfaceOptionsFrame.shown or self.g.GameMenuFrame.shown)
+
+    def test_the_minimaps_button_goes_round_it_and_away(self):
+        self.start()
+        b = self.g.OpenMapMinimapButton
+        self.T.cursor[1], self.T.cursor[2] = 1500, 900              # (right over its middle)
+        self.script(b, "OnDragStart")
+        self.T.Tick()
+        self.script(b, "OnDragStop")
+        self.near(list(b.point.values())[3:], (0, 80))
+        self.do("function GetMinimapShape() return 'SQUARE' end")
+        self.T.cursor[1], self.T.cursor[2] = 1600, 850
+        self.script(b, "OnDragStart")
+        self.T.Tick()
+        self.near(list(b.point.values())[3:], (80, 40))
+        self.ns.Set("minimapButton", False)
+        self.assertFalse(b.shown)
+        self.assertEqual(self.errors(), [])
 
     def test_damaged_saves(self):
-        self.begin("OpenMapDB = { menu = { favorites = { 5, 'nothing', 'find', 'find' }, pos = { 0/0, 'x' }, tab = 7 } }")
-        self.assertEqual([b.entry.id for b in self.P.rail.favs.values() if b.shown], ["find"])
+        self.begin("OpenMapDB = { menu = { favorites = { 5 }, place = { 0/0, 'x' }, tab = 7, list = 3 }, minimap = { angle = 'x' } }")
+        self.assertEqual(list(self.P.menu.point.values())[0], "CENTER")
+        self.assertIsNone(self.g.OpenMapDB.menu.favorites)
+        self.assertTrue(self.rows("show"))
 
     def test_find_me_follows_with_the_right_button(self):
         self.begin()
-        find = next(t for t in self.P.tiles.values() if t.entry.id == "find")
+        find = self.buttons()["find"]
         self.script(find, "OnClick", "RightButton")
         self.tick(1)
         self.do("T.units.player.x = 0.7")
@@ -764,8 +836,8 @@ class PanelTest(wow.Game):
     def test_texts_fit(self):
         for locale in ("enUS", "esES"):
             self.begin("T.locale = '%s'; T.addons = { { name = 'Questie-335', title = 'Questie' } }" % locale)
-            for t in self.P.tiles.values():
-                self.assertLessEqual(t.label.GetStringWidth(t.label), 2 * t.w, t.label.GetText(t.label))
+            for tab in self.P.tabs.values():
+                self.assertLess(tab.text.GetStringWidth(tab.text), tab.w - 36, tab.text.GetText(tab.text))
             for s in self.P.sliderRows.values():
                 self.assertLess(s.label.GetStringWidth(s.label), s.w - 80, s.label.GetText(s.label))
 
@@ -1440,7 +1512,15 @@ class OwnQuests(wow.Game):
         for _ in range(20):
             self.T.Fire("QUEST_LOG_UPDATE")
         self.tick(3)
+        self.assertEqual(self.T.reads, 0)                           # (nothing in it has changed: no map's selected)
+        self.do("T.quests[2].goals[1][2] = 1")
+        for _ in range(20):
+            self.T.Fire("QUEST_LOG_UPDATE")
+        self.tick(3)
         self.assertEqual(self.T.reads, 3)                           # (its two maps, and the one put back)
+        self.T.Fire("QUEST_POI_UPDATE")                             # (the server has sent places)
+        self.tick(3)
+        self.assertEqual(self.T.reads, 6)
 
     AREA = "T.quests[2].area = { 0.3, 0.4, 0.1, 0.15 }"
 

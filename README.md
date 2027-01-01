@@ -30,7 +30,8 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **Dungeons and raids.** Their entrances, and their maps, floor by floor. Inside one, the map key opens its map, with you and your group on it.
 - **Caves.** Zoom in on a cave, mine or crypt past the map's usual zoom, and its inside comes up, as the game's minimap shows it. Dungeons in one are marked at their own portals.
 - **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. Your quests are marked on the map, and a click shades where each is done; with Questie (Questie-335), its icons, tooltips and clicks instead.
-- **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
+- **GatherMate's places.** The veins, herbs, fishing pools, gas clouds and treasures saved or imported in GatherMate, each kind and each vein or herb with its own option. Off until you turn them on.
+- **A settings window.** What the map shows, its look, sizes and zoom, from the map, a button by the minimap or the game's Interface options.
 - **Two styles.** WoW Forever's, or a dark one like ElvUI's.
 - **Fades while you move,** if you want it to, and as much as you say.
 - **Resizable or full screen,** and it opens in combat.

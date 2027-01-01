@@ -111,6 +111,18 @@ local function Ride(view, goal, dt)
 	return true
 end
 
+-- the part of the map a zoom under way ends on: its left, top, right and bottom
+function View:Ahead()
+	local s, x, y = self.target, nil, nil
+	if self.goal then
+		x, y = self.goal[1], self.goal[2]
+	else
+		x, y = self:ToWorld(self.px, self.py)
+		x, y = x - (self.px - self.w / 2) / s, y - (self.py - self.h / 2) / s
+	end
+	return x - self.w / 2 / s, y - self.h / 2 / s, x + self.w / 2 / s, y + self.h / 2 / s
+end
+
 -- moves a zoom on; false once there's nothing left to move
 function View:Step(dt)
 	if self.goal then return Ride(self, self.goal, dt) end

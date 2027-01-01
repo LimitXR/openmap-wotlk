@@ -30,9 +30,11 @@ local DEFAULTS = {
 	iconSize = 1,
 	arrowSize = 1,
 	questText = 1,            -- the quest log's letters
+	menuSize = 1,             -- the settings' window
+	minimapButton = true,     -- the button by the minimap that opens it
 }
 local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, arrowSize = { 0.5, 2 }, questText = { 0.8, 1.6 },
-	movingAlpha = { 0.2, 0.9 } }
+	movingAlpha = { 0.2, 0.9 }, menuSize = { 0.7, 1.3 } }
 -- mapAddon: what the map key opens where another addon has a map too, "openmap" or "other"; nil: not asked yet
 local CHOICES = {
 	unexplored = { dark = true, hide = true, show = true },

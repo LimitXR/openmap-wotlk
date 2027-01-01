@@ -4,7 +4,7 @@
 ## Notes-esES: Un solo mapa continuo de Azeroth y Terrallende
 ## Notes-esMX: Un solo mapa continuo de Azeroth y Terrallende
 ## Author: LimitXR, from OpenMap by the OpenMap contributors
-## Version: 0.3.8
+## Version: 0.3.9
 ## X-Category: Map
 ## X-License: MIT (code); map art is Blizzard's
 ## X-Website: https://github.com/LimitXR/openmap-wotlk
@@ -51,9 +51,11 @@ Map\Areas.lua
 Map\Goals.lua
 Map\Points.lua
 Map\Townsfolk.lua
+Map\Gather.lua
 Map\Dungeons.lua
 Map\Cosmic.lua
 Map\Quests.lua
 Map\Open.lua
 Map\Fade.lua
 Map\Panel.lua
+Map\Access.lua

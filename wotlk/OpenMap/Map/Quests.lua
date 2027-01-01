@@ -117,6 +117,10 @@ Quests.list = list
 
 -- a text in a font of the game's, as much bigger as the settings say
 local function Sized(fs, font, size)
+	-- (setting a font is the dearest part of filling the log: only when it's another)
+	local times = ns.Get("questText")
+	if fs.font_ == font and fs.size_ == size and fs.times_ == times then return end
+	fs.font_, fs.size_, fs.times_ = font, size, times
 	fs:SetFontObject(font)
 	local file, own, flags = fs:GetFont()
 	fs:SetFont(file, math.floor((size or own) * ns.Get("questText") + 0.5), flags)
@@ -615,9 +619,17 @@ function Quests.Thin(at)
 	for _, pair in ipairs(paper) do for _, tex in ipairs(pair) do tex:SetAlpha(ns.Fade.Share(at, 0.7)) end end
 end
 
--- (the log's events come in bursts, and so do a resize's steps: once a frame is enough)
+-- (a resize's steps come in bursts: once a frame is enough; and so do the log's events, in a fight most of all: a few times
+-- a second is)
+local SOON = 0.2
+local since, told = SOON, false
 local function Stale() stale = true end
-Window.OnTick(function() if stale then Quests.Fill() end end)
+Window.OnTick(function(dt)
+	since = since + dt
+	if not stale and not (told and since >= SOON) then return end
+	since, told = 0, false
+	Quests.Fill()
+end)
 panel:SetScript("OnShow", Stale)
 Window.OnChanged(Stale)
 ns.OnSetting("questText", Stale)
@@ -639,5 +651,5 @@ events:RegisterEvent("QUEST_WATCH_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("PARTY_MEMBERS_CHANGED")      -- (with nobody to share with, it can't be)
 events:RegisterEvent("RAID_ROSTER_UPDATE")
-events:SetScript("OnEvent", Stale)
+events:SetScript("OnEvent", function() told = true end)
 Window.OnOpened(Quests.Fill)

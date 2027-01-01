@@ -24,6 +24,7 @@ local pins, list = {}, {}                    -- the pictures; and { id, index, t
 Goals.pins, Goals.layer = pins, layer
 local pointed                                -- the quest pointed at in the list beside the map
 local stale, since = true, EVERY
+local logged, log = false, ""                -- the log may have changed since; and what it had: selecting maps is felt, and it says so far more often than anything does
 local lit, coming                            -- the quest marked out in the last drawing, and whether its area's still to come
 
 local function Wanted() return ns.Get("questie") and not ns.Questie.IsLoaded() and not ns.Questie.IsHere() end
@@ -70,6 +71,20 @@ local function Read()
 			if x then list[#list + 1] = setmetatable({ x = x, y = y }, { __index = quest }) end
 		end
 	end)
+end
+
+-- which quests there are, and how far along
+local function Log()
+	local out = {}
+	for i = 1, (GetNumQuestLogEntries()) do
+		local _, _, _, _, isHeader, _, isComplete, _, id = GetQuestLogTitle(i)
+		if not isHeader then
+			out[#out + 1] = id or 0
+			out[#out + 1] = isComplete or 0
+			for j = 1, GetNumQuestLeaderBoards(i) do out[#out + 1] = select(3, GetQuestLogLeaderBoard(j, i)) and "d" or "-" end
+		end
+	end
+	return table.concat(out, " ")
 end
 
 --------------------------------------------------------------------------------
@@ -136,11 +151,14 @@ local function Draw()
 				local pin = pins[n] or Pin(n)
 				pin.at, pin.px, pin.py = at, x, y
 				Look.Size(pin, size)
-				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
 				pin:SetFrameLevel(level + (lit and 3 or at.done and 2 or 1))
 				pin:SetAlpha(alpha)
-				pin.disc:SetTexture(MARKS .. (at.done and "Done" or "") .. (lit and "Lit" or ""))
+				local file = MARKS .. (at.done and "Done" or "") .. (lit and "Lit" or "")
+				if pin.file ~= file then
+					pin.file = file
+					pin.disc:SetTexture(file)
+				end
 				pin:Show()
 			end
 		end
@@ -153,9 +171,14 @@ Window.OnDraw(Draw)
 Window.OnTick(function(dt)
 	since = since + dt
 	if coming or lit ~= (pointed or ns.Quests.Reading()) then Draw() end
-	if since < (stale and EVERY or ANEW) then return end
-	since = 0
+	if since < (stale and EVERY or ANEW) then
+		if not logged or since < EVERY then return end
+		logged = false
+		if not Wanted() or Log() == log then return end
+	end
+	since, logged = 0, false
 	stale = not Read()
+	log = Wanted() and Log() or ""
 	Draw()
 end)
 
@@ -170,7 +193,7 @@ events:RegisterEvent("QUEST_POI_UPDATE")
 events:RegisterEvent("PLAYER_LOGOUT")           -- (before the client saves it)
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGOUT" then return Ask(false) end
-	stale = true
+	if event == "QUEST_LOG_UPDATE" then logged = true else stale = true end
 end)
 
 -- its marks larger and gold, or nil

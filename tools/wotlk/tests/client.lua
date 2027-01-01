@@ -148,7 +148,14 @@ end
 function Widget:GetFrameLevel() return self.level end
 function Widget:SetAllPoints(over) self.points = { { "ALL" } }; self.over = over end
 function Widget:ClearAllPoints() self.points = {} end
-function Widget:SetPoint(...) T.points = (T.points or 0) + 1; self.points[#self.points + 1] = { ... }; self.point = { ... } end
+-- (a point that's set again takes the place of the one it had, as in the client)
+function Widget:SetPoint(...)
+	T.points = (T.points or 0) + 1
+	local at = #self.points + 1
+	for i, p in ipairs(self.points) do if p[1] == (...) then at = i end end
+	self.point = { ... }
+	self.points[at] = self.point
+end
 -- the window's place, from its TOPLEFT or CENTER; everything else at the screen's corner
 function Widget:GetLeft()
 	if self ~= OpenMapFrame then return 0 end
@@ -223,6 +230,14 @@ UIParent = New("Frame")
 UIParent.w, UIParent.h = T.screen[1], T.screen[2]
 WorldMapFrame = New("Frame")
 WorldMapFrame.shown = false
+Minimap = New("Minimap")
+Minimap.w, Minimap.h = 140, 140
+function Widget:GetCenter() return T.screen[1] - 100, T.screen[2] - 100 end
+InterfaceOptionsFrame, GameMenuFrame = New("Frame"), New("Frame")
+InterfaceOptionsFrame.shown, GameMenuFrame.shown = false, false
+T.categories = {}
+function InterfaceOptions_AddCategory(f) T.categories[#T.categories + 1] = f end
+function HideUIPanel(f) f:Hide() end
 WorldMapDetailFrame = New("Frame", nil, WorldMapFrame)
 WorldMapDetailFrame.w, WorldMapDetailFrame.h = 1002, 668
 GameTooltip = New("GameTooltip")

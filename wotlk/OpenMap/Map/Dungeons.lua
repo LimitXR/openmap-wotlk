@@ -327,7 +327,12 @@ Window.OnTick(function(dt)
 			Put(arrow, nx, ny)
 		end
 	end
-	if arrow.x then ns.Units.Turn(arrow, GetPlayerFacing() or 0) end
+	local facing = GetPlayerFacing() or 0
+	if arrow.x and facing ~= arrow.facing then
+		arrow.facing = facing
+		ns.Units.Turn(arrow, facing)
+	end
+	if not next(dots) then return end
 	local names = {}
 	for _, dot in pairs(dots) do
 		local sx, sy = view:ToScreen(dot.x * WIDTH, dot.y * HEIGHT)

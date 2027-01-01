@@ -32,6 +32,38 @@ local function Tint(tex, look)
 	tex:SetVertexColor(tonumber(look:sub(1, 2), 16) / 255, tonumber(look:sub(3, 4), 16) / 255, tonumber(look:sub(5, 6), 16) / 255)
 end
 
+-- a grid's tiles over a part of the map: its columns and rows there
+local function Over(g, x0, y0, x1, y1)
+	return math.max(g.cols[1], math.floor((x0 - g.left) / g.size)), math.min(g.cols[2], math.floor((x1 - g.left) / g.size)),
+		math.max(g.rows[1], math.floor((y0 - g.top) / g.size)), math.min(g.rows[2], math.floor((y1 - g.top) / g.size))
+end
+
+-- a tile's picture and its grey copy (a file's name is only put together to load it)
+local function Pair(sheet, grey, key, tile)
+	local tex = sheet.all[key]
+	if tex == nil then tex = sheet:Get(key, IMAGES .. tile:sub(7) .. ".blp", 2) end
+	local copy = tex and grey.all[key]
+	if tex and copy == nil then copy = grey:Get(key, IMAGES .. tile:sub(7) .. ".blp", 1) end
+	return tex, copy
+end
+
+-- loads what's in a part of the map, for when it's in view; gen: this drawing's, so they aren't given up for others
+function Terrain.Load(x0, y0, x1, y1, under, underGrey, over, overGrey, gen)
+	for n, g in ipairs(ns.Minimap) do
+		local c0, c1, r0, r1 = Over(g, x0, y0, x1, y1)
+		for c = c0, c1 do
+			for r = r0, r1 do
+				local tile = g.tiles[c * 100 + r]
+				if tile then
+					local tex, copy = Pair(g.above and over or under, g.above and overGrey or underGrey, n * 10000 + c * 100 + r, tile)
+					if tex then tex.gen = gen end
+					if copy then copy.gen = gen end
+				end
+			end
+		end
+	end
+end
+
 -- sheets: Layers.lua's, for the grids underneath and those above, and each's in grey (this client can't take only
 -- some of a picture's colour out: a grey copy lies over it, thinly)
 function Terrain.Draw(view, under, underGrey, over, overGrey)
@@ -44,26 +76,25 @@ function Terrain.Draw(view, under, underGrey, over, overGrey)
 	local plain = (alpha - thin) / (1 - thin)      -- (the two together cover as much as alpha would)
 	for n, g in ipairs(ns.Minimap) do
 		local sheet, grey = g.above and over or under, g.above and overGrey or underGrey
-		for c = math.max(g.cols[1], math.floor((x0 - g.left) / g.size)), math.min(g.cols[2], math.floor((x1 - g.left) / g.size)) do
-			for r = math.max(g.rows[1], math.floor((y0 - g.top) / g.size)), math.min(g.rows[2], math.floor((y1 - g.top) / g.size)) do
+		local c0, c1, r0, r1 = Over(g, x0, y0, x1, y1)
+		for c = c0, c1 do
+			for r = r0, r1 do
 				local tile = g.tiles[c * 100 + r]
 				if faint and not tile and not g.above then
 					local l, t = g.left + c * g.size, g.top + r * g.size
 					local tex = sheet:Get("flat" .. n * 10000 + c * 100 + r, WHITE, 0)
 					if tex then
 						Tint(tex, FLAT)
-						tex:SetAlpha(alpha)
+						sheet:Alpha(tex, alpha)
 						sheet:Place(tex, view, l, t, l + g.size, t + g.size)
 					end
 				end
 				if tile then
-					local key, file, look = n * 10000 + c * 100 + r, IMAGES .. tile:sub(7) .. ".blp", tile:sub(1, 6)
 					local l, t = g.left + c * g.size, g.top + r * g.size
-					local tex = sheet:Get(key, file, 2)
-					local copy = tex and grey:Get(key, file, 1)
+					local tex, copy = Pair(sheet, grey, n * 10000 + c * 100 + r, tile)
 					if tex then
-						Tint(tex, look)
-						tex:SetAlpha(copy and plain or alpha)
+						if not tex.look then Tint(tex, tile:sub(1, 6)) end
+						sheet:Alpha(tex, copy and plain or alpha)
 						sheet:Place(tex, view, l, t, l + g.size, t + g.size)
 					end
 					if copy then
@@ -71,8 +102,8 @@ function Terrain.Draw(view, under, underGrey, over, overGrey)
 							copy.grey_ = true
 							copy:SetDesaturated(1)
 						end
-						Tint(copy, look)
-						copy:SetAlpha(thin)
+						if not copy.look then Tint(copy, tile:sub(1, 6)) end
+						grey:Alpha(copy, thin)
 						grey:Place(copy, view, l, t, l + g.size, t + g.size)
 					end
 				end

@@ -21,11 +21,12 @@ layer:SetFrameLevel(ns.Layers.top + 1)       -- (under the quests)
 Points.layer = layer
 
 local sets, pins = {}, {}
+local held, spare = {}, {}                   -- mark -> the pin that has it; and those that have none
 Points.sets, Points.pins = sets, pins
 
 -- a set: { key = its setting (always = it has none), from = times the whole map it shows from, size = px, marks = { { x =, y =, look = } },
 -- Tip = fn(pin), Click = fn(pin), stack = true or how near, small = sized as Questie's }. A pin's marks: those drawn as one.
--- low: under all there are yet
+-- low: under all there are yet. Marks = fn(view): those in view, in place of marks, already put together
 function Points.Add(set, low)
 	set.marks, set.low = set.marks or {}, low
 	table.insert(sets, low and 1 or #sets + 1, set)
@@ -47,7 +48,6 @@ local function Pin(i)
 	pin.lit:SetAllPoints(pin)
 	pin.lit:SetBlendMode("ADD")
 	pin.lit:Hide()
-	pin.marks = {}
 	pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	pin:SetScript("OnEnter", function()
 		pin.entered = true
@@ -90,51 +90,111 @@ local function Where(mark, view)
 	return mark.x + (mark.door[1] - mark.x) * part, mark.y + (mark.door[2] - mark.y) * part
 end
 
-local function Draw()
-	local n, view = 0, Window.view
-	local times = view:Times()
-	local level, scale = layer:GetFrameLevel(), ns.Get("iconSize")      -- (it's raised with the window)
+-- a big set's marks by where they are, in squares of CELL units, so only those about the view are gone through; always in
+-- the same order, or which of a crowd is drawn would change as the map is moved
+local CELL, BIG = 20, 60
+local found, NONE = {}, {}
+local function Around(set, l, t, r, b)
+	local marks = set.marks
+	if #marks < BIG or set.moves then return marks end
+	if set.sorted ~= #marks then
+		set.sorted, set.cells = #marks, {}
+		for _, mark in ipairs(marks) do
+			local key = math.floor(mark.x / CELL) * 1000 + math.floor(mark.y / CELL)
+			local cell = set.cells[key] or {}
+			set.cells[key] = cell
+			cell[#cell + 1] = mark
+		end
+	end
+	local n = 0
+	for c = math.floor(l / CELL), math.floor(r / CELL) do
+		for row = math.max(0, math.floor(t / CELL)), math.floor(b / CELL) do
+			for _, mark in ipairs(set.cells[c * 1000 + row] or NONE) do
+				n = n + 1
+				found[n] = mark
+			end
+		end
+	end
+	for i = #found, n + 1, -1 do found[i] = nil end
+	return found
+end
+
+-- what's to be drawn: { set, x, y, size, alpha, marks = those drawn as one }, the same tables each time
+local spots, drawing = {}, 0
+local function Spots(view)
+	local n, times, scale = 0, view:Times(), ns.Get("iconSize")
 	for _, set in ipairs(sets) do
 		local alpha = (set.always or ns.Get(set.key)) and math.min(1, (times - set.from) / FADE) or 0
 		if alpha > 0 then
 			local size, first = set.size * scale * (set.small and ns.Questie.Grown(times) or 1), n + 1
 			local near = set.stack and (size * (set.stack == true and STACKED or set.stack)) ^ 2
-			for _, mark in ipairs(set.marks) do
+			local l, t = view:ToWorld(-size, -size)
+			local r, b = view:ToWorld(view.w + size, view.h + size)
+			for _, mark in ipairs(set.Marks and set.Marks(view) or Around(set, l, t, r, b)) do
 				if set.low and n >= MOST then break end      -- (the places always have room)
-				local x, y = view:ToScreen(Where(mark, view))
-				if x > -size and y > -size and x < view.w + size and y < view.h + size then
+				-- (most of thousands are far from here: told by where they are, before anything's worked out)
+				local here, x, y = mark.door or mark.x > l and mark.x < r and mark.y > t and mark.y < b, nil, nil
+				if here then x, y = view:ToScreen(Where(mark, view)) end
+				if here and x > -size and y > -size and x < view.w + size and y < view.h + size then
 					local under
-					if set.stack then
+					if near then
 						for i = first, n do
-							if (pins[i].px - x) ^ 2 + (pins[i].py - y) ^ 2 < near then under = pins[i] break end
+							local spot = spots[i]
+							if (spot.x - x) ^ 2 + (spot.y - y) ^ 2 < near then under = spot.marks break end
 						end
 					end
 					if under then
-						under.marks[#under.marks + 1] = mark
+						under[#under + 1] = mark
 					else
 						n = n + 1
-						local pin = pins[n] or Pin(n)
-						if pin.entered and pin.marks[1] ~= mark then
-							pin.lit:Hide()
-							Leave(pin)
-						end
-						pin.set, pin.px, pin.py, pin.marks = set, x, y, { mark }
-						Paint(pin, mark.look)
-						Look.Size(pin, size)
-						pin:ClearAllPoints()
-						pin:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
-						pin:SetFrameLevel(set.low and level or level + 1)
-						pin:SetAlpha(alpha)
-						pin:Show()
+						local spot = spots[n] or { marks = {} }
+						spots[n] = spot
+						spot.set, spot.x, spot.y, spot.size, spot.alpha = set, x, y, size, alpha
+						for i = #spot.marks, 2, -1 do spot.marks[i] = nil end
+						spot.marks[1], mark.drawing = mark, drawing
 					end
 				end
 			end
 		end
 	end
-	for i = n + 1, #pins do
-		if pins[i].entered then Leave(pins[i]) end
-		pins[i].lit:Hide()
-		pins[i]:Hide()
+	return n
+end
+
+-- a mark keeps its pin for as long as it's in view: moving the map only moves them
+local function Draw()
+	drawing = drawing + 1
+	local n, level = Spots(Window.view), layer:GetFrameLevel()      -- (it's raised with the window)
+	for mark, pin in pairs(held) do
+		if mark.drawing ~= drawing then
+			held[mark] = nil
+			spare[#spare + 1] = pin
+			Leave(pin)
+			pin.lit:Hide()
+			pin:Hide()
+		end
+	end
+	for i = 1, n do
+		local spot = spots[i]
+		local mark, set = spot.marks[1], spot.set
+		local pin = held[mark]
+		if not pin then
+			pin = table.remove(spare) or Pin(#pins + 1)
+			held[mark] = pin
+			Paint(pin, mark.look)
+			pin:Show()
+		end
+		pin.set, pin.px, pin.py, pin.marks = set, spot.x, spot.y, spot.marks
+		pin:SetPoint("CENTER", layer, "TOPLEFT", spot.x, -spot.y)
+		if pin.size ~= spot.size then
+			pin.size = spot.size
+			Look.Size(pin, spot.size)
+		end
+		if pin.faint ~= spot.alpha then
+			pin.faint = spot.alpha
+			pin:SetAlpha(spot.alpha)
+		end
+		local at = set.low and level or level + 1
+		if pin:GetFrameLevel() ~= at then pin:SetFrameLevel(at) end
 	end
 end
 Window.OnDraw(Draw)
@@ -246,7 +306,7 @@ local RAID = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Raid", coord
 Points.DUNGEON, Points.RAID = DUNGEON, RAID
 
 -- (those by one another are one icon until the map's close enough for each to have its own)
-local ways = { key = "dungeons", always = true, from = ZONE, size = 26, stack = true, marks = {} }
+local ways = { key = "dungeons", always = true, from = ZONE, size = 26, stack = true, moves = true, marks = {} }      -- (to their doors and back)
 function ways.Tip(pin)
 	local id, lines = pin.marks[1].id, {}
 	if #pin.marks == 1 then

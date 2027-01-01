@@ -93,6 +93,22 @@ class Drawing(wow.Game):
         self.assertLessEqual(small, 16)
         self.assertGreater(self.ns.Layers.made, count + 100)
 
+    def test_what_a_zoom_ends_on_is_loaded_on_the_way(self):
+        self.open(1)
+        v = self.W.view
+        self.W.CenterOn(740, 480, v.Whole(v) * 6)
+        self.tick(2)
+        self.assertEqual(self.textures("Textures\\Minimap"), [])
+        v.ZoomAt(v, 2, 400, 300)
+        self.ns.Window.Redraw()
+        self.tick()
+        self.assertLess(v.Times(v), 9)                              # (none shows yet)
+        self.assertTrue([f for f in self.T.frames.values() if f.kind == "Texture" and "Textures\\Minimap" in str(f.file)])
+        x0, y0, x1, y1 = v.Ahead(v)
+        self.tick(2)
+        self.near((x0, y0), v.ToWorld(v, 0, 0))
+        self.near((x1, y1), v.ToWorld(v, v.w, v.h))
+
     def test_a_still_map_is_not_drawn_again(self):
         self.open(3)
         draws = []

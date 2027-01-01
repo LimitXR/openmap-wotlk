@@ -33,13 +33,9 @@ Units.dots = dots
 
 -- turns the picture: each corner shows what lay there before the turn
 function Units.Turn(tex, a)
-	local c, s = math.cos(a), math.sin(a)
-	local function At(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
-	local ulx, uly = At(-0.5, -0.5)
-	local llx, lly = At(-0.5, 0.5)
-	local urx, ury = At(0.5, -0.5)
-	local lrx, lry = At(0.5, 0.5)
-	tex:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+	local c, s = math.cos(a) / 2, math.sin(a) / 2
+	local p, q = c + s, c - s
+	tex:SetTexCoord(0.5 - q, 0.5 - p, 0.5 - p, 0.5 + q, 0.5 + p, 0.5 - q, 0.5 + q, 0.5 + p)
 end
 local function Turn(a) Units.Turn(arrow, a) end
 
@@ -115,6 +111,7 @@ end
 -- the names under the cursor
 local named
 local function Name()
+	if not next(dots) and not corpse.x and not named then return end
 	local cx, cy = Window.Cursor()
 	local names = {}
 	if cx >= 0 and cy >= 0 and cx <= Window.view.w and cy <= Window.view.h then
@@ -155,6 +152,7 @@ function Units.PlayerPlace() return px, py end
 
 local sinceGroup, sinceFar, sinceCorpse
 local function Forget()
+	ns.Position.Anew()
 	sinceGroup, sinceFar, sinceCorpse = GROUP_EVERY, FAR_EVERY, FAR_EVERY
 	corpse.x, corpse.y = nil, nil
 	px, py, facing = nil, nil, nil           -- (they may be far away by the next time)

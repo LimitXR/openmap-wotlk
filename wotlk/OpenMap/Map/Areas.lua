@@ -170,10 +170,14 @@ end
 
 -- the area of a quest's place (Goals.lua's list), or nil; and whether it's worth asking again
 local function Shape(at)
+	if at.shape then return at.shape end         -- (the list is made anew when the log changes)
 	local done = {}
 	for j = 1, GetNumQuestLeaderBoards(at.index) do done[j] = select(3, GetQuestLogLeaderBoard(j, at.index)) and 1 or 0 end
 	local key = at.id .. ":" .. at.map .. ":" .. table.concat(done)
-	if shapes[key] then return shapes[key] end
+	if shapes[key] then
+		at.shape = shapes[key]
+		return at.shape
+	end
 	if (tries[key] or 0) >= TRIES or not Probe() then return nil, false end
 	local found
 	local could = ns.Position.OnMaps({ [at.map] = true }, function(name, floor)
@@ -199,20 +203,24 @@ local function Texture(all, n, file, alpha)
 		tex:SetAlpha(alpha)
 		all[n] = tex
 	end
-	tex:ClearAllPoints()
 	tex:Show()
 	return tex
 end
 
--- where an outline is crossed at a height, from left to right
+-- where an outline is crossed at a height, from left to right (the same table each time: it's asked for every strip)
+local crossed = {}
 local function Across(points, y)
-	local out = {}
-	for i, a in ipairs(points) do
-		local b = points[i % #points + 1]
-		if (a[2] <= y) ~= (b[2] <= y) then out[#out + 1] = a[1] + (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) end
+	local n, a = 0, points[#points]
+	for _, b in ipairs(points) do
+		if (a[2] <= y) ~= (b[2] <= y) then
+			n = n + 1
+			crossed[n] = a[1] + (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2])
+		end
+		a = b
 	end
-	table.sort(out)
-	return out
+	for i = #crossed, n + 1, -1 do crossed[i] = nil end
+	table.sort(crossed)
+	return crossed
 end
 
 -- fills it in strips (their ends lie under its edge)

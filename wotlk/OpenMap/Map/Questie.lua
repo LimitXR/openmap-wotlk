@@ -209,6 +209,17 @@ function Questie.Grown(times) return FAR + (1 - FAR) * math.max(0, math.min(1, (
 -- its settings' usual size is 0.6
 local function Scale(v) return (tonumber(v) or 0.6) / 0.6 end
 
+-- what's asked of a texture or a pin only when it isn't so yet
+local function Size(region, size)
+	if region.size == size then return end
+	region.size = size
+	Look.Size(region, size)
+end
+
+local held, spare, shown = {}, {}, {}        -- an icon of the list -> the pin that has it; those that have none; the ones in view
+local drawing = 0
+local LIT = { 1, 0.9, 0.4 }
+-- an icon keeps its pin for as long as it's in view: moving the map only moves them
 local function Draw()
 	local n = 0
 	local view = Window.view
@@ -216,55 +227,69 @@ local function Draw()
 	local alpha = math.max(0, math.min(1, (times - FROM) / (FULL - FROM)))
 	local profile = alpha > 0 and #list > 0 and Wanted()
 	if profile and profile.hideIconsOnContinents and times < ZONE then profile = nil end
-	if profile then
-		local size = SIZE * ns.Get("iconSize") * Questie.Grown(times) * Scale(profile.globalScale)
-		local level = layer:GetFrameLevel()      -- (it's raised with the window)
-		for _, at in ipairs(list) do
-			local x, y = view:ToScreen(at.x, at.y)
-			if (times >= ZONE or not at.zone) and x > -size and y > -size and x < view.w + size and y < view.h + size then
-				n = n + 1
-				local pin = pins[n] or Pin(n)
-				local tex, lit = at.icon.texture, pointed and pointed == at.quest
-				if pin.entered and pin.entered ~= at.icon then Leave(pin) end
-				pin.icon, pin.px, pin.py, pin.shown_ = at.icon, x, y, true
-				local s = size * (lit and 1.35 or 1)
-				pin:SetWidth(s)
-				pin:SetHeight(s)
-				pin:ClearAllPoints()
-				pin:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
-				pin:SetFrameLevel(level + (at.over and 2 or 1))
-				-- (a quest an object or an item starts: Questie draws a gear or a bag, the quest's own mark small in
-				-- its corner. Here it's that mark, as any other quest's: its tooltip says what starts it)
-				local mine = tex.questBadge and tex.questBadge:GetTexture()
-				local file = mine or tex:GetTexture()
-				if pin.file ~= file then
-					pin.file = file
-					pin.texture:SetTexture(file)
-				end
-				if mine then pin.texture:SetTexCoord(0, 1, 0, 1) else pin.texture:SetTexCoord(tex:GetTexCoord()) end
-				-- (in its own colours: the one Questie gives each quest's icons, till they're pointed at, only darkens them)
-				pin.texture:SetVertexColor(1, 1, 1, (tex.a or 1) * alpha)
-				local colour = lit and { 1, 0.9, 0.4 } or not at.over and Glow(at.icon, profile)
-				if colour then
-					pin.glow:SetTexture(type(_G.Questie.icons) == "table" and _G.Questie.icons.glow or "Interface\\Buttons\\CheckButtonGlow")
-					pin.glow:SetVertexColor(colour[1], colour[2], colour[3], alpha)
-					pin.glow:SetWidth(s * 1.13)
-					pin.glow:SetHeight(s * 1.13)
-				end
-				Look.Show(pin.glow, colour)
-				local mark = at.icon.overlayTexture
-				mark = mark and mark:IsShown() and mark:GetTexture()
-				if mark then pin.mark:SetTexture(mark) end
-				Look.Show(pin.mark, mark)
-				pin:Show()
-				if n >= MOST then break end
-			end
+	local size = profile and SIZE * ns.Get("iconSize") * Questie.Grown(times) * Scale(profile.globalScale)
+	drawing = drawing + 1
+	for _, at in ipairs(profile and list or shown) do
+		if not profile or n >= MOST then break end
+		local x, y = view:ToScreen(at.x, at.y)
+		if (times >= ZONE or not at.zone) and x > -size and y > -size and x < view.w + size and y < view.h + size then
+			n = n + 1
+			shown[n], at.px, at.py, at.drawing = at, x, y, drawing
 		end
 	end
-	for i = n + 1, #pins do
-		pins[i].shown_ = false
-		pins[i]:Hide()
+	for at, pin in pairs(held) do
+		if at.drawing ~= drawing then
+			held[at] = nil
+			spare[#spare + 1] = pin
+			pin.shown_ = false
+			Leave(pin)
+			pin:Hide()
+		end
 	end
+	local level = layer:GetFrameLevel()      -- (it's raised with the window)
+	for i = 1, n do
+		local at = shown[i]
+		local pin = held[at]
+		if not pin then
+			pin = table.remove(spare) or Pin(#pins + 1)
+			held[at] = pin
+			pin:Show()
+		end
+		local tex, lit = at.icon.texture, pointed and pointed == at.quest
+		pin.icon, pin.px, pin.py, pin.shown_ = at.icon, at.px, at.py, true
+		local s = size * (lit and 1.35 or 1)
+		Size(pin, s)
+		pin:SetPoint("CENTER", layer, "TOPLEFT", at.px, -at.py)
+		local over = level + (at.over and 2 or 1)
+		if pin:GetFrameLevel() ~= over then pin:SetFrameLevel(over) end
+		-- (a quest an object or an item starts: Questie draws a gear or a bag, the quest's own mark small in
+		-- its corner. Here it's that mark, as any other quest's: its tooltip says what starts it)
+		local mine = tex.questBadge and tex.questBadge:GetTexture()
+		local file = mine or tex:GetTexture()
+		if pin.file ~= file then
+			pin.file = file
+			pin.texture:SetTexture(file)
+		end
+		if mine then pin.texture:SetTexCoord(0, 1, 0, 1) else pin.texture:SetTexCoord(tex:GetTexCoord()) end
+		-- (in its own colours: the one Questie gives each quest's icons, till they're pointed at, only darkens them)
+		local faint = (tex.a or 1) * alpha
+		if pin.faint ~= faint then
+			pin.faint = faint
+			pin.texture:SetVertexColor(1, 1, 1, faint)
+		end
+		local colour = lit and LIT or not at.over and Glow(at.icon, profile)
+		if colour then
+			pin.glow:SetTexture(type(_G.Questie.icons) == "table" and _G.Questie.icons.glow or "Interface\\Buttons\\CheckButtonGlow")
+			pin.glow:SetVertexColor(colour[1], colour[2], colour[3], alpha)
+			Size(pin.glow, s * 1.13)
+		end
+		Look.Show(pin.glow, colour)
+		local mark = at.icon.overlayTexture
+		mark = mark and mark:IsShown() and mark:GetTexture()
+		if mark then pin.mark:SetTexture(mark) end
+		Look.Show(pin.mark, mark)
+	end
+	for i = #shown, n + 1, -1 do shown[i] = nil end
 end
 Window.OnDraw(Draw)
 

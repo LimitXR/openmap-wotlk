@@ -249,7 +249,7 @@ end
 function Look.NoTip() GameTooltip:Hide() end
 
 --------------------------------------------------------------------------------
--- icons and tiles
+-- icons
 --------------------------------------------------------------------------------
 -- a picture in the action button's slot, `size` px square; it's placed by icon.slot
 function Look.Framed(owner, size)
@@ -277,64 +277,41 @@ function Look.SetIcon(icon, look)
 	if icon.size then Look.Size(icon, look.square and icon.size or math.floor(icon.size * (look.scale or 0.78) + 0.5)) end
 end
 
--- on: glowing, off: greyed, nil: neither
-function Look.Light(b, state)
-	if b.boxed then
-		local c = state == "on" and LIT or BRONZE
-		b:SetBackdropBorderColor(c[1], c[2], c[3], 1)
-	end
-	Look.Show(b.glow, state == "on")
-	b.icon:SetDesaturated(state == "off" and 1 or nil)
-	b.icon:SetAlpha(state == "off" and 0.55 or 1)
-end
-
--- an action's tile: a dark face with a bronze edge, its icon at the top and its name under it
-function Look.Tile(parent, w, h, iconSize)
+-- a button on the map's edge: one tint for its picture and one edge, so that they're a set and not so many loose icons.
+-- b:Paint("on", lit; "off", dimmed; or nil)
+local COPPER = { 0.72, 0.5, 0.32 }
+function Look.EdgeButton(parent, w, h)
 	local b = CreateFrame("Button", nil, parent)
 	Look.Size(b, w, h)
-	b.boxed = true
-	Look.Backdrop(b, Look.BOX, { 0.08, 0.06, 0.04, 0.92 }, BRONZE)
-	b.icon = Look.Framed(b, iconSize)
-	Look.Hover(b)
-	b.glow = Piece(b, "OVERLAY", "Interface\\Buttons\\CheckButtonHilight")
-	b.glow:SetAllPoints(b.icon.slot)
-	b.glow:SetBlendMode("ADD")
-	b.label = Look.Text(b, "GameFontHighlightSmall")
-	b.label:SetJustifyH("CENTER")
-	b.label:SetPoint("TOP", b.icon.slot, "BOTTOM", 0, -4)
-	b.label:SetWidth(w - 6)
-	-- the icon and its name in the middle, whether that takes one line or two
-	function b:Name(text)
-		self.label:SetText(text)
-		local lines = self.label:GetStringWidth() > w - 6 and 2 or 1
-		self.icon.slot:SetPoint("TOP", self, "TOP", 0, -math.max(5, math.floor((h - self.icon.slot:GetHeight() - 4 - lines * 11) / 2)))
-	end
-	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b:SetScript("OnMouseDown", function() b.icon:SetVertexColor(0.75, 0.75, 0.75) end)
-	b:SetScript("OnMouseUp", function() b.icon:SetVertexColor(1, 1, 1) end)
-	return b
-end
-
--- a tab on the map's right edge: the spellbook's, turned to point at the map
-function Look.EdgeTab(parent, size)
-	local b = CreateFrame("Button", nil, parent)
-	Look.Size(b, size)
-	local art = Piece(b, "BACKGROUND", "Interface\\SpellBook\\SpellBook-SkillLineTab", 1, 0, 0, 1)
-	Look.Size(art, size * 2)
-	art:SetPoint("TOPRIGHT", b, "TOPRIGHT", size * 3 / 32, size * 11 / 32)
-	Look.Backdrop(b)
-	Look.Dress(function(dark) Look.Show(art, not dark) end)
+	Look.Backdrop(b, { bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } },
+		{ 0.05, 0.043, 0.037, 0.95 }, { COPPER[1], COPPER[2], COPPER[3], 1 }, FACE)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
-	b.icon.size = size - 2
-	b.glow = Piece(b, "OVERLAY", "Interface\\Buttons\\CheckButtonHilight")
-	b.glow:SetAllPoints(b)
-	b.glow:SetBlendMode("ADD")
-	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	local over
+	function b:Paint(state)
+		self.state = state
+		local lit = state == "on"
+		local c = lit and Look.ACCENT or dark and { 0.82, 0.82, 0.84 } or { 0.86, 0.66, 0.44 }
+		if lit and not dark then c = { 1, 0.78, 0.36 } end
+		self.icon:SetDesaturated(1)
+		self.icon:SetVertexColor(c[1], c[2], c[3], state == "off" and 0.45 or 1)
+		local e = (lit or over) and (dark and Look.ACCENT or { 1, 0.82, 0.45 }) or dark and { 0, 0, 0 } or COPPER
+		self:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+	end
+	Look.Dress(function() b:Paint(b.state) end)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b:SetScript("OnMouseDown", function() b.icon:SetVertexColor(0.75, 0.75, 0.75) end)
-	b:SetScript("OnMouseUp", function() b.icon:SetVertexColor(1, 1, 1) end)
-	Look.Light(b, nil)
+	b:SetScript("OnMouseDown", function() b.icon:SetPoint("CENTER", b, "CENTER", 1, -1) end)
+	b:SetScript("OnMouseUp", function() b.icon:SetPoint("CENTER", b, "CENTER", 0, 0) end)
+	b:SetScript("OnEnter", function()
+		over = true
+		b:Paint(b.state)
+		if b.Tip then b:Tip() end
+	end)
+	b:SetScript("OnLeave", function()
+		over = nil
+		b:Paint(b.state)
+		Look.NoTip()
+	end)
 	return b
 end
 
@@ -363,29 +340,66 @@ function Look.CheckBox(parent)
 	return box
 end
 
--- a tab of the game's options window: b:Select(on)
-function Look.Tab(parent, text)
+-- a section in a window's list of them: b:Select(on)
+function Look.Section(parent, w, text, icon)
 	local b = CreateFrame("Button", nil, parent)
-	b.text = Look.Text(b, "GameFontNormalSmall", text)
-	b.text:SetPoint("CENTER", b, "CENTER", 0, -3)
-	local w = math.max(84, b.text:GetStringWidth() + 40)
-	Look.Size(b, w, 24)
-	local left, mid, right = Piece(b, "BORDER", nil), Piece(b, "BORDER", nil), Piece(b, "BORDER", nil)
-	for i, tex in ipairs({ left, mid, right }) do
-		Look.Size(tex, i == 2 and w - 40 or 20, 24)
-		tex:SetPoint("LEFT", b, "LEFT", i == 1 and 0 or i == 2 and 20 or w - 20, 0)
-	end
+	Look.Size(b, w, 28)
+	local back, mark = Piece(b, "BACKGROUND", WHITE), Piece(b, "BORDER", WHITE)
+	back:SetAllPoints(b)
+	Look.Size(mark, 3, 28)
+	mark:SetPoint("LEFT", b, "LEFT", 0, 0)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	Look.Size(b.icon, 18)
+	b.icon:SetPoint("LEFT", b, "LEFT", 10, 0)
+	Look.SetIcon(b.icon, icon)
+	b.text = Look.Text(b, "GameFontNormal", text)
+	b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
 	Look.Hover(b)
 	function b:Select(on)
-		local file = dark and WHITE or "Interface\\OptionsFrame\\UI-OptionsFrame-" .. (on and "ActiveTab" or "InActiveTab")
-		local c = not dark and { 1, 1, 1 } or on and Look.ACCENT or FILL
-		for i, tex in ipairs({ left, mid, right }) do
-			tex:SetTexture(file)
-			tex:SetVertexColor(c[1], c[2], c[3])
-			tex:SetTexCoord(i == 1 and 0 or i == 2 and 0.15625 or 0.84375, i == 1 and 0.15625 or i == 2 and 0.84375 or 1, 0, 1)
-		end
+		self.on = on
+		local a = dark and Look.ACCENT or { 0.72, 0.5, 0.32 }
+		back:SetVertexColor(a[1], a[2], a[3], dark and 0.22 or 0.28)
+		mark:SetVertexColor(a[1], a[2], a[3])
+		Look.Show(back, on)
+		Look.Show(mark, on)
 		if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(unpack(dark and { 0.75, 0.75, 0.75 } or { 1, 0.82, 0 })) end
 	end
+	Look.Dress(function() b:Select(b.on) end)
+	return b
+end
+
+-- the game's plus and minus, or a flat box with one: b:Set(open)
+function Look.Expander(parent)
+	local b = CreateFrame("Button", nil, parent)
+	Look.Size(b, 16)
+	Look.Backdrop(b)
+	local across, down = Piece(b, "OVERLAY", WHITE), Piece(b, "OVERLAY", WHITE)
+	Look.Size(across, 8, 2)
+	Look.Size(down, 2, 8)
+	for _, tex in ipairs({ across, down }) do tex:SetPoint("CENTER", b, "CENTER", 0, 0) end
+	function b:Set(open)
+		self.open = open
+		self:SetNormalTexture("Interface\\Buttons\\UI-" .. (open and "Minus" or "Plus") .. "Button-Up")
+		Look.Faces(self, not dark)
+		Look.Show(across, dark)
+		Look.Show(down, dark and not open)
+	end
+	local function Colour(c)
+		across:SetVertexColor(c[1], c[2], c[3])
+		down:SetVertexColor(c[1], c[2], c[3])
+	end
+	Look.Dress(function()
+		Colour({ 0.85, 0.85, 0.85 })
+		b:Set(b.open)
+	end)
+	b:SetScript("OnEnter", function()
+		Colour(Look.ACCENT)
+		if b.Tip then b:Tip() end
+	end)
+	b:SetScript("OnLeave", function()
+		Colour({ 0.85, 0.85, 0.85 })
+		Look.NoTip()
+	end)
 	return b
 end
 

@@ -343,5 +343,23 @@ class Points(wow.Game):
 
 
 
+class Kept(wow.Game):
+    def test_an_icon_keeps_its_pin_as_the_map_moves(self):
+        self.start()
+        self.open()
+        self.look(*self.zone("Elwynn"), 8)
+        def names():
+            return {(p.marks[1].x, p.marks[1].y): i for i, p in self.ns.Points.pins.items() if p.shown}
+        before = names()
+        v = self.W.view
+        v.Pan(v, -60, 0)
+        self.ns.Window.Redraw()
+        self.tick()
+        after = names()
+        self.assertTrue(set(before) & set(after))
+        for place in set(before) & set(after):
+            self.assertEqual(before[place], after[place])
+
+
 if __name__ == "__main__":
     unittest.main()

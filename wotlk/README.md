@@ -33,8 +33,11 @@ One seamless map of Azeroth, Northrend with it, and one of Outland, for the 3.3.
 - Questie's quest icons (Questie-335), with Questie's own tooltips and clicks. Its settings for them apply here too, but for the
   colour it tints each quest's with, which darkens them. The trainers,
   auction houses and other services you have it mark can show too, an option in the menu that's off to begin with, but for the ones OpenMap's own icons already show.
-- The OpenMap tab on the map's edge opens the menu, as in the original: what the map shows, its look, sizes and zoom.
-  A star on any of it puts a tab of its own on the map.
+- What GatherMate (1 or 2) has saved or imported: veins, herbs, fishing pools, gas clouds and treasures, off to begin with. They're picked in the
+  menu, one by one if you like, apart from GatherMate's own filters; those close together are one icon. GatherMate's data is only read.
+- The menu is a window of its own: what the map shows, its look, sizes and zoom. The OpenMap button on the map's edge opens it,
+  and so do the button by the minimap and the game's Interface options, under AddOns.
+- Over the OpenMap button, three more: find me, the quest log and the fade while you move. The arrow folds them away.
 - Two styles in the menu: WoW Forever's, and a dark one like ElvUI's, in the colour yours has.
 - The map can fade while you move, as much as you say: both are in the menu, under Look.
 - Resizable or full screen; it remembers its place for each character.

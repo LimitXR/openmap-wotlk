@@ -20,6 +20,14 @@ function Explored.Any(zone)
 	return z ~= nil and next(z) ~= nil
 end
 
+-- whether there's nothing left of it to find
+function Explored.All(zone)
+	for key in pairs(ns.Fog[zone] or {}) do
+		if key ~= "border" and not Explored.Has(zone, key) then return false end
+	end
+	return true
+end
+
 -- fn(zone) after more of a zone has been explored
 function Explored.OnChange(fn) listeners[#listeners + 1] = fn end
 
@@ -47,7 +55,7 @@ end
 function Explored.Start()
 	if started then return end
 	started = true
-	ns.Position.Scan(Read)
+	ns.Position.Scan(Read, nil, Explored.All)
 end
 
 local frame = CreateFrame("Frame")
@@ -55,7 +63,20 @@ frame:Hide()
 for _, event in ipairs({ "UI_INFO_MESSAGE", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
 	frame:RegisterEvent(event)
 end
-frame:SetScript("OnEvent", function(self)
+-- (that message is also each step of a quest's: only what the client says of a place found is for us)
+local FOUND = {}
+for _, text in ipairs({ ERR_ZONE_EXPLORED or "", ERR_ZONE_EXPLORED_XP or "" }) do
+	if text ~= "" then
+		FOUND[#FOUND + 1] = "^" .. text:gsub("%%%d?%$?[sd]", "\001"):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("\001", ".-") .. "$"
+	end
+end
+local function Found(text)
+	for _, pattern in ipairs(FOUND) do if (text or ""):find(pattern) then return true end end
+	return #FOUND == 0
+end
+
+frame:SetScript("OnEvent", function(self, event, text)
+	if event == "UI_INFO_MESSAGE" and not Found(text) then return end
 	if not due then due = WAIT end
 	self:Show()
 end)
@@ -63,7 +84,7 @@ frame:SetScript("OnUpdate", function(self, dt)
 	due = due - dt
 	if due > 0 then return end
 	local zone = ns.Position.Home()
-	if zone and ns.Fog[zone] and not Explored.Refresh(zone) then
+	if zone and ns.Fog[zone] and not Explored.All(zone) and not Explored.Refresh(zone) then
 		due = WAIT               -- (Blizzard's map is open on another zone: later)
 		return
 	end

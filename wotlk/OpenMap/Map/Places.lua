@@ -46,18 +46,19 @@ local function Free(name, x, y, half)
 	return true
 end
 
--- alpha(zone or city): how much of its names shows
+-- alpha(view, zone or city): how much of its names shows; false: none of any
 function Places.Draw(view, alpha)
+	if not alpha and not next(shown) then return end
 	taken[1], taken[2], taken[3], taken[4], used = view.w / 2, TITLE[1], TITLE[2], "", 4
 	local gen = (Places.gen or 0) + 1
 	Places.gen = gen
 	local how = ns.Get("unexplored")
-	for zone, list in pairs(ns.PlaceNames) do
-		local most = alpha(zone)
+	for zone, list in pairs(alpha and ns.PlaceNames or {}) do
 		local x0, y0, x1, y1 = ns.Geometry.Rect(zone)
 		local left, top = view:ToScreen(x0, y0)
 		local right, bottom = view:ToScreen(x1, y1)
-		if most > 0 and right > 0 and bottom > 0 and left < view.w and top < view.h then
+		local most = right > 0 and bottom > 0 and left < view.w and top < view.h and alpha(view, zone) or 0
+		if most > 0 then
 			for _, place in ipairs(list) do
 				local x, y = view:ToScreen(place[2], place[3])
 				local known = how == "show" or not place[4] or ns.Explored.Has(zone, place[4])
@@ -67,9 +68,12 @@ function Places.Draw(view, alpha)
 					if Free(place[1], x, y, fs.half) then
 						taken[used + 1], taken[used + 2], taken[used + 3], taken[used + 4] = x, y, fs.half, place[1]
 						used = used + 4
-						fs:ClearAllPoints()
 						fs:SetPoint("CENTER", frame, "TOPLEFT", x, -y)
-						fs:SetAlpha(known and most or most * DARK)
+						local light = known and most or most * DARK
+						if fs.light ~= light then
+							fs.light = light
+							fs:SetAlpha(light)
+						end
 						fs.gen = gen
 						if not shown[place] then
 							shown[place] = fs
