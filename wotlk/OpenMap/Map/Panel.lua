@@ -59,7 +59,7 @@ local ACTIONS = {
 		run = function() StaticPopup_Show("OPENMAP_REPORT") end },
 }
 
-local TABS = { { "show", L["On the map"] }, { "people", L["People"] }, { "look", L["Look"] }, { "more", L["More"] } }
+local TABS = { { "show", L["On the map"] }, { "people", L["NPCs"] }, { "look", L["Look"] }, { "more", L["More"] } }
 
 -- a heading { text }, or { label, get, set, id =, icon = }
 local function Rows(tab)
@@ -89,6 +89,8 @@ local function Rows(tab)
 		local theirs = ns.Questie.IsHere() or ns.Questie.IsLoaded()
 		rows[#rows + 1] = Switch(theirs and L["Questie's quests"] or L["Quests"], "questie",
 			{ texture = "Interface\\GossipFrame\\AvailableQuestIcon" })
+		-- (those picked in Questie's own menu)
+		if theirs then rows[#rows + 1] = Switch(L["Questie's trainers and services"], "questiePlaces", { texture = "Interface\\Minimap\\Tracking\\Class" }) end
 		return rows
 	elseif tab == "people" then
 		local rows, all = {}, ns.Townsfolk.IsHere()
@@ -99,7 +101,6 @@ local function Rows(tab)
 			if all and kind.key == "class" then rows[#rows + 1] = { L["Trainers"] } end
 			if all or kind.own then rows[#rows + 1] = Switch(kind.name, kind.set.key, kind.look) end
 		end
-		if not all then rows[#rows + 1] = { L["The rest are in the OpenMap_Places folder: put it beside OpenMap's."] } end
 		return rows
 	elseif tab == "look" then
 		return {
@@ -111,9 +112,11 @@ local function Rows(tab)
 			Choice("ElvUI", "style", "dark", Icon("INV_Misc_EngGizmos_30"), "forever"),
 			{ L["The map"] },
 			Switch(L["Fade while moving"], "fadeMoving", Icon("Ability_Rogue_Sprint")),
+			Switch(L["Zone highlight on hover"], "hoverHighlight", Icon("Spell_Holy_MindVision")),
 			Switch(L["Zone levels"], "showLevels", Icon("Spell_ChargePositive")),
 			Switch(L["Coordinates"], "showCoords", Icon("INV_Misc_Spyglass_03")),
 			Switch(L["Terrain view"], "terrain", Icon("Spell_Nature_FarSight")),
+			Switch(L["Caves underground"], "caves", Icon("INV_Pick_02")),
 			Switch(L["Place names"], "placeNames", Icon("INV_Misc_Map_01")),
 		}
 	end
@@ -426,6 +429,12 @@ place:SetPoint("RIGHT", Panel.defaults, "LEFT", -6, 0)
 local hint = Look.Text(menu, "GameFontDisableSmall", L["A star puts that action or setting on the map as a button of its own."])
 hint:SetPoint("BOTTOMLEFT", menu, "BOTTOMLEFT", PAD, 15)
 
+-- (under both columns: it's wider than one)
+local note = Look.Text(menu, "GameFontHighlight", L["The rest are in the OpenMap_Places folder: put it beside OpenMap's."])
+note:SetWidth(WIDTH - 2 * PAD - 4)
+note:SetJustifyH("LEFT")
+Panel.note = note
+
 local function FillMenu()
 	local tab = TABS[1][1]
 	for _, t in ipairs(TABS) do if kept.tab == t[1] then tab = t[1] end end
@@ -468,6 +477,11 @@ local function FillMenu()
 	end
 	for i = nb + 1, #boxes do boxes[i]:Hide() end
 	local height = math.max(at[1], at[2]) + 10
+	Show(note, tab == "people" and not ns.Townsfolk.IsHere())
+	if note:IsShown() then
+		note:SetPoint("TOPLEFT", menu, "TOPLEFT", PAD + 2, top - height)
+		height = height + 24
+	end
 	Show(sliders, tab == "look")
 	if tab == "look" then
 		sliders:ClearAllPoints()
@@ -511,7 +525,7 @@ ns.OnLoaded(function()
 	local seen, byId = {}, Entries()
 	for i = #kept.favorites, 1, -1 do
 		local id = kept.favorites[i]
-		if type(id) ~= "string" or seen[id] or (not byId[id] and id ~= "questie" and not id:find("^folk_")) then table.remove(kept.favorites, i) else seen[id] = true end
+		if type(id) ~= "string" or seen[id] or (not byId[id] and id ~= "questie" and id ~= "questiePlaces" and not id:find("^folk_")) then table.remove(kept.favorites, i) else seen[id] = true end
 	end
 end)
 Window.OnOpened(function() Panel.SetOpen(kept.open) end)

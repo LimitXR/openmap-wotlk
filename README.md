@@ -28,13 +28,14 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **Services, trainers and rare mobs.** Vendors, repair, innkeepers, mailboxes, trainers, spirit healers and more, with no other addon needed. Each has its own option in the menu, off until you turn it on.
 - **Boats, zeppelins and flight masters.** Where each boat and zeppelin goes, and your faction's flight masters.
 - **Dungeons and raids.** Their entrances, and their maps, floor by floor. Inside one, the map key opens its map, with you and your group on it.
+- **Caves.** Zoom in on a cave, mine or crypt past the map's usual zoom, and its inside comes up, as the game's minimap shows it. Dungeons in one are marked at their own portals.
 - **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. Your quests are marked on the map, and a click shades where each is done; with Questie (Questie-335), its icons, tooltips and clicks instead.
 - **OpenMap's own menu.** What the map shows, its look, sizes and zoom, with a star to keep an option at hand on the map.
 - **Two styles.** WoW Forever's, or a dark one like ElvUI's.
 - **Fades while you move,** if you want it to, and as much as you say.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet: flight paths, caves and map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet: flight paths and map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 

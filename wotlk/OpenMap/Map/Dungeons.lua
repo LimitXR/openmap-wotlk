@@ -29,9 +29,7 @@ end
 -- the world its way in is in, or nil
 function DungeonMap.World(id)
 	for _, at in ipairs(ns.Entrances) do
-		for _, there in ipairs(at[3]) do
-			if there == id then return ns.Geometry.WorldAt(at[1]) end
-		end
+		if at[3] == id then return ns.Geometry.WorldAt(at[1]) end
 	end
 end
 
@@ -165,8 +163,8 @@ end
 
 -- the player and their group, where the floor on show is theirs
 local function Read(again)
-	local at, places = ns.Position.Inside(again)
 	local d = ns.Dungeons[shown]
+	local at, places = ns.Position.Inside(again, #(d.floors or {}) > 1)
 	local theirs
 	for i, n in ipairs(d.floors or {}) do if n == at then theirs = i end end
 	-- (a first floor whose picture is there twice is in the data once)
@@ -197,6 +195,7 @@ clip:SetScript("OnMouseWheel", Wheel)
 sheet:SetScript("OnMouseWheel", function() end)
 clip:SetScript("OnMouseDown", function(_, button)
 	moved = false
+	Window.CloseDrop()
 	if button == "LeftButton" then held = { Window.Cursor() } end
 end)
 clip:SetScript("OnMouseUp", function(_, button)
@@ -209,10 +208,13 @@ sheet:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then
 -- opening and closing it
 --------------------------------------------------------------------------------
 function DungeonMap.Shown() return shown, floor end
--- the floor on show and how many there are, for one of more than one
+-- the floor on show, for one of more than one, and all their names
 function DungeonMap.Floor()
 	local d = shown and ns.Dungeons[shown]
-	if d and d.floors and #d.floors > 1 then return Floor(d, floor), floor, #d.floors end
+	if not d or not d.floors or #d.floors < 2 then return end
+	local names = {}
+	for i in ipairs(d.floors) do names[i] = Floor(d, i) end
+	return names[floor], floor, names
 end
 -- the instance the player is in, if there's a map of it
 function DungeonMap.Here()
@@ -284,9 +286,7 @@ local function Inside()
 	if ns.Get("dungeonMap") then return DungeonMap.Open(id) end
 	DungeonMap.Close()
 	for _, at in ipairs(ns.Entrances) do
-		for _, there in ipairs(at[3]) do
-			if there == id then return Window.CenterOn(at[1], at[2], Window.view:Whole() * OUTSIDE) end
-		end
+		if at[3] == id then return Window.CenterOn(at[1], at[2], Window.view:Whole() * OUTSIDE) end
 	end
 end
 Window.OnOpened(Inside)
@@ -318,6 +318,14 @@ Window.OnTick(function(dt)
 		Read(sinceAnew >= ANEW)
 		if sinceAnew >= ANEW then sinceAnew = 0 end
 		if not shown then return end
+	end
+	-- (the player in every frame: a dungeon's map is so close that they'd be seen to jump)
+	if arrow.x then
+		local nx, ny = ns.Position.Step()
+		if nx and (nx ~= arrow.x or ny ~= arrow.y) then
+			arrow.x, arrow.y = nx, ny
+			Put(arrow, nx, ny)
+		end
 	end
 	if arrow.x then ns.Units.Turn(arrow, GetPlayerFacing() or 0) end
 	local names = {}

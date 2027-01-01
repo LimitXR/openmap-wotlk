@@ -138,6 +138,7 @@ function Widget:GetEffectiveScale() return self.scale * (self.parent and self.pa
 function Widget:SetParent(p) self.parent = p end
 function Widget:GetFrameStrata() return self.strata or self.parent and self.parent:GetFrameStrata() or "MEDIUM" end
 function Widget:GetParent() return self.parent end
+function Widget:SetDrawLayer(layer) self.layer = layer end
 -- (what's in a frame goes up and down with it)
 function Widget:SetFrameLevel(v)
 	assert(v >= 0)
@@ -280,8 +281,13 @@ function SetMapByID(id)
 	end
 end
 local visible = {}
+-- (the client has none while its own option for them is off)
+T.cvars = { questPOI = "1" }
+function GetCVar(name) return T.cvars[name] end
+function SetCVar(name, value) T.cvars[name] = tostring(value) end
 function QuestMapUpdateAllQuests()
 	visible = {}
+	if T.cvars.questPOI == "0" then return 0 end
 	for _, q in ipairs(T.quests) do if q.place and q.place[2] == T.SelectedFile() then visible[#visible + 1] = q end end
 	return #visible
 end
@@ -354,6 +360,7 @@ function GetCurrentMapDungeonLevel() return T.sel.file and T.sel.floor or 0 end
 function DungeonUsesTerrainMap() return T.terrain end
 function SetDungeonMapLevel(n) T.sel.floor = n end
 function GetPlayerFacing() return T.facing end
+function IsIndoors() return T.indoors and 1 or nil end
 function GetMapContinents()
 	if T.locale == "esES" then return "Kalimdor", "Reinos del Este", "Terrallende", "Rasganorte" end
 	return "Kalimdor", "Eastern Kingdoms", "Outland", "Northrend"
@@ -453,6 +460,8 @@ function T.Press(key)
 	local action = Resolve(key)
 	if action == "OPENMAP_TOGGLE" then OpenMap_Toggle() elseif action == "TOGGLEWORLDMAP" then ToggleFrame(WorldMapFrame) end
 end
+-- what the mouse is on: the map, or T.focus
+function GetMouseFocus() return T.focus or OpenMap_Area and OpenMap_Area() end
 function GetNumAddOns() return #T.addons end
 local function AddOn(which)
 	if type(which) == "number" then return T.addons[which] end

@@ -83,40 +83,11 @@ local function Paint(pin, look)
 	end
 end
 
--- a spreading set's overlapping icons slid apart, and those at one point fanned out: how far each goes from its place.
--- (After DragonUI's map pins, Copyright (c) 2026 NeticSoul, MIT licence.) It hangs on the zoom alone, so moving the map
--- doesn't shift them
-local APART, PASSES = 0.9, 8
-local function Spread(set, scale, size)
-	if set.spreadAt == scale and set.spreadSize == size then return end
-	set.spreadAt, set.spreadSize = scale, size
-	local marks, least = set.marks, size * APART
-	for _, mark in ipairs(marks) do mark.px, mark.py = mark.x * scale, mark.y * scale end
-	for _ = 1, PASSES do
-		local moved
-		for i = 1, #marks - 1 do
-			local a = marks[i]
-			for j = i + 1, #marks do
-				local b = marks[j]
-				local dx, dy = b.px - a.px, b.py - a.py
-				if dx < least and dx > -least and dy < least and dy > -least then
-					local dist = math.sqrt(dx * dx + dy * dy)
-					if dist < least - 0.01 then
-						if dist < 0.5 then
-							local angle = (i + j) * 2.399
-							dx, dy, dist = math.cos(angle), math.sin(angle), 1
-						end
-						local push = (least - dist) / dist * 0.5
-						a.px, a.py = a.px - dx * push, a.py - dy * push
-						b.px, b.py = b.px + dx * push, b.py + dy * push
-						moved = true
-					end
-				end
-			end
-		end
-		if not moved then break end
-	end
-	for _, mark in ipairs(marks) do mark.dx, mark.dy = mark.px - mark.x * scale, mark.py - mark.y * scale end
+-- where a mark is: what's deep in a cave is marked at the way down to it, and goes to its own place as the cave comes up
+local function Where(mark, view)
+	if not mark.door then return mark.x, mark.y end
+	local part = ns.Under.Deep(view, mark.door[1], mark.door[2])
+	return mark.x + (mark.door[1] - mark.x) * part, mark.y + (mark.door[2] - mark.y) * part
 end
 
 local function Draw()
@@ -128,11 +99,9 @@ local function Draw()
 		if alpha > 0 then
 			local size, first = set.size * scale * (set.small and ns.Questie.Grown(times) or 1), n + 1
 			local near = set.stack and (size * (set.stack == true and STACKED or set.stack)) ^ 2
-			if set.spread then Spread(set, view.scale, size) end
 			for _, mark in ipairs(set.marks) do
 				if set.low and n >= MOST then break end      -- (the places always have room)
-				local x, y = view:ToScreen(mark.x, mark.y)
-				if set.spread then x, y = x + mark.dx, y + mark.dy end
+				local x, y = view:ToScreen(Where(mark, view))
 				if x > -size and y > -size and x < view.w + size and y < view.h + size then
 					local under
 					if set.stack then
@@ -276,18 +245,26 @@ local DUNGEON = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Dungeon",
 local RAID = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Raid", coord = WHIRL }
 Points.DUNGEON, Points.RAID = DUNGEON, RAID
 
-local ways = { key = "dungeons", always = true, from = ZONE, size = 26, spread = true, marks = {} }
+-- (those by one another are one icon until the map's close enough for each to have its own)
+local ways = { key = "dungeons", always = true, from = ZONE, size = 26, stack = true, marks = {} }
 function ways.Tip(pin)
-	local id = pin.marks[1].id
-	local lines = ns.DungeonMap.Parts(id)
-	lines[#lines + 1] = { Look.Keys(L["Click: open its map"]), 0.6, 0.6, 0.6 }
-	Look.Tip(pin, "ANCHOR_RIGHT", ns.DungeonMap.Name(id), unpack(lines))
-end
-function ways.Click(pin) ns.DungeonMap.Open(pin.marks[1].id) end
-for _, at in ipairs(ns.Entrances) do
-	for _, id in ipairs(at[3]) do
-		ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], id = id, look = ns.Dungeons[id].raid and RAID or DUNGEON }
+	local id, lines = pin.marks[1].id, {}
+	if #pin.marks == 1 then
+		lines = ns.DungeonMap.Parts(id)
+	else
+		for i, mark in ipairs(pin.marks) do lines[i] = ns.DungeonMap.Name(mark.id) end
 	end
+	lines[#lines + 1] = { Look.Keys(#pin.marks > 1 and L["Click: pick one and open its map"] or L["Click: open its map"]), 0.6, 0.6, 0.6 }
+	Look.Tip(pin, "ANCHOR_RIGHT", #pin.marks > 1 and L["Dungeons and raids"] or ns.DungeonMap.Name(id), unpack(lines))
+end
+function ways.Click(pin)
+	if #pin.marks == 1 then return ns.DungeonMap.Open(pin.marks[1].id) end
+	local items = {}
+	for i, mark in ipairs(pin.marks) do items[i] = { ns.DungeonMap.Name(mark.id), nil, function() ns.DungeonMap.Open(mark.id) end } end
+	Points.Choose(pin, items)
+end
+for _, at in ipairs(ns.Entrances) do
+	ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], id = at[3], door = at[4] and { at[4], at[5] }, look = ns.Dungeons[at[3]].raid and RAID or DUNGEON }
 end
 
 -- (their pictures are loaded with the addon, not as the map moves)

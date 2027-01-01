@@ -1,5 +1,5 @@
--- Questie's quests on this map (upstream's Map/QuestieLayer.lua): the places, people and dungeons it can mark too are this
--- addon's own icons here (Points.lua, Townsfolk.lua). Questie hangs its own on Blizzard's map; here they're
+-- Questie's icons on this map (upstream's Map/QuestieLayer.lua): its quests, and the people and things picked in its own
+-- menu, but for those this addon is marking itself (Points.lua, Townsfolk.lua). Questie hangs its own on Blizzard's map; here they're
 -- pictures of ours, placed from the list it keeps of them (QuestieCompat.HBDPins, Questie-335). Its frames are
 -- only read, never moved or shown; its own tooltip and clicks do what they do there.
 
@@ -42,7 +42,7 @@ function Questie.IsLoaded()
 end
 
 local function Wanted()
-	if not ns.Get("questie") or not Questie.IsHere() then return false end
+	if not (ns.Get("questie") or ns.Get("questiePlaces")) or not Questie.IsHere() then return false end
 	local q = _G.Questie
 	local profile = type(q) == "table" and type(q.db) == "table" and q.db.profile
 	return type(profile) == "table" and profile.enabled ~= false and profile.enableMapIcons ~= false and profile
@@ -79,16 +79,47 @@ local function Place(maps, at)
 	return x, y
 end
 
+-- what Questie calls each kind this addon has too (its trades by the game's numbers for them), by the setting for ours
+local OURS = { flightMasters = { "Flight Master" }, folk_ammo = { "Ammo" }, folk_repair = { "Repair" }, folk_innkeeper = { "Innkeeper" },
+	folk_banker = { "Banker" }, folk_mailbox = { "Mailbox" }, folk_auctioneer = { "Auctioneer" }, folk_stable = { "Stable Master" },
+	folk_spirit = { "Spirit Healer" }, folk_class = { "Class Trainer" }, folk_firstaid = { 129 }, folk_blacksmithing = { 164 },
+	folk_leatherworking = { 165 }, folk_alchemy = { 171 }, folk_herbalism = { 182 }, folk_cooking = { 185 }, folk_mining = { 186 },
+	folk_tailoring = { 197 }, folk_engineering = { 202 }, folk_enchanting = { 333 }, folk_fishing = { 356 }, folk_skinning = { 393 },
+	folk_jewelcrafting = { 755 }, folk_inscription = { 773 } }
+
+-- the names of its frames for what's on this map already: the ways into dungeons always are
+local function Twice()
+	local out = {}
+	local ok, kinds = pcall(function() return QuestieLoader:ImportModule("QuestieMap").manualFrames end)
+	if not ok or type(kinds) ~= "table" then return out end
+	local function Add(kind)
+		for _, names in pairs(type(kinds[kind]) == "table" and kinds[kind] or {}) do
+			for _, name in pairs(names) do out[name] = true end
+		end
+	end
+	Add("instanceDungeon")
+	Add("instanceRaid")
+	for key, theirs in pairs(OURS) do
+		if ns.Get(key) and (key == "flightMasters" or key == "folk_spirit" or ns.Townsfolk.State() == "read") then Add(theirs[1]) end
+	end
+	return out
+end
+
 -- an icon's place is only worked out again when Questie moves it
 local known = setmetatable({}, { __mode = "k" })
 local function Read()
 	list = {}
 	local profile = Wanted()
 	if not profile then return end
-	local lib = Lib()
+	local lib, places = Lib(), {}
+	local quests, all = ns.Get("questie"), ns.Get("questiePlaces")
+	local twice = all and Twice()
 	for icon, at in pairs(lib.HBDPins.worldmapPins) do
 		local tex, data = icon.texture, icon.data
-		if tex and data and data.Type ~= "manual" and icon.type ~= "line" and not icon.hidden and tex.a ~= 0 then
+		local place = data and data.Type == "manual"
+		local wanted = quests
+		if place then wanted = all and not twice[icon:GetName() or ""] end
+		if tex and data and wanted and icon.type ~= "line" and not icon.hidden and tex.a ~= 0 then
 			local e = known[icon]
 			if not e or e.wx ~= at.x or e.wy ~= at.y or e.map ~= at.uiMapID or e.instance ~= at.instanceID then
 				e = { icon = icon, wx = at.x, wy = at.y, map = at.uiMapID, instance = at.instanceID }
@@ -97,13 +128,16 @@ local function Read()
 			end
 			if e.x then
 				local kind = data.Type
-				e.quest = data.Id
-				e.zone = (at.worldMapShowFlag or 0) < 2
+				e.quest = not place and data.Id or nil
+				e.zone = place or (at.worldMapShowFlag or 0) < 2
 				e.over = kind == "available" or kind == "complete"
-				list[#list + 1] = e
+				local into = place and places or list
+				into[#into + 1] = e
 			end
 		end
 	end
+	-- (the quests first: there's room for so many)
+	for _, e in ipairs(places) do list[#list + 1] = e end
 end
 
 local function Glow(icon, profile)
@@ -248,6 +282,7 @@ local function Again()
 end
 Window.OnClosed(Again)
 ns.OnSetting("questie", Again)
+ns.OnSetting("questiePlaces", Again)
 ns.OnSetting("iconSize", Window.Redraw)
 
 -- its icons larger and lit, or nil

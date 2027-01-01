@@ -450,8 +450,8 @@ end
 
 -- a list that scrolls, with a bar while there's more than fits: list.body holds what's in it; list:Fit(its height)
 Look.ARROW = 14                                  -- the room of each of its arrows
--- a list to pick from: Fill({ { text, what's at its right, fn() (nil: it can't be picked) }, ... }) gives its size, and
--- whoever has it places and shows it
+-- a list to pick from: Fill({ { text, what's at its right, fn() (nil: it can't be picked), stay = true (it stays open) },
+-- ... }, the most in a column) gives its size, and whoever has it places and shows it
 function Look.Menu(parent)
 	local menu = CreateFrame("Frame", nil, parent)
 	menu:EnableMouse(true)
@@ -463,7 +463,6 @@ function Look.Menu(parent)
 	local function Row(i)
 		local row = CreateFrame("Button", nil, menu)
 		row:SetHeight(20)
-		row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -6 - (i - 1) * 20)
 		Look.Hover(row)
 		row.text = Look.Text(row, "GameFontNormal")
 		row.text:SetPoint("LEFT", row, "LEFT", 5, 0)
@@ -471,29 +470,33 @@ function Look.Menu(parent)
 		row.more:SetPoint("RIGHT", row, "RIGHT", -5, 0)
 		row:SetScript("OnClick", function()
 			if not row.go then return end
-			menu:Hide()
+			if not row.stay then menu:Hide() end
 			row.go()
 		end)
 		menu.rows[i] = row
 		return row
 	end
-	function menu:Fill(items)
+	function menu:Fill(items, most)
 		local wide = 0
+		most = math.max(1, math.min(most or #items, #items))
 		for i, item in ipairs(items) do
 			local row = self.rows[i] or Row(i)
 			row.text:SetText(item[1])
 			row.more:SetText(item[2] or "")
-			row.go = item[3]
+			row.go, row.stay = item[3], item.stay
 			if item[3] then row.text:SetTextColor(unpack(dark and { 0.95, 0.95, 0.95 } or { 1, 0.82, 0 })) else row.text:SetTextColor(0.5, 0.5, 0.5) end
 			wide = math.max(wide, row.text:GetStringWidth() + row.more:GetStringWidth() + 34)
 			row:Show()
 		end
 		for i, row in ipairs(self.rows) do
 			row:SetWidth(wide)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6 + math.floor((i - 1) / most) * wide, -6 - (i - 1) % most * 20)
 			if i > #items then row:Hide() end
 		end
-		Look.Size(self, wide + 12, #items * 20 + 12)
-		return wide + 12, #items * 20 + 12
+		local w, h = math.max(1, math.ceil(#items / most)) * wide + 12, most * 20 + 12
+		Look.Size(self, w, h)
+		return w, h
 	end
 	return menu
 end

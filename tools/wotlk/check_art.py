@@ -14,6 +14,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
+import caves  # noqa: E402
 import client as wow  # noqa: E402
 import extract  # noqa: E402
 
@@ -60,7 +61,7 @@ def apart(name, listed, kinds, addon=bake.ADDON):
 def check(addon=bake.ADDON, listed=None):
     listed, wrong = listed or extract.listed(), []
     media, tables = os.path.join(addon, "Media"), {}
-    for name in ("Zones", "Tiles", "Fog", "Cities", "Labels", "Dungeons"):
+    for name in ("Zones", "Tiles", "Fog", "Cities", "Labels", "Dungeons", "Caves"):
         with open(os.path.join(addon, "Data", name + ".lua"), encoding="utf-8") as f:
             tables[name] = f.read()
 
@@ -83,6 +84,9 @@ def check(addon=bake.ADDON, listed=None):
         want |= {"Names/%s_%d_%d.blp" % (n, i, j) for i in range(int(cols)) for j in range(int(rows))}
     for n, floors in re.findall(r'file = "(\w+)", floors = \{ ([\d, ]+) \}.*own = true', tables["Dungeons"]):
         want |= {"Dungeons/%s%s_%d.blp" % (n, f, i) for f in floors.split(", ") for i in range(1, 13)}
+    for n, w, h, none in re.findall(r'^\t\{ "[^"]+", "(\w+)", [\d.]+, [\d.]+, [\d.]+, [\d.]+, (\d+), (\d+)(.*) \},', tables["Caves"], re.M):
+        want |= {"Caves/%s_%d_%d.blp" % (n, i, j) for i in range(len(caves.cuts(int(w)))) for j in range(len(caves.cuts(int(h))))
+                 if "[%d]" % (i * 100 + j) not in none}
     other = {}
     for name, kinds in (("Outland", (("near", "Tiles"), ("shore", "Shore"), ("lands", "Lands"))), ("Northrend", (("near", "Tiles"), ("shore", "Shore")))):
         if listed.get(name.lower()):

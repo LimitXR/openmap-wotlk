@@ -91,6 +91,7 @@ local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 hint:SetPoint("LEFT", box, "LEFT", 2, 0)
 hint:SetText(L["Search a zone..."])
 Search.box, Search.hint = box, hint
+ns.Go.button:SetPoint("RIGHT", box, "LEFT", -12, 0)
 
 local list = CreateFrame("Frame", nil, Window.frame)
 list:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
@@ -149,7 +150,10 @@ local function Update()
 	end
 end
 box:SetScript("OnTextChanged", Update)
-box:SetScript("OnEditFocusGained", Update)
+box:SetScript("OnEditFocusGained", function()
+	Window.CloseDrop()
+	Update()
+end)
 box:SetScript("OnEditFocusLost", Update)
 box:SetScript("OnEnterPressed", function() if results[1] then Search.Go(results[1]) end end)
 box:SetScript("OnEscapePressed", function()

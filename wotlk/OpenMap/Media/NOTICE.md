@@ -33,6 +33,8 @@ and `bake.py` write the images.
 - `Stain.blp`: the mottling of the open sea of the Stranglethorn Vale map, made to repeat.
 - `Inside/`: Ironforge, the Undercity and the Exodar from inside, for close up: the game's own minimap pictures of their rooms
   (`textures\Minimap`), put together by `inside.py` where the terrain files say each city stands.
+- `Caves/`: caves and mines from inside, for close up: the game's own minimap pictures of their rooms (`textures\Minimap`), put
+  together by `caves.py` where the terrain files say each stands; rooms the client has all but black are lit so they can be seen.
 - `Cities/`: the city maps, cut down to the city. `Plain/`: the same without the names lettered on them, for when the addon letters
   them itself (`places.py`, `lettering.py`: mended with pieces of the same map from round each name). `Banners/`: the zones' maps' name banners for them (`banners.py`,
   mostly with the outlines OpenMap traced).

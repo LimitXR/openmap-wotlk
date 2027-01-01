@@ -109,12 +109,15 @@ local function Crumb(i)
 end
 for i = 1, 4 do crumbs[i] = Crumb(i) end
 
--- after a dungeon's floor, the button to the next (a right click: to the one before)
-local change = Window.Button(Window.strip, L["Change floor"], function(_, button)
-	local _, at, last = ns.DungeonMap.Floor()
-	if at then ns.DungeonMap.Show((at - 1 + (button == "RightButton" and -1 or 1)) % last + 1) end
+-- after a dungeon's floor, the button with the list of them
+local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:16|t"
+local change = Window.Button(Window.strip, L["Change floor"], function(self)
+	local _, at, names = ns.DungeonMap.Floor()
+	if not at then return end
+	local items = {}
+	for i, name in ipairs(names) do items[i] = { name, i == at and TICK or nil, function() ns.DungeonMap.Show(i) end } end
+	Window.Drop(self, items)
 end)
-change:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 change:SetPoint("LEFT", crumbs[4], "RIGHT", 6, 0)
 change:Hide()
 Info.change = change
@@ -167,7 +170,7 @@ local function Fill()
 	Say(4, name and called, zone and Go)
 end
 
-local ROOM = 190                             -- px the search keeps at the end of it
+local ROOM = 190                             -- px the search keeps at the end of it, and the zones' button (Go.lua) its own
 local function Path()
 	Fill()
 	local wide, last = Look.IsDark() and 4 or 48, 0
@@ -180,7 +183,7 @@ local function Path()
 	if change:IsShown() then wide = wide + change:GetWidth() + 6 end
 	-- (with what the dots save, so it doesn't go to and fro)
 	if short then wide = wide + 60 end
-	if (wide > Window.view.w - ROOM) ~= short then
+	if (wide > Window.view.w - ROOM - ns.Go.button:GetWidth()) ~= short then
 		short = not short
 		Fill()
 	end

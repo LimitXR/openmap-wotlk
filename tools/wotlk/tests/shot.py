@@ -4,7 +4,7 @@
 
 Options: any setting; explored=all; screen=1400x900 (in the interface's units); locale=esES; window=1 (the map in its
 window, not over the whole screen); menu=show|people|look|more (that tab of the menu open);
-dungeon=<id>[:floor] (that map open); quest=<n> (that line of the quest log clicked); lua=<file> (run before the addon loads).
+dungeon=<id>[:floor] (that map open); list=zones|floors (that list open; zones:<n>, that continent's); quest=<n> (that line of the quest log clicked); lua=<file> (run before the addon loads).
 Needs OPENMAP_WOTLK, a client's folder, for the game's own images and font. Not the client: what it draws of the
 game's templates and backdrops is only what the addon uses.
 """
@@ -52,7 +52,7 @@ class Shot:
         """[[(word, colour)]] as it wraps in that width (0: it doesn't)"""
         ink, out, line, used = None, [], [], 0
         font = self.font(fs.font[2], fs.font[1])
-        for bit in re.split(r"(\|c[0-9a-fA-F]{8}|\|r|\s+)", fs.text_ or ""):
+        for bit in re.split(r"(\|c[0-9a-fA-F]{8}|\|r|\s+)", re.sub(r"\|T.*?\|t", "\u221a", fs.text_ or "")):
             if re.fullmatch(r"\|c[0-9a-fA-F]{8}", bit):
                 ink = tuple(int(bit[i:i + 2], 16) / 255 for i in (4, 6, 8))
             elif bit == "|r":
@@ -309,6 +309,7 @@ def main(out, zone, scale, *options):
         with open(options.pop("lua"), encoding="utf-8") as f:
             before += f.read()
     menu, window, quest = options.pop("menu", None), options.pop("window", None), options.pop("quest", None)
+    drop = options.pop("list", None)
     dungeon, cosmic = options.pop("dungeon", None), options.pop("cosmic", None)
     with client.Client(os.environ["OPENMAP_WOTLK"]) as files:
         shot = Shot(game, files)
@@ -321,6 +322,7 @@ def main(out, zone, scale, *options):
         for key, value in options.items():
             game.ns.Set(key, {"true": True, "false": False}.get(value, float(value) if re.fullmatch(r"[\d.]+", value) else value))
         game.open()
+        game.T.focus = game.W.area
         game.W.SetFull(not window)
         if quest:
             game.script(game.ns.Quests.rows[int(quest)], "OnClick", "LeftButton")
@@ -333,6 +335,11 @@ def main(out, zone, scale, *options):
             game.ns.Cosmic.Open()
             if cosmic in game.ns.Cosmic.buttons:
                 game.script(game.ns.Cosmic.buttons[cosmic], "OnEnter")
+        if drop:
+            which, _, nth = drop.partition(":")
+            game.script(game.ns.Go.button if which == "zones" else game.ns.Info.change, "OnClick")
+            if nth:
+                game.script(game.W.drop.rows[int(nth)], "OnClick")
         if menu:
             game.ns.Panel.SetOpen(True)
             game.script(next(b for b in game.ns.Panel.tabs.values() if b.key == menu), "OnClick")

@@ -82,7 +82,7 @@ class Outland(wow.Game):
         self.open()
         for scale in (1, 5, 12, 20):
             self.look(*self.zone("TerokkarForest"), scale, 3)
-        files = {t.file for t in self.textures("\\Media\\") if not re.search(r"Media.(Outland|Marks|Names.en_7)", t.file)}
+        files = {t.file for t in self.textures("\\Media\\") if not re.search(r"Media.(Outland|Marks|Names.en_7|Caves.Expansion01)", t.file)}
         self.assertEqual(files, set())
         self.assertEqual(self.ns.Layers.failed, 0)
         for world, prefix in (("Elwynn", ""), ("Hellfire", "Outland\\")):

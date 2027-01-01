@@ -1,7 +1,7 @@
 -- What the map is drawn from, bottom to top: Blizzard's world map, its continents' maps, the zones' joined pictures
 -- (coarse, sea and all; then fine), the terrain, the sea and the mountains that go over that, the dark or the blank
 -- paper over what isn't explored, the city maps and
--- their banners, the names. How far out each comes in is upstream's (Map/Stitch.lua).
+-- their banners, the caves, the names. How far out each comes in is upstream's (Map/Stitch.lua).
 
 local _, ns = ...
 
@@ -119,7 +119,7 @@ end
 --------------------------------------------------------------------------------
 -- the layers
 --------------------------------------------------------------------------------
-local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, inside, cities, banners, names
+local world, lands, far, stain, near, under, underGrey, over, overGrey, shore, fog, inside, cities, caves, banners, names
 -- (Northrend's lie on Azeroth's sea, over its own)
 ns.Tiles.north, ns.Tiles.northShore = ns.Northrend.tiles.near, ns.Northrend.tiles.shore
 local tiles, listed = { azeroth = ns.Tiles, outland = ns.Outland.tiles }, { azeroth = {}, outland = {} }
@@ -131,10 +131,11 @@ function Layers.Create(canvas)
 	over, overGrey = NewSheet(canvas, 8, 60), NewSheet(canvas, 9, 60)
 	shore = NewSheet(canvas, 10, 60)
 	fog, inside, cities = NewSheet(canvas, 11), NewSheet(canvas, 12), NewSheet(canvas, 13)
-	banners = NewSheet(canvas, 14)
-	names = NewSheet(canvas, 15)
-	ns.Places.Create(canvas, 15)
-	Layers.top = canvas:GetFrameLevel() + 16
+	caves = NewSheet(canvas, 14, 60)
+	banners = NewSheet(canvas, 15)
+	names = NewSheet(canvas, 16)
+	ns.Places.Create(canvas, 16)
+	Layers.top = canvas:GetFrameLevel() + 17
 	for world, kinds in pairs(tiles) do
 		for kind, t in pairs(kinds) do
 			listed[world][kind] = {}
@@ -368,7 +369,7 @@ function Layers.Thin(at, view)
 	for _, sheet in ipairs({ world, lands, far }) do Part(sheet, under_ * (fine and 0.6 or 1)) end
 	Part(near, under_ * 0.4)
 	for _, sheet in ipairs({ under, underGrey, over, overGrey }) do Part(sheet, 0.7) end
-	for _, sheet in ipairs({ shore, fog, inside, cities }) do Part(sheet, 0.5) end
+	for _, sheet in ipairs({ shore, fog, inside, cities, caves }) do Part(sheet, 0.5) end
 end
 
 -- on a faint map the open sea, which has no shore of its own, would let more through than the sea by it, in squares: there
@@ -412,6 +413,7 @@ function Layers.Draw(view)
 		if ns.Fade.at < 1 then FillShore(view, math.min(1, mix / SHORE_IN), x0, y0, x1, y1) end
 	end
 	DrawCities(view, x0, y0, x1, y1)
+	ns.Under.Draw(view, caves, x0, y0, x1, y1)
 	if zones > 0 then DrawBanners(view, zones, x0, y0, x1, y1) end
 	ns.Names.Draw(view, Times(view), names)
 	ns.Places.Draw(view, function(name)

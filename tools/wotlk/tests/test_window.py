@@ -374,6 +374,7 @@ class Terrain(wow.Game):
         self.start()
         self.open()
         v = self.W.view
+        self.ns.Set("caves", False)                                 # (over one the zoom goes on: test_caves.py)
         self.look(*self.zone("Tanaris"), v.MinScale(v))
         for turn in range(1, 21):
             v.ZoomAt(v, 1.25, *v.ToScreen(v, *self.zone("Tanaris")))
@@ -672,6 +673,28 @@ class ViewTest(wow.Game):
             self.call("GlideTo", x, y, scale)
             self.settle()
             self.near((self.v.x, self.v.y, self.v.scale), (x, y, scale))
+
+    def test_a_glide_doesnt_jump_at_its_end(self):
+        edge = self.v.bounds
+        ends = ((735, 465, 8), ((edge[1] + edge[3]) / 2, (edge[2] + edge[4]) / 2, 0), (edge[3], edge[2], 12), (edge[1], edge[4], 9))
+        for start in ends:                                          # (the map's edges hold it back on the way)
+            for end in ends:
+                self.call("CenterOn", *start)
+                self.call("GlideTo", *end)
+                moves, went = [1e9], True
+                while went:
+                    x, y = self.v.x, self.v.y
+                    went = self.call("Step", 1 / 60)
+                    moves.append(max(abs(self.v.x - x), abs(self.v.y - y)) * self.v.scale)
+                self.assertLess(moves[-2], 1, (start, end))
+
+    def test_a_window_resized_on_the_way(self):
+        self.call("CenterOn", 735, 465, 8)
+        self.call("GlideTo", 750, 480, 14)
+        self.call("Step", 1 / 60)
+        self.v.goal["from"][3] = self.v.target
+        self.settle()
+        self.near((self.v.x, self.v.y, self.v.scale), (750, 480, 14))
 
     def test_a_drag_stops_a_glide(self):
         for scale in (8, 14):

@@ -7,8 +7,7 @@ ns.Units = Units
 
 local ARROW, DOT = 32, 28                    -- (the dot itself is a little over half of its picture)
 local CORPSE = 18                            -- upstream's is 24 (Map/PadView.lua); the picture is as there: the game's tombstone
-local EVERY = 0.1                            -- seconds between looks for the player
-local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- ... for the group on the player's map, and anywhere
+local GROUP_EVERY, FAR_EVERY = 0.5, 2        -- seconds between looks for the group on the player's map, and anywhere
 local REACH = 10                             -- px from a dot its name shows
 
 local Window, Look = ns.Window, ns.Look
@@ -154,9 +153,9 @@ end
 
 function Units.PlayerPlace() return px, py end
 
-local since, sinceGroup, sinceFar, sinceCorpse
+local sinceGroup, sinceFar, sinceCorpse
 local function Forget()
-	since, sinceGroup, sinceFar, sinceCorpse = EVERY, GROUP_EVERY, FAR_EVERY, FAR_EVERY
+	sinceGroup, sinceFar, sinceCorpse = GROUP_EVERY, FAR_EVERY, FAR_EVERY
 	corpse.x, corpse.y = nil, nil
 	px, py, facing = nil, nil, nil           -- (they may be far away by the next time)
 	for unit in pairs(dots) do Drop(unit) end
@@ -178,16 +177,15 @@ Window.OnTick(function(dt)
 			Turn(now)
 		end
 	end
-	since, sinceGroup, sinceFar = since + dt, sinceGroup + dt, sinceFar + dt
-	if since >= EVERY then
-		since = 0
-		local x, y, f = ns.Position.Player()
-		-- (not found while Blizzard's map is on another zone, or between looks: the last place stands)
-		if x or (ns.Position.CanSelect() and not ns.Position.InWorld()) then
-			if x ~= px or y ~= py then
-				px, py, facing = x, y, f
-				Place()
-			end
+	sinceGroup, sinceFar = sinceGroup + dt, sinceFar + dt
+	-- (every frame: close up, in a cave most of all, they'd be seen to jump)
+	local x, y, f = ns.Position.Player()
+	-- (not found while Blizzard's map is on another zone, or between looks: the last place stands)
+	if x or (ns.Position.CanSelect() and not ns.Position.InWorld()) then
+		if x ~= px or y ~= py then
+			local there = px and x
+			px, py, facing = x, y, f
+			if there and ns.Get("playerArrow") then Put(arrow, px, py) else Place() end
 		end
 	end
 	sinceCorpse = sinceCorpse + dt

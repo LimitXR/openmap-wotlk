@@ -27,6 +27,8 @@ sys.path.insert(0, HERE)
 import bake  # noqa: E402
 import client as wow  # noqa: E402
 import extract  # noqa: E402
+import inside  # noqa: E402
+import minimap  # noqa: E402
 import mpq  # noqa: E402
 import outland  # noqa: E402
 import world  # noqa: E402
@@ -59,6 +61,17 @@ SAILINGS = {
 }
 # those whose ghosts' way back (Map) isn't given: the triggers of their own ways in (AreaTrigger)
 DOORS = {533: (5191, 5192, 5193, 5194), 724: (5869,), 550: (4470,), 552: (4468,), 553: (4467,), 554: (4469,)}
+# those whose portal is deep under the ground, far from where people go down to it: marked at the building they go in by,
+# where the terrain's files have it (World/wmo/Dungeon/...), until the map's so close that the cave shows. Blackrock Mountain's
+# are left: each is inside the mountain
+GATES = {
+    36: r"AZ_Deadmines\AZ_Deadmines_A", 43: r"KL_Wailing\WailingCaverns_Teeth", 48: r"KL_Blackfathom\Blackfathom",
+    70: r"KZ_Uldaman\KZ_Uldaman_A", 90: r"KZ_Gnomeragon\KZ_Gnomeragon", 109: r"SunkenTemple\AZ_SunkenTemple",
+    **dict.fromkeys((269, 534, 560, 595), r"CavernsOfTime\CavernsOfTime"),
+    **dict.fromkeys((545, 546, 547, 548), r"OL_Coilfang\Coilfang_ZangarEntrance"),
+    **dict.fromkeys((615, 724), r"..\Northrend\Buildings\Wyrmrest"),
+}
+GROUND = {0: "Azeroth", 1: "Kalimdor", OUTLAND: "Expansion01", NORTHREND: "Northrend"}      # the maps' folders
 UNUSED = {169, 44, 598}                                     # instances nobody can go into
 EVENTS = {285, 286, 287, 288}                               # the dungeon finder's holiday bosses
 NAMES = {534: "Hyjal Summit", 269: "The Black Morass", 560: "Old Hillsbrad Foothills", 580: "Sunwell Plateau",
@@ -71,7 +84,7 @@ BOTH = {"The Shadow Vault, Icecrown", "Acherus: The Ebon Hold"}
 ONE = {"Zabra'jin, Zangarmarsh": "Horde", "Orebor Harborage, Zangarmarsh": "Alliance"}
 # nodes no flight master stands at: the Skyguard's own flights, and quests'
 NOBODY = r"Quest|Generic|Transport|Filming|\(to |Beach|^Skettis$|^Ogri'La$"
-TOGETHER = 60                                               # yards: ways in nearer than this are one mark
+TOGETHER = 60                                               # yards: a path's stops nearer than this are one quay
 
 Dungeon = dict
 
@@ -211,8 +224,23 @@ def dungeons(client, later):
     return out
 
 
+def gate(client, game_map, x, y, building):
+    """where a building near there stands, north and west"""
+    path = os.path.normpath("World\\wmo\\Dungeon\\%s.wmo" % building).replace("/", "\\")
+    name, (col, row) = GROUND[game_map], (int(32 - v / minimap.TILE) for v in (y, x))
+    for c in range(col - 1, col + 2):
+        for r in range(row - 1, row + 2):
+            try:
+                at = inside.stands(client.read("World\\Maps\\%s\\%s_%d_%d.adt" % (name, name, c, r)), path)
+            except wow.Missing:
+                continue
+            if at:
+                return inside.turned(*at[:2])[:2]
+    raise RuntimeError("the terrain has no " + building)
+
+
 def entrances(client, ground, found):
-    """[(x, y, [map, ...])], those by one another as one"""
+    """[(x, y, map, its portal's x and y if it isn't marked there)]"""
     triggers = {r.int(0): (r.int(1), r.float(2), r.float(3)) for r in client.dbc("AreaTrigger")}
     out = []
     for id_, d in sorted(found.items()):
@@ -221,15 +249,9 @@ def entrances(client, ground, found):
             spots = [triggers[t] for t in DOORS[id_]]
             where, x, y = spots[0][0], *(sum(s[i] for s in spots) / len(spots) for i in (1, 2))
         at = (x or y) and ground.at(where, x, y)
-        if not at:
-            continue
-        for e in out:
-            if e[2] == where and math.dist(e[3:5], (x, y)) < TOGETHER:
-                e[5].append(id_)
-                break
-        else:
-            out.append((*at, where, x, y, [id_]))
-    return [(e[0], e[1], e[5]) for e in out]
+        if at:
+            out.append((*ground.at(where, *gate(client, where, x, y, GATES[id_])), id_, *at) if id_ in GATES else (*at, id_))
+    return out
 
 
 # WorldSafeLocs that no spirit healer stands at: where battlegrounds, a boat or an arena put you, the makers' own places, and
@@ -260,8 +282,8 @@ def points_lua(docked, flown, doors, buried):
     out += ["\t{ %s, %s, %.2f, %.2f, %s, %s, %d }," % (_q(k), _q(w), x, y, _q(p), _q(z), to) for k, w, x, y, p, z, to in docked]
     out += ["}", "", "-- the flight masters: { name, whose (nil: both's), x, y }", "ns.Flights = {"]
     out += ["\t{ %s, %s, %.2f, %.2f }," % (_q(n), _q(w), x, y) for n, w, x, y in flown]
-    out += ["}", "", "-- the ways into dungeons and raids: { x, y, Dungeons.lua's numbers of what's there }", "ns.Entrances = {"]
-    out += ["\t{ %.2f, %.2f, { %s } }," % (x, y, ", ".join(map(str, ids))) for x, y, ids in doors]
+    out += ["}", "", "-- the ways into dungeons and raids: { x, y, Dungeons.lua's number, and where its portal is if that's deep in a cave }", "ns.Entrances = {"]
+    out += ["\t{ %.2f, %.2f, %d%s }," % (x, y, id_, "".join(", %.2f" % v for v in door)) for x, y, id_, *door in doors]
     out += ["}", "", "-- the graveyards, each with its spirit healer: { x, y }", "ns.Graves = {"]
     out += ["\t{ %.2f, %.2f }," % at for at in buried]
     return "\n".join(out + ["}", ""])

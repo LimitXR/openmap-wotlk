@@ -491,6 +491,25 @@ class PeopleOnTheMap(wow.Game):
         self.assertEqual(set(self.ns.Units.dots), set())
         self.assertEqual(self.T.SelectedFile(), "Elwynn")
 
+    def test_close_up_the_arrow_moves_in_every_frame(self):
+        self.start()
+        self.open()
+        x, y = self.ns.Units.PlayerPlace()
+        for following in (False, True):
+            self.look(x, y, 60, 1)
+            self.W.Follow(following)
+            self.tick(0.5)
+            steps = []
+            for i in range(30):
+                before = self.ns.Units.PlayerPlace()[0], self.W.view.x
+                self.do("T.units.player.x = T.units.player.x + 0.0002")
+                self.tick()
+                steps.append([b - a for a, b in zip(before, (self.ns.Units.PlayerPlace()[0], self.W.view.x), strict=True)])
+            arrow, view = zip(*steps, strict=True)
+            self.assertGreater(min(arrow), 0)
+            self.assertLess(max(view) * 60, 2)                       # (the map under it goes as smoothly: px)
+            self.assertEqual(sum(view) > 0, following)
+
     def test_the_players_body(self):
         self.start('T.corpse = { file = "Elwynn", x = 0.4, y = 0.6, c = 2 }')
         self.open()
@@ -1012,9 +1031,39 @@ class QuestieIcons(wow.Game):
         self.tick(0.1)
         self.assertGreater(self.pin().level, max(t.parent.level for t in self.textures("\\Media\\")))
 
-    def test_only_its_quests_are_shown(self):
-        self.begin('T.Icon(1429, 0.4, 0.6, { Type = "manual", Id = 5, TexCoords = {} })')
-        self.assertEqual([p for p in self.ns.Questie.pins.values() if p.shown], [])
+    PEOPLE = """QuestieLoader = { ImportModule = function(_, name) return name == "QuestieMap" and
+            { manualFrames = { Mailbox = { { "Box" } }, ["Flight Master"] = { { "Flyer" } }, instanceRaid = { { "Way" } }, [171] = { { "Brewer" } } } } or {} end }
+        for i, name in ipairs({ "Box", "Flyer", "Way", "Brewer" }) do
+            local f = T.Icon(1429, 0.3 + i / 10, 0.6, { Type = "manual", Id = 5 })
+            f.name, f.texture.file = name, name
+        end"""
+
+    def people(self):
+        self.tick(2)
+        return sorted(p.texture.file for p in self.ns.Questie.pins.values() if p.shown)
+
+    def test_its_people_are_shown_once(self):
+        """those picked in its own menu, but what this map marks itself"""
+        self.begin(self.PEOPLE)
+        self.assertEqual(self.people(), [])                         # (off to begin with)
+        self.ns.Set("questiePlaces", True)
+        self.assertEqual(self.people(), ["Box", "Brewer"])
+        self.ns.Set("flightMasters", False)
+        self.assertEqual(self.people(), ["Box", "Brewer", "Flyer"])
+        self.ns.Set("questie", False)                               # (its quests are another option)
+        self.assertEqual(self.people(), ["Box", "Brewer", "Flyer"])
+        self.ns.Set("questiePlaces", False)
+        self.assertEqual(self.people(), [])
+
+    def test_its_people_are_ours_where_weve_them(self):
+        self.start(self.SETUP)
+        self.do(self.PEOPLE + """
+            T.addons[2] = { name = 'OpenMap_Places', asleep = true, Load = function() OpenMap_Places = { mailbox = { { 730, 469 } } } end }""")
+        self.ns.Set("folk_mailbox", True)
+        self.ns.Set("questiePlaces", True)
+        self.open()
+        self.look(*self.zone("Elwynn"), 12, 2)
+        self.assertEqual(self.people(), ["Brewer"])
 
     def test_the_mark_of_a_quest_a_thing_starts(self):
         self.begin('T.a = T.Icon(1429, 0.4, 0.6, { Type = "available" }); local b = T.a:CreateTexture(); b:SetTexture("quest"); T.a.texture.questBadge = b')
@@ -1220,6 +1269,86 @@ class Style(wow.Game):
             self.assertEqual(self.errors(), [])
 
 
+class ZonesList(wow.Game):
+    """the zone under the cursor lit, and the list of them"""
+    def setUp(self):
+        self.start()
+        self.do("function OpenMap_Area() return OpenMapFrame.test_area end")
+        self.g.OpenMapFrame.test_area = self.W.area
+        self.open()
+
+    def point(self, zone):
+        sx, sy = self.W.view.ToScreen(self.W.view, *self.zone(zone))
+        self.do("T.at = { %f, %f }; OpenMapCursor = nil" % (sx, sy))
+        self.W.Cursor = self.lua.eval("function() return T.at[1], T.at[2] end")
+        self.tick()
+
+    def light(self):
+        light = self.ns.Glow.light
+        return light.shown and light.file.rsplit("\\", 1)[1]
+
+    def test_the_zone_a_click_goes_into_is_lit(self):
+        self.look(*self.zone("Elwynn"), self.W.view.Whole(self.W.view) * 2.6, 2)
+        self.point("Westfall")
+        self.assertEqual(self.light(), "WestfallHighlight")
+        self.point("Stormwind")                                     # (the game has no light for a city)
+        self.assertFalse(self.light())
+        self.point("Elwynn")
+        self.assertEqual(self.light(), "ElwynnHighlight")
+        self.do("T.focus = UIParent")                               # (on a list over the map)
+        self.tick()
+        self.assertFalse(self.light())
+        self.do("T.focus = nil")
+        self.ns.Set("hoverHighlight", False)
+        self.tick()
+        self.assertFalse(self.light())
+
+    def test_none_once_in_it(self):
+        self.W.ShowZone("Elwynn")
+        self.tick(3)
+        self.point("Elwynn")
+        self.assertFalse(self.light())
+
+    def rows(self):
+        return [r for r in self.W.drop.rows.values() if r.shown]
+
+    def names(self):
+        return [r.text.text_ for r in self.rows()]
+
+    def test_every_zone_is_in_one_list(self):
+        found = [z[1] for c in range(1, 5) for z in self.ns.Go.Zones(c).values()]
+        self.assertEqual(sorted(found), sorted([*self.ns.Zones, *self.ns.Lands]))
+        where = {z[1]: c for c in range(1, 5) for z in self.ns.Go.Zones(c).values()}
+        self.assertEqual([where[z] for z in ("Durotar", "AzuremystIsle", "Hyjal", "Westfall", "Ghostlands", "Hellfire", "Dragonblight")],
+                         [1, 1, 1, 2, 2, 3, 4])
+
+    def test_a_zone_is_picked_by_its_continent(self):
+        button = self.ns.Go.button
+        self.look(501, 334, 0)
+        self.script(button, "OnClick")
+        self.assertEqual(self.names(), ["Kalimdor", "Eastern Kingdoms", "Outland", "Northrend"])
+        self.script(self.rows()[1], "OnClick")
+        westfall = next(r for r in self.rows() if r.text.text_ in ("Westfall",))
+        self.script(westfall, "OnClick")
+        self.assertFalse(self.W.drop.shown)
+        self.tick(4)
+        self.near((self.W.view.x, self.W.view.y), self.zone("Westfall"), 0.5)
+        self.script(button, "OnClick")                              # (in a zone: its continent's)
+        self.assertIn("Westfall", self.names())
+        self.script(self.rows()[0], "OnClick")
+        self.assertEqual(len(self.names()), 4)
+        self.script(button, "OnClick")
+        self.assertFalse(self.W.drop.shown)
+
+    def test_the_list_goes_with_the_map(self):
+        self.script(self.ns.Go.button, "OnClick")
+        self.W.Press("LeftButton")
+        self.assertFalse(self.W.drop.shown)
+        self.script(self.ns.Go.button, "OnClick")
+        self.W.Close()
+        self.assertFalse(self.W.drop.shown)
+
+
 class OwnQuests(wow.Game):
     """the log's quests on the map without Questie, by what the client knows of them"""
     LOG = """T.quests = { { "Elwynn Forest", header = true },
@@ -1287,6 +1416,22 @@ class OwnQuests(wow.Game):
     def test_questies_take_their_place(self):
         self.begin("T.addons = { { name = 'Questie-335', title = 'Questie', loaded = true } }; T.loaded = { ['Questie-335'] = true }")
         self.assertEqual(self.ns.Questie.IsLoaded() and self.marks() or {}, {})
+
+    def test_the_games_own_option_off_hides_none(self):
+        """Questie turns it off for good, and the client then knows no quest's place"""
+        self.begin("T.cvars.questPOI = '0'")
+        self.assertEqual(set(self.marks()), {33, 109})
+        self.W.Close()
+        self.assertEqual(self.T.cvars.questPOI, "0")                # (as it was)
+        self.W.Open()
+        self.tick(2)
+        self.assertEqual(self.T.cvars.questPOI, "1")
+        self.T.Fire("PLAYER_LOGOUT")
+        self.assertEqual(self.T.cvars.questPOI, "0")
+
+    def test_the_games_option_is_left_to_questie(self):
+        self.begin("T.cvars.questPOI = '0'; T.addons = { { name = 'Questie-335', title = 'Questie' } }")
+        self.assertEqual(self.T.cvars.questPOI, "0")
 
     def test_a_burst_of_events_is_read_once(self):
         self.begin()

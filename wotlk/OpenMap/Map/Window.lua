@@ -97,6 +97,24 @@ function Window.Button(parent, text, onClick)
 	return b
 end
 
+-- the list under one of those buttons, which its next click takes away, as does one anywhere on the map
+local drop
+function Window.Drop(button, items, most)
+	if not drop then
+		drop = Look.Menu(frame)
+		drop:SetFrameLevel(ns.Layers.top + 22)
+		Window.drop = drop
+	end
+	if drop:IsShown() and drop.of == button and not items.again then return drop:Hide() end
+	drop.of = button
+	local w = drop:Fill(items, most)
+	drop:ClearAllPoints()
+	-- (kept in the window)
+	drop:SetPoint("TOPLEFT", button, "BOTTOMLEFT", math.min(0, frame:GetLeft() + frame:GetWidth() - SIDE - w - button:GetLeft()), -2)
+	drop:Show()
+end
+function Window.CloseDrop() if drop then drop:Hide() end end
+
 local fullButton = CreateFrame("Button", nil, bar)
 Look.Size(fullButton, 32)
 fullButton:SetPoint("RIGHT", close, "LEFT", 9, 0)
@@ -253,6 +271,7 @@ area:SetScript("OnMouseWheel", function(_, delta)
 	view:ZoomAt(delta > 0 and WHEEL or 1 / WHEEL, px, py)
 end)
 function Window.Press(button)
+	Window.CloseDrop()
 	pressed, dragged = { Window.Cursor() }, false
 	if button == "LeftButton" then drags = { pressed[1], pressed[2] } end
 end
@@ -293,17 +312,30 @@ function Window.Out()
 	end
 end
 
+-- whether the mouse is on the map, not on a list or a menu over it
+function Window.IsPointed()
+	local f = GetMouseFocus()
+	while f and f ~= area do f = f:GetParent() end
+	return f ~= nil
+end
+
+-- the zone a click where the cursor is goes into, or nil
+function Window.Aim()
+	if view:Times(view.target) >= 7 then return end
+	local x, y = Window.CursorOnMap()
+	local zone = x and ns.Geometry.ZoneAt(x, y)
+	if zone and view.target < Window.RectScale(ns.Geometry.Rect(zone)) * 0.95 then return zone end
+end
+
 -- as on the game's own map: a click goes into the zone, the right button out, the middle one to the player
 local function Click(button)
-	local times = view:Times(view.target)
 	if button == "MiddleButton" then
 		ns.Search.FindMe(true)
 	elseif button == "RightButton" then
 		Window.Out()
-	elseif times < 7 then
-		local x, y = Window.CursorOnMap()
-		local zone = x and ns.Geometry.ZoneAt(x, y)
-		if zone and view.target < Window.RectScale(ns.Geometry.Rect(zone)) * 0.95 then Window.ShowZone(zone) end
+	else
+		local zone = Window.Aim()
+		if zone then Window.ShowZone(zone) end
 	end
 end
 area:SetScript("OnMouseDown", function(_, button) Window.Press(button) end)
@@ -352,6 +384,7 @@ frame:SetScript("OnHide", function()
 	drags, Window.following = nil, nil
 	Keep()
 	if placed then ns.char.last = { x = view.x, y = view.y, scale = view.target } end
+	Window.CloseDrop()
 	for _, fn in ipairs(closed) do fn() end
 end)
 
@@ -388,7 +421,7 @@ end
 Window.OnTick(function()
 	if not Window.following or view.scale ~= view.target then return end
 	local x, y = ns.Units.PlayerPlace()
-	if x and (math.abs(x - view.x) > 0.01 or math.abs(y - view.y) > 0.01) then
+	if x and math.max(math.abs(x - view.x), math.abs(y - view.y)) * view.scale > 0.5 then      -- (half a px: smooth however close)
 		view:CenterOn(x, y, view.scale)
 		dirty = true
 	end
@@ -419,6 +452,8 @@ function Window.Open()
 	if ns.Get("openAt") == "player" then
 		x, y = ns.Position.Player(true)
 		scale = OPEN_SCALE
+		-- (in a cave, with it up)
+		if x and IsIndoors() then scale = ns.Under.Scale(view, x, y) or scale end
 	end
 	if not x then
 		x, y, scale = Last()
@@ -450,5 +485,7 @@ ns.OnSetting("closest", Limit)
 ns.OnSetting("questLog", function() if placed then Fit() end end)
 ns.OnSetting("unexplored", Window.Redraw)
 ns.OnSetting("placeNames", Window.Redraw)
+view.closer = ns.Under.Closest
+ns.OnSetting("caves", Limit)
 ns.OnSetting("scale", function() if placed then Apply() end end)
 ns.Explored.OnChange(Window.Redraw)

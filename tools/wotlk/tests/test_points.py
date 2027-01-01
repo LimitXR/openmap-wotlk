@@ -57,9 +57,19 @@ class Points(wow.Game):
         zones = {d[5]: self.ns.Geometry.ZoneAt(d[3], d[4]) for d in self.ns.Docks.values()}
         self.assertEqual([zones[p] for p in ("Ratchet", "Orgrimmar", "Undercity", "Grom'gol Base Camp")],
                          ["Barrens", "Durotar", "Tirisfal", "Stranglethorn"])
-        ways = {i: self.ns.Geometry.ZoneAt(e[1], e[2]) for e in self.ns.Entrances.values() for i in e[3].values()}
+        ways = {e[3]: self.ns.Geometry.ZoneAt(e[1], e[2]) for e in self.ns.Entrances.values()}
         self.assertEqual([ways[i] for i in (36, 33, 43, 189, 389, 249, 532)],
                          ["Westfall", "Silverpine", "Barrens", "Tirisfal", "Ogrimmar", "Dustwallow", "DeadwindPass"])
+
+    def test_deep_portals_are_marked_where_you_go_down_to_them(self):
+        """the Sunken Temple's is 300 yards from the temple, under the swamp"""
+        self.start()
+        ways = {e[3]: (e[1], e[2]) for e in self.ns.Entrances.values()}
+        for i, zone, mx, my in ((109, "SwampOfSorrows", 0.697, 0.54), (36, "Westfall", 0.425, 0.728), (90, "DunMorogh", 0.243, 0.398),
+                                (269, "Tanaris", 0.659, 0.499), (547, "Zangarmarsh", 0.504, 0.408)):
+            self.near(ways[i], self.zone(zone, mx, my), 0.6)
+        for together in ((269, 534, 560, 595), (545, 546, 547, 548), (615, 724)):
+            self.assertEqual(len({ways[i] for i in together}), 1)
 
     def test_a_dock_takes_you_to_its_other_end(self):
         self.start()
@@ -92,22 +102,30 @@ class Points(wow.Game):
         self.tick()
         self.assertEqual({p.set.key for p in self.ns.Points.pins.values() if p.shown}, {"dungeons"})       # (always there)
 
-    def test_ways_in_that_overlap_stand_side_by_side(self):
+    def test_ways_in_by_one_another_are_one_icon_until_each_has_room(self):
         self.start()
         self.open()
-        x, y = next((e[1], e[2]) for e in self.ns.Entrances.values() if len(e[3]) > 1)
-        def places():
-            return {p.marks[1].id: (p.points[1][4], p.points[1][5]) for p in self.pins("dungeons")}
-        self.look(x, y, self.at(6))
-        at = places()
-        self.assertGreater(len(at), 1)
-        for a in at:
-            for b in at:
-                if a < b:
-                    self.assertGreater(((at[a][0] - at[b][0]) ** 2 + (at[a][1] - at[b][1]) ** 2) ** 0.5, 26 * 0.8)
-        self.look(x + 5, y, self.at(6))                             # (moving the map moves them all alike)
-        shift = {(round(at[i][0] - p[0]), round(at[i][1] - p[1])) for i, p in places().items() if i in at}
-        self.assertEqual(len(shift), 1)
+        four = {269, 534, 560, 595}                                 # (the Caverns of Time's)
+        gate = next((e[1], e[2]) for e in self.ns.Entrances.values() if e[3] == 269)
+        doors = {e[3]: (e[4], e[5]) for e in self.ns.Entrances.values() if e[3] in four}
+        def there():
+            return [p for p in self.pins("dungeons") if p.marks[1].id in four]
+        self.look(*gate, self.at(6))
+        pin, = there()
+        self.assertEqual({m.id for m in pin.marks.values()}, four)
+        self.near((pin.px, pin.py), self.W.view.ToScreen(self.W.view, *gate), 1)
+        pin.Click(pin)
+        rows = [r for r in self.ns.Points.chooser.rows.values() if r.shown]
+        self.assertEqual(len(rows), 4)
+        middle = [sum(d[i] for d in doors.values()) / 4 for i in (0, 1)]
+        self.look(*middle, self.at(34))                               # (in the cave, each at its own portal)
+        pins = there()
+        self.assertEqual(len(pins), 4)
+        for p in pins:
+            self.near((p.px, p.py), self.W.view.ToScreen(self.W.view, *doors[p.marks[1].id]), 1)
+        self.ns.Set("caves", False)                                 # (no cave to stand in: at the way down)
+        self.tick()
+        self.assertEqual(len(there()), 1)
 
     def test_places_look_as_in_openmap(self):
         self.start()
@@ -130,7 +148,7 @@ class Points(wow.Game):
     def test_a_way_in_opens_its_map(self):
         self.start()
         self.open()
-        x, y = next((e[1], e[2]) for e in self.ns.Entrances.values() if e[3][1] == 36)
+        x, y = next((e[1], e[2]) for e in self.ns.Entrances.values() if e[3] == 36)
         self.look(x, y, self.at(6))
         pin, = [p for p in self.pins("dungeons") if p.marks[1].id == 36]
         pin.Click(pin)
@@ -141,9 +159,16 @@ class Points(wow.Game):
         self.assertEqual(self.ns.DungeonMap.view.w, self.W.view.w)  # (nothing beside it)
         change = self.ns.Info.change
         self.assertTrue(change.shown)
-        for button, floor in (("LeftButton", 2), ("LeftButton", 1), ("RightButton", 2)):      # (after the last, the first)
-            self.script(change, "OnClick", button)
-            self.assertEqual(self.ns.DungeonMap.Shown(), (36, floor))
+        self.script(change, "OnClick", "LeftButton")
+        rows = [r for r in self.W.drop.rows.values() if r.shown]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([bool(r.more.text_) for r in rows], [True, False])        # (the one on show is ticked)
+        self.script(rows[1], "OnClick", "LeftButton")
+        self.assertEqual(self.ns.DungeonMap.Shown(), (36, 2))
+        self.assertFalse(self.W.drop.shown)
+        for shown in (True, False):                                 # (its button opens the list and takes it away)
+            self.script(change, "OnClick", "LeftButton")
+            self.assertEqual(self.W.drop.shown, shown)
         self.script(self.ns.DungeonMap.sheet, "OnMouseUp", "RightButton")
         self.assertIsNone(self.ns.DungeonMap.Shown()[0])
         self.assertTrue(self.W.canvas.shown)
@@ -193,6 +218,31 @@ class Points(wow.Game):
         self.assertFalse(self.ns.DungeonMap.arrow.shown)
         self.T.Press("M")
         self.assertFalse(self.W.IsOpen())
+
+    def test_inside_you_move_in_every_frame(self):
+        self.start(INSIDE)
+        self.T.Press("M")
+        self.tick(0.5)
+        for i in range(1, 6):
+            self.do("T.units.player.x = %f" % (0.4 + i / 1000))
+            self.tick()
+            self.near((self.ns.DungeonMap.arrow.x,), (0.4 + i / 1000,), 1e-6)
+        self.do("T.sel.floor = 1")                                  # (another addon has looked at the other floor)
+        self.assertIsNone(self.ns.Position.Step())
+
+    def test_a_dungeon_of_one_floor_isnt_selected_again_and_again(self):
+        self.start("""T.instance, T.inside = 'party', 'Ragefire Chasm'
+            T.where = { file = 'Ragefire', floor = 1 }
+            T.units.player = { name = 'Me', class = 'MAGE', file = 'Ragefire', floor = 1, x = 0.4, y = 0.3 }""")
+        self.T.Press("M")
+        self.tick(0.5)
+        self.assertEqual(self.ns.DungeonMap.Shown()[0], 389)
+        before = self.T.selects
+        self.tick(4)
+        self.assertEqual(self.T.selects, before)
+        self.do("SetMapZoom(1)")                                    # (another addon's: taken back)
+        self.tick(1.5)
+        self.assertTrue(self.ns.DungeonMap.arrow.shown)
 
     def test_inside_the_map_can_be_the_worlds(self):
         self.start(INSIDE)
@@ -279,6 +329,17 @@ class Points(wow.Game):
         self.ns.Set("folk_vendor", True)
         self.open(6)
         self.assertEqual((self.ns.Townsfolk.State(), self.ns.Townsfolk.IsHere()), ("missing", False))
+
+    def test_the_menu_says_that_folder_is_missing_within_its_width(self):
+        for before, shown in (("", True), (PLACES, False)):
+            self.start(before)
+            self.open()
+            panel = self.ns.Panel
+            panel.SetOpen(True)
+            self.assertFalse(panel.note.IsShown(panel.note))
+            self.script(next(b for b in panel.tabs.values() if b.key == "people"), "OnClick")
+            self.assertEqual(bool(panel.note.IsShown(panel.note)), shown)
+            self.assertLess(panel.note.w, panel.menu.w)
 
 
 

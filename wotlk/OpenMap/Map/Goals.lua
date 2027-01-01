@@ -28,10 +28,24 @@ local lit, coming                            -- the quest marked out in the last
 
 local function Wanted() return ns.Get("questie") and not ns.Questie.IsLoaded() and not ns.Questie.IsHere() end
 
+-- The client knows none of them while its own "Show Quest Objectives" is off (questPOI), and Questie turns that off for
+-- good, for each character. It's on while the map needs it, and as it was after
+local asking
+local function Ask(on)
+	if on and not asking and GetCVar("questPOI") == "0" then
+		asking = true
+		SetCVar("questPOI", "1")
+	elseif not on and asking then
+		asking = nil
+		SetCVar("questPOI", "0")
+	end
+end
+
 -- the quests' places on every map one of them has any on
 local function Read()
 	list = {}
 	if stale then ns.Areas.Again() end
+	Ask(Wanted())
 	if not Wanted() then return true end
 	local maps, quests = {}, {}
 	for i = 1, (GetNumQuestLogEntries()) do
@@ -147,12 +161,17 @@ end)
 
 local function Again() stale, since = true, EVERY end
 Window.OnOpened(Again)
+Window.OnClosed(function() Ask(false) end)
 ns.OnSetting("questie", Again)
 ns.OnSetting("iconSize", Window.Redraw)
 local events = CreateFrame("Frame")
 events:RegisterEvent("QUEST_LOG_UPDATE")
 events:RegisterEvent("QUEST_POI_UPDATE")
-events:SetScript("OnEvent", function() stale = true end)
+events:RegisterEvent("PLAYER_LOGOUT")           -- (before the client saves it)
+events:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGOUT" then return Ask(false) end
+	stale = true
+end)
 
 -- its marks larger and gold, or nil
 function Goals.Point(quest)

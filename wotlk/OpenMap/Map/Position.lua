@@ -105,10 +105,15 @@ end
 
 -- inside a dungeon or raid the client has a map of: the floor the player is on (its picture's number) and where on it
 -- they and their group are, { unit = { x, y } } from 0 to 1. again: selects their floor anew, as they may have left it
-function Position.Inside(again)
-	if again and Position.CanSelect() then SetMapToCurrentZone() end
+-- (floors: it has more than one; where it hasn't, only if another map has been selected: selecting one makes the whole
+-- interface look at its quests again, which is felt)
+local seen                   -- the floor selected at the last look
+function Position.Inside(again, floors)
+	if again and Position.CanSelect() and (floors or GetMapInfo() ~= home) then SetMapToCurrentZone() end
+	seen = nil
 	if not home or GetMapInfo() ~= home then return nil end
 	local floor, places = GetCurrentMapDungeonLevel(), {}
+	seen = floor
 	if DungeonUsesTerrainMap() then floor = floor - 1 end
 	local units = Members()
 	units[#units + 1] = "player"
@@ -117,6 +122,13 @@ function Position.Inside(again)
 		if x and (x ~= 0 or y ~= 0) then places[unit] = { x, y } end
 	end
 	return floor, places
+end
+
+-- where the player is on that floor now, cheap enough for every frame; nil if another map has been selected since
+function Position.Step()
+	if not seen or GetMapInfo() ~= home or GetCurrentMapDungeonLevel() ~= seen then return nil end
+	local x, y = GetPlayerMapPosition("player")
+	if x and (x ~= 0 or y ~= 0) then return x, y end
 end
 
 -- the group's places on the map: { unit = { x, y } }, and the units it has. far: also those who aren't on the

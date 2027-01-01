@@ -2,7 +2,7 @@
 
     python tools/wotlk/world.py <client folder> <work folder>
 
-writes Media/World (the world map) and Media/Lands (the continents' maps on its sea), whole, at 2 px a unit, and
+writes Media/World (the world map) and Media/Lands (the continents' maps on its sea, but Northrend's), whole, at 2 px a unit, and
 <work>/water.npy, the open sea's colour, which ground.py paints the closer views' sea with. As in OpenMap, the zones
 only come in once you're close; until then it's these.
 
@@ -376,8 +376,8 @@ def run(folder, work):
     l, t, w, h = NORTHREND
     snow = continent(at_sea(arts["Northrend"], north, sea_at(water, l, t, l + w, t + h)), north, 34)
     np.savez(os.path.join(work, "north.npz"), art=snow.astype(np.float32), at=np.array(NORTHREND))
-    put = on_plane(snow, l, t, l + w, t + h)
-    out = out * (1 - put[..., 3:]) + put[..., :3] * put[..., 3:]
+    # (but not on the continents' maps: Blizzard's of Northrend has every mountain and name on it, where the others' have only their
+    # zones' colours. It stays as the world map has it until the zones come in, for all three at once)
     Image.fromarray(np.round(world * 255).astype(np.uint8)).save(os.path.join(work, "world.png"))
     Image.fromarray(np.round(out * 255).astype(np.uint8)).save(os.path.join(work, "continents.png"))
     Image.fromarray(np.round(np.clip(water, 0, 1) * 255).astype(np.uint8)).save(os.path.join(work, "water.png"))
