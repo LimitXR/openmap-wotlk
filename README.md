@@ -2,7 +2,7 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-### [⬇ Download openmap-wotlk 0.3.8](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.8/openmap-wotlk-0.3.8.zip)
+### [⬇ Download openmap-wotlk 0.3.9](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.9/openmap-wotlk-0.3.9.zip)
 
 The addon's ZIP, 193 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
 
@@ -10,7 +10,7 @@ OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn an
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support: it's a backport of OpenMap, with features of its own.
 
-> **Work in progress (0.3.8).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
+> **Work in progress (0.3.9).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
 
 ## What it does
 
@@ -31,16 +31,16 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **Caves.** Zoom in on a cave, mine or crypt past the map's usual zoom, and its inside comes up, as the game's minimap shows it. Dungeons in one are marked at their own portals.
 - **Quests.** Your quest log beside the map, with each quest's goals, story and rewards. Search it, and track, share or abandon a quest. Your quests are marked on the map, and a click shades where each is done; with Questie (Questie-335), its icons, tooltips and clicks instead.
 - **GatherMate's places.** The veins, herbs, fishing pools, gas clouds and treasures saved or imported in GatherMate, each kind and each vein or herb with its own option. Off until you turn them on.
-- **A settings window.** What the map shows, its look, sizes and zoom, from the map, a button by the minimap or the game's Interface options.
+- **A settings window.** What the map shows, its look, sizes and zoom, in a window of its own. Open it from the map, a button by the minimap or the game's Interface options.
 - **Two styles.** WoW Forever's, or a dark one like ElvUI's.
 - **Fades while you move,** if you want it to, and as much as you say.
 - **Resizable or full screen,** and it opens in combat.
 
-Not in yet: flight paths and map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
+Not in yet: map pins. In battlegrounds, the map key opens Blizzard's map. [wotlk/README.md](wotlk/README.md) has the details.
 
 ## Install
 
-Download [openmap-wotlk-0.3.8.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.8/openmap-wotlk-0.3.8.zip) and unzip it into `Interface/AddOns`.
+Download [openmap-wotlk-0.3.9.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.9/openmap-wotlk-0.3.9.zip) and unzip it into `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 

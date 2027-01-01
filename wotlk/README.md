@@ -48,8 +48,6 @@ be resized in combat on this client.
 The world map key opens it wherever it can show you. In battlegrounds the key opens Blizzard's map. If another addon has a world map of its own, OpenMap asks once which the key should open.
 `/openmap` opens it too; `/openmap status` says how many images are loaded.
 
-Not in yet: flight paths.
-
 ## Install
 
 Download the [latest release](https://github.com/LimitXR/openmap-wotlk/releases/latest) and put its two folders, `OpenMap` and `OpenMap_Places`, into your client's `Interface/AddOns`. Or, from a
