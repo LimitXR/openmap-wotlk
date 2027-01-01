@@ -2,15 +2,15 @@
 
 **A Wrath of the Lich King 3.3.5a (build 12340) backport of [OpenMap](https://github.com/openmap-world/openmap), the seamless, open-source world map addon for WoW Forever.** It keeps Blizzard's classic art style. In English and Spanish.
 
-### [⬇ Download openmap-wotlk 0.3.7](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.7/openmap-wotlk-0.3.7.zip)
+### [⬇ Download openmap-wotlk 0.3.8](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.8/openmap-wotlk-0.3.8.zip)
 
-The addon's ZIP, 170 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
+The addon's ZIP, 193 MB. [How to install it](#install) · [All releases](https://github.com/LimitXR/openmap-wotlk/releases)
 
 OpenMap stitches every zone map into one continuous map. Scroll out of Elwynn and you're looking at Westfall, Duskwood and Redridge, then the whole continent, then the world. No more clicking in and right-clicking out between zones.
 
 The idea, the design and the original addon are the work of the [OpenMap contributors](https://github.com/openmap-world/openmap/graphs/contributors). This port brings them to a client the original doesn't support: it's a backport of OpenMap, with features of its own.
 
-> **Work in progress (0.3.7).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
+> **Work in progress (0.3.8).** Kalimdor, the Eastern Kingdoms, Northrend and Outland all work from the whole map down to a single camp.
 
 ## What it does
 
@@ -24,7 +24,7 @@ The idea, the design and the original addon are the work of the [OpenMap contrib
 - **3.3.5a's own world.** The zones, cities and coasts are where this client has them, the draenei and blood elf lands included.
 - **Place names, if you want them.** Readable up close, in the zones and the cities. Off until you turn them on in the menu.
 - **Unexplored land your way.** Shown, darkened, or hidden under its zone's blank map.
-- **You and your group.** Your arrow, your group in class colours, your body while you're a ghost, coordinates, the zone under the cursor with its levels, and a search box.
+- **You and your group.** Your arrow, your group in class colours, your body while you're a ghost, coordinates, the zone under the cursor lit up, with its levels, a list of zones and a search box.
 - **Services, trainers and rare mobs.** Vendors, repair, innkeepers, mailboxes, trainers, spirit healers and more, with no other addon needed. Each has its own option in the menu, off until you turn it on.
 - **Boats, zeppelins and flight masters.** Where each boat and zeppelin goes, and your faction's flight masters.
 - **Dungeons and raids.** Their entrances, and their maps, floor by floor. Inside one, the map key opens its map, with you and your group on it.
@@ -39,7 +39,7 @@ Not in yet: flight paths and map pins. In battlegrounds, the map key opens Blizz
 
 ## Install
 
-Download [openmap-wotlk-0.3.7.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.7/openmap-wotlk-0.3.7.zip) and unzip it into `Interface/AddOns`.
+Download [openmap-wotlk-0.3.8.zip](https://github.com/LimitXR/openmap-wotlk/releases/download/v0.3.8/openmap-wotlk-0.3.8.zip) and unzip it into `Interface/AddOns`.
 
 The world map key opens it. `/openmap` does too.
 
