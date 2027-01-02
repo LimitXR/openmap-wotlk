@@ -48,6 +48,20 @@ class Gathering(wow.Game):
         self.script(next(b for b in self.ns.Panel.tabs.values() if b.key == "gather"), "OnClick")
         return {b.row.id: b for b in self.ns.Panel.boxes.values() if b.shown}
 
+    def test_every_kind_is_there_whatever_it_has_saved(self):
+        for before in (ONE, TWO):
+            self.start(before)
+            self.assertLessEqual({"gather_mines", "gather_herbs", "gather_fish", "gather_gas", "gather_treasure"}, set(self.tab()))
+            self.assertFalse(self.ns.Panel.without.shown)
+
+    def test_the_welcome_asks_for_all_of_them(self):
+        self.start(ONE, fresh=True)
+        w = self.ns.Welcome
+        while w.title.GetText(w.title) != "Gathering":
+            self.script(w.after, "OnClick")
+        self.assertEqual({b.row.id: bool(b.checked) for b in w.boxes.values() if b.shown},
+                         dict.fromkeys(("gather_mines", "gather_herbs", "gather_fish", "gather_gas", "gather_treasure"), False))
+
     def picks(self):
         return {b.id: b for b in self.ns.Panel.picks.values() if b.shown}
 
@@ -59,12 +73,15 @@ class Gathering(wow.Game):
             herb, = self.pins("Herb Gathering")
             self.near((herb.marks[1].x, herb.marks[1].y), self.zone("Elwynn", 0.5, 0.3))
 
-    def test_without_it_theres_neither_a_tab_nor_a_mark(self):
+    def test_without_it_the_tab_says_what_to_install_and_theres_no_mark(self):
         self.start()
         self.open()
-        self.ns.Panel.SetOpen(True)
-        tab = next(b for b in self.ns.Panel.tabs.values() if b.key == "gather")
-        self.assertFalse(tab.shown)
+        P = self.ns.Panel
+        self.assertEqual(self.tab(), {})
+        self.assertTrue(next(b for b in P.tabs.values() if b.key == "gather").shown)
+        self.assertEqual((bool(P.without.shown), bool(P.empty.shown)), (True, False))
+        self.assertIn("GatherMate2", P.without.GetText(P.without))
+        self.assertEqual([s.key for s in P.sliderRows.values() if s.shown], [])
         self.elwynn(10)
         self.assertEqual(self.pins(), [])
 
@@ -82,6 +99,36 @@ class Gathering(wow.Game):
         self.assertEqual(sum(p.marks[1].n for p in self.pins("Mining") if p.look.texture == "copper.tga"), 3)
         self.assertEqual(len([p for p in self.pins("Mining") if p.look.texture == "copper.tga"]), 2)
 
+    def test_they_have_a_size_of_their_own(self):
+        self.begin(ONE)
+        def sizes():
+            self.tick()
+            return self.pins("Mining")[0].size, next(p.size for p in self.ns.Points.pins.values() if p.shown and p.set.key != "gather")
+        self.ns.Set("flightMasters", True)
+        mine, other = sizes()
+        self.ns.Set("gatherSize", 0.5)
+        self.assertEqual(sizes(), (mine / 2, other))
+        self.ns.Set("iconSize", 2)
+        self.assertEqual(sizes(), (mine / 2, other * 2))
+        self.tab()
+        self.assertEqual({s.key for s in self.ns.Panel.sliderRows.values() if s.shown}, {"gatherSize"})
+        # (they were the size of the rest, and 100% was what 125% is now: one they'd picked stays as it was)
+        for saved, want in (("iconSize = 0.8", 1), ("iconSize = 1.2", 1.5), ("gatherSize = 1.9", 2), ("iconSize = 1", 1), ("gatherSize = 0.6, gatherFrom80 = true", 0.6)):
+            self.start("OpenMapDB = { %s, iconsFrom100 = true }" % saved)
+            self.assertEqual(self.ns.Get("gatherSize"), want, saved)
+
+    def test_none_is_out_in_outlands_void(self):
+        self.start(SHARED + """
+GatherMate2 = Mate({ Mining = { [47] = { [5000500000] = 201, [3000950000] = 201, [5000950000] = 202 }, [31] = {} }, ['Herb Gathering'] = {}, Fishing = {} })
+GatherMate2.mapData = { MapAreaId = function(_, file) return file == 'ShadowmoonValley' and 47 or nil end,
+	DecodeLoc = function(_, id) return math.floor(id / 1000000) / 10000, math.floor(id % 1000000 / 100) / 10000, id % 100 end }
+""")
+        self.ns.Set("gather_mines", True)
+        self.open()
+        self.look(*self.zone("ShadowmoonValley"), 8 * self.W.view.Whole(self.W.view))
+        pin, = self.pins()
+        self.near((pin.marks[1].x, pin.marks[1].y), self.zone("ShadowmoonValley"))
+
     def test_they_show_from_a_zones_zoom(self):
         self.begin(ONE)
         self.elwynn(3)
@@ -95,7 +142,7 @@ class Gathering(wow.Game):
         box.Click(box)
         self.tick()
         self.assertEqual((self.pins("Mining"), len(self.pins("Herb Gathering"))), ([], 1))
-        self.assertEqual({k for k in self.tab()}, {"gather_mines", "gather_herbs", "gather_fish"})
+        self.assertEqual({k for k in self.tab()}, {"gather_mines", "gather_herbs", "gather_fish", "gather_gas", "gather_treasure"})
 
     def test_one_by_one_and_only_one(self):
         self.begin(ONE)
@@ -122,7 +169,7 @@ class Gathering(wow.Game):
         self.elwynn(10)
         self.assertEqual(self.pins(), [])
         rows = self.tab()
-        self.assertEqual([b.checked for b in rows.values()], [False] * 3)
+        self.assertEqual([b.checked for b in rows.values()], [False] * 5)
         self.assertEqual(self.picks(), {})                           # (nor a list open)
         self.script(rows["gather_mines"].more, "OnClick")
         self.assertEqual([b.checked for b in self.picks().values()], [False] * 2)

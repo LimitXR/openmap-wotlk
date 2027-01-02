@@ -35,6 +35,7 @@ and `bake.py` write the images.
   (`textures\Minimap`), put together by `inside.py` where the terrain files say each city stands.
 - `Caves/`: caves and mines from inside, for close up: the game's own minimap pictures of their rooms (`textures\Minimap`), put
   together by `caves.py` where the terrain files say each stands; rooms the client has all but black are lit so they can be seen.
+  Dire Maul's buildings, which aren't under the ground, are there too.
 - `Cities/`: the city maps, cut down to the city. `Plain/`: the same without the names lettered on them, for when the addon letters
   them itself (`places.py`, `lettering.py`: mended with pieces of the same map from round each name). `Banners/`: the zones' maps' name banners for them (`banners.py`,
   mostly with the outlines OpenMap traced).
@@ -55,5 +56,7 @@ and `bake.py` write the images.
 - `Marks/Spirit.blp`, `Rare.blp`: pieces of a later client's sheet of map icons
   (`Interface\Minimap\ObjectIconsAtlas`), cut by `points.py`, unscaled, from the copy that comes with Questie-335
   (`Icons/instance_icons.blp`).
+- `Marks/Portal*.blp`: the portals' icons, the client's own for the mages' portals (`Interface\Icons\Spell_Arcane_Portal*.blp`), cut round
+  by `points.py` along their ring, without the black corners and the button's rim.
 - `Bare/`: the zones' own maps as they are before each area is explored.
 - `Fog/`: shades only (white, with a shape in the alpha), from the shapes of the zones' explored-area pieces.

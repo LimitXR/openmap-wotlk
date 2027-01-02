@@ -102,9 +102,11 @@ local drop
 function Window.Drop(button, items, most)
 	if not drop then
 		drop = Look.Menu(frame)
-		drop:SetFrameLevel(ns.Layers.top + 22)
 		Window.drop = drop
 	end
+	-- (by where the window is now: the client raises it, and all that's in it, as it's clicked)
+	local level = border:GetFrameLevel() - 2
+	if drop:GetFrameLevel() ~= level then drop:SetFrameLevel(level) end
 	if drop:IsShown() and drop.of == button and not items.again then return drop:Hide() end
 	drop.of = button
 	local w = drop:Fill(items, most)

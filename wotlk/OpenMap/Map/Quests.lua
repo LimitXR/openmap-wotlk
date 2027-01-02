@@ -200,6 +200,17 @@ local function Found(all, words)
 	return out
 end
 
+-- where a line's quest or zone is in the log now: it may have changed since the line was written. Nil if it's gone
+local function At(line)
+	local function Is(i)
+		local title, _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(i)
+		if line.kind == "head" then return isHeader and title == line.text end
+		return title and not isHeader and Key(title, id) == line.key
+	end
+	if Is(line.index) then return line.index end
+	for i = 1, (GetNumQuestLogEntries()) do if Is(i) then return i end end
+end
+
 local function Track(index)
 	if IsQuestWatched(index) then RemoveQuestWatch(index) else AddQuestWatch(index) end
 	-- (the tracker draws itself again when the map's zone is chosen: running its code from here would taint it)
@@ -248,14 +259,20 @@ menu:SetScript("OnHide", function() away:Hide() end)
 panel:SetScript("OnHide", function() away:Hide() end)
 
 local function Menu(line)
-	local i = line.index
-	menu:Fill({
-		{ SHARE_QUEST_ABBREV, nil, CanShare(i) and function() Share(i) end or nil },
-		{ TrackText(line.watched), nil, function()
-			Track(i)
+	local i = At(line)
+	if not i then return end
+	-- (it can stay open while the log changes)
+	local function Do(fn)
+		return function()
+			local now = At(line)
+			if now then fn(now) end
 			Quests.Fill()
-		end },
-		{ ABANDON_QUEST_ABBREV, nil, function() Abandon(i) end },
+		end
+	end
+	menu:Fill({
+		{ SHARE_QUEST_ABBREV, nil, CanShare(i) and Do(Share) or nil },
+		{ TrackText(line.watched), nil, Do(Track) },
+		{ ABANDON_QUEST_ABBREV, nil, Do(Abandon) },
 	})
 	local x, y = GetCursorPosition()
 	local s = menu:GetEffectiveScale()
@@ -273,9 +290,11 @@ local function Click(row, button)
 		if line.kind ~= "head" then Menu(line) end
 		return
 	elseif line.kind == "head" then
-		if line.folded then ExpandQuestHeader(line.index) else CollapseQuestHeader(line.index) end
+		local i = At(line)
+		if i and line.folded then ExpandQuestHeader(i) elseif i then CollapseQuestHeader(i) end
 	elseif IsShiftKeyDown() then
-		Track(line.index)
+		local i = At(line)
+		if i then Track(i) end
 	else
 		open = line.key
 		Marks().GoTo(line.id)
@@ -326,7 +345,8 @@ local function Row(i)
 	row.box = TrackBox(row)
 	row.box:SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -3)
 	row.box:SetScript("OnClick", function()
-		Track(row.line.index)
+		local i = At(row.line)
+		if i then Track(i) end
 		Quests.Fill()
 	end)
 	row.box:SetScript("OnEnter", function() Look.Tip(row.box, "ANCHOR_LEFT", TRACK_QUEST_ABBREV) end)
@@ -558,7 +578,8 @@ deeds:SetPoint("BOTTOMLEFT", well, "BOTTOMLEFT", 4, 4)
 Look.Size(deeds, SHEET, FOOT)
 local function Deed(i, text, fn)
 	local b = Window.Button(deeds, text, function()
-		if deeds.index then fn(deeds.index) end
+		local i = deeds.line and At(deeds.line)
+		if i then fn(i) end
 		Quests.Fill()
 	end)
 	Look.Size(b, SHEET / 3 - 2, 22)
@@ -583,7 +604,7 @@ function Quests.Fill()
 	for _, part in ipairs({ page, back, deeds }) do Look.Show(part, quest) end
 	if quest then
 		list.bar:Hide()
-		deeds.index = quest.index
+		deeds.line = quest
 		Quests.track:SetText(TrackText(quest.watched))
 		if CanShare(quest.index) then Quests.share:Enable() else Quests.share:Disable() end
 		if Look.IsDark() then NoPaper() else Paper(room + 5 - FOOT) end

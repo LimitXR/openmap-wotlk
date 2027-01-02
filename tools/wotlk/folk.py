@@ -1,10 +1,11 @@
-"""Where the townsfolk and rare mobs are: wotlk/OpenMap_Places/Places.lua, with the addon beside OpenMap that holds it.
+"""Where the townsfolk, rare mobs and portals are: wotlk/OpenMap_Places/Places.lua, with the addon beside OpenMap that holds it.
 
-    python tools/wotlk/folk.py <Questie-335 folder>
+    python tools/wotlk/folk.py <Questie-335 folder> <client folder> <folder with AzerothCore's gameobject.sql>
 
 The game's files don't say where its people stand: that's the server's. The places here are AzerothCore's
 (https://github.com/azerothcore/azerothcore-wotlk, GPL version 2 or later), as the tables that Questie-335 generates from them
-have them (GPL version 3). What this writes is theirs and under the GPL version 3, so it's an addon of its own, with its own
+have them (GPL version 3); the portals, which Questie hasn't got, are from AzerothCore's own table
+(data/sql/base/db_world/gameobject.sql). The client is for how its maps lie. What this writes is theirs and under the GPL version 3, so it's an addon of its own, with its own
 licence, and not a part of OpenMap.
 """
 import os
@@ -13,6 +14,10 @@ import shutil
 import sys
 
 from lupa.lua51 import LuaRuntime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import client as wow  # noqa: E402
+import points  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ZONES = [os.path.join(REPO, "wotlk", "OpenMap", "Data", n + ".lua") for n in ("Zones", "Outland", "Northrend")]
@@ -32,6 +37,26 @@ WORDS = (("alchem", "alchemy"), ("blacksmith", "blacksmithing"), ("armorsmith", 
          ("jewelcraft", "jewelcrafting"), ("leatherwork", "leatherworking"), ("mining", "mining"), ("miner", "mining"),
          ("skinn", "skinning"), ("tailor", "tailoring"), ("cook", "cooking"), ("chef", "cooking"), ("fish", "fishing"),
          ("first aid", "firstaid"), ("physician", "firstaid"))
+# the portals that are always there, by the game's number for them (gameobject_template's): { the map they go to, whose they are }.
+# Not here: the Wrathgate battles', the death knights' own, and those within a city
+PORTALS = {
+    183325: ("Stormwind", "A"), 183322: ("Ironforge", "A"), 183317: ("Darnassis", "A"), 183321: ("TheExodar", "A"),      # Shattrath's
+    183323: ("Ogrimmar", "H"), 183327: ("Undercity", "H"), 183326: ("ThunderBluff", "H"), 183324: ("SilvermoonCity", "H"),
+    187056: ("Sunwell", "AH"),
+    190960: ("Stormwind", "A"), 191008: ("Ironforge", "A"), 191006: ("Darnassis", "A"), 191007: ("TheExodar", "A"),      # Dalaran's
+    191009: ("Ogrimmar", "H"), 191012: ("Undercity", "H"), 191011: ("ThunderBluff", "H"), 191010: ("SilvermoonCity", "H"),
+    191013: ("ShattrathCity", "A"), 191014: ("ShattrathCity", "H"), 193604: ("CavernsOfTime", "AH"), 193772: ("LakeWintergrasp", "AH"),
+    195141: ("BlastedLands", "A"), 195142: ("BlastedLands", "H"),                                                        # the capitals'
+    195139: ("Stormwind", "A"), 195140: ("Ogrimmar", "H"),                                                               # by the Dark Portal
+    184503: ("SilvermoonCity", "H"), 184502: ("Undercity", "H")}                                                         # the orbs
+# the Dark Portal's two sides, as the client's AreaTrigger has them (4354, 4352)
+DARK = ((0, -11908.9, -3209.1, "Hellfire"), (530, -247.68, 895.67, "BlastedLands"))
+# one to Wintergrasp in each side's quarter of Dalaran, and the same number for both: by how far north it is
+WINTERGRASP, QUARTERS = 193772, 5800
+ORBS = {184503: 184502, 184502: 184503}     # each comes out at the other
+ARRIVAL = 187335                            # "Portal from Shattrath City", on Quel'Danas
+# in a cave, and where the way down to it is on our map, as Media/Caves has its floor: the Pools of Vision, under Thunder Bluff
+CAVE, MOUTH = (187.313, 396.47, 190.918, 399.886), (190.56, 399.8)
 FILES = ("Database/AzerothCore/acoreNpcDB.lua", "Database/AzerothCore/acoreItemDB.lua", "Database/AzerothCore/acoreObjectDB.lua",
          "Modules/QuestieMenu/Mailboxes.lua", "Modules/QuestieMenu/ProfessionTrainers.lua", "Database/Zones/zoneTables.lua")
 
@@ -127,28 +152,67 @@ def folk(questie, rects):
     return out
 
 
+def portals(rows, at, ends=()):
+    """[(x, y, whose, where to, the x and y it comes out at, unless it's a city, and, in a cave, those of the
+    way down to it)] from a gameobject table's lines; at(the game's
+    map, north, west) is where that is on ours; ends: those known already, by where to"""
+    out, ends = [], dict(ends)
+    for (m, x, y, to), (*_, here) in zip(DARK, DARK[::-1]):
+        ends[here] = at(m, x, y)
+        out.append((*ends[here], "AH", to, to))
+    for line in rows:
+        found = re.match(r"\((\d+),\s*(\d+),\s*(\d+),", line)
+        id_ = found and int(found[2])
+        if id_ not in PORTALS and id_ != ARRIVAL:
+            continue
+        # (guid, id, map, zone, area, which difficulties, which phases, north, west)
+        row = [v.strip(" '") for v in line.strip()[1:].split(",")[:9]]
+        north, west = float(row[7]), float(row[8])
+        spot = at(int(row[2]), north, west)
+        if id_ == ARRIVAL:
+            ends["Sunwell"] = spot
+        elif spot:
+            to, whose = PORTALS[id_]
+            if id_ == WINTERGRASP:
+                whose = "A" if north < QUARTERS else "H"
+            if id_ in ORBS:
+                ends[id_] = spot
+            out.append((*spot, whose, to, ORBS.get(id_, to)))
+    return [(*p[:4], *ends.get(p[4], ()), *(MOUTH if CAVE[0] < p[0] < CAVE[2] and CAVE[1] < p[1] < CAVE[3] else ())) for p in out]
+
+
 def text(found):
     def said(s):
         return '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
     out = ["-- Generated by tools/wotlk/folk.py from Questie-335's tables of AzerothCore's data; regenerate rather than edit.",
            "-- GNU General Public License version 3: see LICENSE and README.md.",
-           "-- By kind (OpenMap's Map/Townsfolk.lua): { x, y on its map, whose (A, H, AH), name, what's under it, from level, to, rank }", "",
+           "-- By kind (OpenMap's Map/Townsfolk.lua): { x, y on its map, whose (A, H, AH), name, what's under it, from level, to, rank }",
+           "-- (a portal's name is the map it goes to, and then x and y it comes out at, unless it's a city;",
+           "-- in a cave, those of the way down to it too)", "",
            "OpenMap_Places = {"]
     for kind, places in sorted(found.items()):
         out.append("\t[%s] = {" % said(kind))
-        for x, y, whose, name, sub, low, high, rank in sorted(set(places)):
-            end = [said(whose), said(name), said(sub), "%d" % low, "%d" % high, "%d" % rank] if name else []
+        for x, y, whose, name, *more in sorted(set(places)):
+            end = [said(whose), said(name)] if name else []
+            if kind == "portal":
+                end += ["%.2f" % v for v in more]
+            elif name:
+                end += [said(more[0])] + ["%d" % v for v in more[1:]]
             out.append("\t\t{ %s }," % ", ".join(["%.2f" % x, "%.2f" % y] + end))
         out.append("\t},")
     return "\n".join(out + ["}", ""])
 
 
-def run(folder, out=OUT):
+def run(folder, client, tables, out=OUT):
     rects = {}
     for path in ZONES:
         with open(path, encoding="utf-8") as f:
             rects.update(zones(f.read()))
+    with open(os.path.join(REPO, "wotlk", "OpenMap", "Data", "Places.lua"), encoding="utf-8") as f:
+        caverns = tuple(map(float, re.search(r'"Caverns of Time", ([\d.]+), ([\d.]+)', f.read()).groups()))
     found = folk(Questie(folder), rects)
+    with wow.Client(client) as c, open(os.path.join(tables, "gameobject.sql"), encoding="utf-8") as f:
+        found["portal"] = portals(f, points.Ground(c).at, {"CavernsOfTime": caverns})
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "Places.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text(found))
@@ -157,6 +221,6 @@ def run(folder, out=OUT):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 4:
         raise SystemExit(__doc__)
-    run(sys.argv[1])
+    run(*sys.argv[1:])

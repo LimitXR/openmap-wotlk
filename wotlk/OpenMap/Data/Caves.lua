@@ -296,6 +296,7 @@ ns.Caves = {
 	{ "md_furbog_01", "Kalimdor494932", 205.958, 296.926, 213.426, 304.563, 669, 684, { [200] = true, [101] = true, [201] = true, [102] = true, [202] = true } },
 	{ "md_trollden_warm", "Kalimdor495818", 262.499, 513.699, 263.571, 514.659, 96, 86 },
 	{ "md_mountaincave_medium_c", "Kalimdor497832", 137.465, 426.401, 142.377, 432.173, 440, 517, { [1] = true } },
+	{ "kl_diremaul", "Kalimdor552535", 155.413, 439.323, 187.117, 471.912, 2840, 2919, { [200] = true, [300] = true, [400] = true, [500] = true, [600] = true, [501] = true, [601] = true, [3] = true, [503] = true, [603] = true, [504] = true, [604] = true, [305] = true, [405] = true, [505] = true, [605] = true, [6] = true, [206] = true, [306] = true, [406] = true, [506] = true, [606] = true } },
 	{ "md_mountaincave_medium_g_warm", "Kalimdor552996", 183.372, 373.662, 189.780, 380.082, 574, 575, { [200] = true, [101] = true, [201] = true, [2] = true, [102] = true, [202] = true } },
 	{ "barrowdens", "Kalimdor559408", 278.335, 215.246, 283.850, 220.058, 494, 431 },
 	{ "md_warmden", "Kalimdor561542", 192.043, 380.740, 193.047, 381.846, 90, 99 },

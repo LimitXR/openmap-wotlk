@@ -35,6 +35,8 @@ NOT = ("gm_dungeon", "gundrakgrate", "sinkhole_small")      # the game masters' 
 # places under the ground filed elsewhere: Netherstorm's and Shadowmoon's caves, prisons, cellars, a dragonshrine's and a few dens
 ALSO = ("nethermicro_", "coilfang_micro", "shadowmoon_slagpit", "shadowmoonprison", "prisonoubliettelarge", "winecellar",
         "huruinedbuilding_collapsed", "bd_shrine", "md_hfwolfden", "nd_iceden")
+# under the sky, but where the game has no picture of the ground round it: Dire Maul, in its walls
+OPEN = ("kl_diremaul.wmo",)
 DARKEST = 38 / 255                      # a room's light, on average: the client has a few all but black
 AT_ONCE = max(1, min(9, (os.cpu_count() or 4) - 3))      # processes
 
@@ -227,7 +229,7 @@ def look(job):
                     continue
                 boxes, rooms = reader.rooms(path)
                 spot = spots(place, turn)
-                deep = [r for r in rooms if under(functools.partial(reader.height, where), place, boxes[r], spot)]
+                deep = [r for r in rooms if path.lower().endswith(OPEN) or under(functools.partial(reader.height, where), place, boxes[r], spot)]
                 if deep:
                     out[number] = path, place, turn, deep, extent(boxes, deep, place, turn)
     return where, out
@@ -280,7 +282,9 @@ def run(folder, addon=bake.ADDON):
         for where, caves in pool.map(look, [(w, range(i, i + 4)) for w in points.GROUND for i in range(0, 64, 4)]):
             found.update(((where, number), cave) for number, cave in caves.items())
         jobs, rows = [], []
-        for where, group, box in joined([(w, (n, c), c[-1]) for (w, n), c in sorted(found.items())]):
+        every = [(w, (n, c), c[-1]) for (w, n), c in sorted(found.items())]
+        apart = [b for b in every if b[1][1][0].lower().endswith(OPEN)]          # (a cave at its walls is still one of its own)
+        for where, group, box in joined([b for b in every if b not in apart]) + [(w, [b], box) for w, b, box in apart]:
             corners = ground.at(where, box[2], box[3]), ground.at(where, box[0], box[1])
             if None in corners:                            # (off the map: the makers' own places)
                 continue

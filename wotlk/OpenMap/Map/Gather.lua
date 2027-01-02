@@ -15,6 +15,7 @@ local FROM = 4.2                             -- times the whole map they show fr
 local STEP = math.log(1.25)                  -- a turn of the wheel: what they're put together anew for
 local NEAR, FAR = 1, 2                       -- how near two of a kind are one icon, by its size: close up, and from FROM
 local CLOSE = 12                             -- times the whole map NEAR is for
+local SHORE = 1.2                            -- units: how far off Outland's edge, as it's drawn, one still is on it
 local MANY = 800                             -- places put together in one frame; the rest wait for the next
 local LINES = 10                             -- of a tooltip
 
@@ -77,15 +78,15 @@ function Gather.IsHere() return Source() ~= nil end
 function Gather.Types()
 	local from, list = Source(), {}
 	if not from then return list end
-	for _, t in ipairs(KNOWN) do if from.gmdbs[t.type] then list[#list + 1] = t end end
 	for name in pairs(from.gmdbs) do
 		if not byType[name] then
-			local t = { type = name, key = "gather_" .. name:lower():gsub("%W", "_"), name = name, look = Look.Icon("INV_Misc_Bag_10") }
-			byType[name], KNOWN[#KNOWN + 1], list[#list + 1] = t, t, t
+			local t = { other = true, type = name, key = "gather_" .. name:lower():gsub("%W", "_"), name = name, look = Look.Icon("INV_Misc_Bag_10") }
+			byType[name], KNOWN[#KNOWN + 1] = t, t
 			ns.NewSetting(t.key, false)
 			ns.OnSetting(t.key, Window.Redraw)
 		end
 	end
+	for _, t in ipairs(KNOWN) do if not t.other or from.gmdbs[t.type] then list[#list + 1] = t end end
 	return list
 end
 
@@ -101,6 +102,12 @@ function Gather.Look(kind, id)
 		looks[id] = { texture = files and files[id] or "Interface\\Icons\\INV_Misc_QuestionMark" }
 	end
 	return looks[id]
+end
+
+-- whether it has anything saved
+function Gather.Any()
+	for _, t in ipairs(Gather.Types()) do if #Gather.Saved(t.type) > 0 then return true end end
+	return false
 end
 
 -- the numbers of those of a kind that are saved anywhere, in GatherMate's order, which is about that of the skill they ask for
@@ -168,6 +175,15 @@ local function Count(all)
 	return n, sum
 end
 
+-- (some data has places out in Outland's void, where there's nothing; in Azeroth it's the sea, which has its own)
+local function Lost(x, y)
+	if ns.Geometry.WorldAt(x) ~= "outland" or ns.Geometry.ZoneAt(x, y) then return false end
+	for c = -1, 1 do
+		for r = -1, 1 do if ns.Geometry.ZoneAt(x + c * SHORE, y + r * SHORE) then return false end end
+	end
+	return true
+end
+
 local function Read(file, kind)
 	places[file] = places[file] or {}
 	local list = places[file][kind]
@@ -187,8 +203,10 @@ local function Read(file, kind)
 		for _, at in ipairs(order) do
 			local mx, my, floor = reader.Place(gm, at)
 			local x, y = ns.Geometry.FromZone(file, mx, my, floor)
-			list[n + 1], list[n + 2], list[n + 3] = x, y, all[at]
-			n = n + 3
+			if x and not Lost(x, y) then
+				list[n + 1], list[n + 2], list[n + 3] = x, y, all[at]
+				n = n + 3
+			end
 		end
 	end
 	-- (a zone whose name isn't known yet is asked for again)
@@ -247,7 +265,7 @@ local function Marks(view)
 	local done, before, spent = groups[step], groups[last] or NONE, 0
 	local at = math.exp(now * STEP)          -- (this step's zoom, not the one it's at on the way)
 	local far = math.max(0, math.min(1, (CLOSE - at) / (CLOSE - FROM)))
-	local px = set.size * ns.Get("iconSize") * ns.Questie.Grown(at)
+	local px = set.size * ns.Get("gatherSize") * ns.Questie.Grown(at)
 	local near = px * (NEAR + (FAR - NEAR) * far) / (at * view:Whole())
 	local room = px / view.scale
 	local x0, y0 = view:ToWorld(0, 0)
@@ -299,7 +317,7 @@ local function Tip(pin)
 	Look.Tip(pin, "ANCHOR_RIGHT", byType[mark.kind].name, unpack(lines, 1, LINES))
 end
 
-set = ns.Points.Add({ key = "gather", always = true, from = FROM, size = ns.Questie.SIZE, small = true, Marks = Marks, Tip = Tip }, true)
+set = ns.Points.Add({ key = "gather", always = true, from = FROM, size = ns.Questie.SIZE * 0.8, small = true, scale = "gatherSize", Marks = Marks, Tip = Tip }, true)
 
 --------------------------------------------------------------------------------
 -- read anew when it may have changed
@@ -335,7 +353,7 @@ for _, t in ipairs(KNOWN) do
 	ns.NewSetting(t.key, false)
 	ns.OnSetting(t.key, Window.Redraw)
 end
-ns.OnSetting("iconSize", Changed)
+ns.OnSetting("gatherSize", Changed)
 Window.OnChanged(Changed)
 
 ns.OnLoaded(function()

@@ -50,12 +50,14 @@ class Settings(wow.Game):
     def test_defaults(self):
         self.start()
         self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "placeNames", "showLevels", "showCoords", "scale", "mapAddon")],
-                         ["show", "player", True, False, True, True, 1, None])
+                         ["show", "player", True, False, True, True, 1, "openmap"])
+        on = {k.key for k in self.ns.Townsfolk.KINDS.values() if self.ns.Get("folk_" + k.key)}
+        self.assertEqual(on, {"innkeeper", "mailbox", "portal"})
 
     def test_damaged_saves_fall_back(self):
         self.start("""OpenMapDB = { unexplored = 5, openAt = "moon", terrain = "yes", scale = 0/0, mapAddon = {}, names = 3, old = 1 }
             OpenMapCharDB = { explored = { Elwynn = 7 }, window = { x = 0/0, y = "a", w = -5 }, last = { x = 1e9 }, full = "no" }""")
-        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "scale", "mapAddon")], ["show", "player", True, 1, None])
+        self.assertEqual([self.ns.Get(k) for k in ("unexplored", "openAt", "terrain", "scale", "mapAddon")], ["show", "player", True, 1, "openmap"])
         self.do("T.units.player.x, T.units.player.y = 0, 0")
         self.open()
         self.assertEqual((self.W.frame.w, self.W.frame.h), (1200, 700))
@@ -419,31 +421,16 @@ class Opening(wow.Game):
 
     MAPSTER = "T.addons = { { name = 'Mapster', title = 'Mapster' } }"
 
-    def test_a_rival_is_asked_about_once(self):
+    def test_another_maps_addon_doesnt_get_the_key_unless_its_said_so(self):
         for addon in ("{ name = 'Mapster', title = 'Mapster' }", "{ name = 'NewMap', title = 'New Map', category = 'Map' }"):
             self.start("T.addons = { %s }" % addon)
-            self.assertEqual(len(self.T.popups), 1)
-            self.assertEqual(self.bound(), {})                      # (not taken until they say)
-            self.g.StaticPopupDialogs.OPENMAP_RIVAL.OnAccept()
-            self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
-            self.T.Fire("PLAYER_ENTERING_WORLD")
-            self.assertEqual(len(self.T.popups), 1)
-        self.start("OpenMapDB = { mapAddon = 'openmap' }; " + self.MAPSTER)
-        self.assertEqual((len(self.T.popups), self.bound()), (0, {"M": "OPENMAP_TOGGLE"}))
-
-    def test_choosing_the_rival(self):
-        self.start(self.MAPSTER)
-        # (the client's StaticPopup_EscapePressed says "clicked" too, unless told not to)
-        self.assertTrue(self.g.StaticPopupDialogs.OPENMAP_RIVAL.noCancelOnEscape)
-        cancel = self.g.StaticPopupDialogs.OPENMAP_RIVAL.OnCancel
-        cancel(None, None, "override")
-        self.assertIsNone(self.ns.Get("mapAddon"))
-        cancel(None, None, "clicked")
-        self.assertEqual((self.ns.Get("mapAddon"), self.bound()), ("other", {}))
-
-    def test_helpers_are_no_rivals(self):
-        self.start("T.addons = { { name = 'HandyNotes', title = 'HandyNotes', category = 'Map' }, { name = 'Questie-335', title = 'Questie', category = 'Map' } }")
-        self.assertEqual((len(self.T.popups), self.bound()), (0, {"M": "OPENMAP_TOGGLE"}))
+            self.assertEqual((len(self.T.popups), self.bound()), (0, {"M": "OPENMAP_TOGGLE"}))
+        self.ns.Set("mapAddon", "other")
+        self.assertEqual(self.bound(), {})
+        self.start("OpenMapDB = { mapAddon = 'other' }; " + self.MAPSTER)
+        self.assertEqual((len(self.T.popups), self.bound()), (0, {}))
+        self.ns.Set("mapAddon", "openmap")
+        self.assertEqual(self.bound(), {"M": "OPENMAP_TOGGLE"})
 
     def test_commands(self):
         self.start()
@@ -657,6 +644,162 @@ class Searching(wow.Game):
         self.near((self.W.view.x, self.W.view.y, self.W.view.scale), (*self.zone("Elwynn"), 12))
 
 
+class WelcomeTest(wow.Game):
+    """what's asked the first time"""
+    HERE = "T.addons = { { name = 'OpenMap_Places', title = 'Places', enabled = true } }\n"
+
+    def step(self):
+        w = self.ns.Welcome
+        return w.title.GetText(w.title)
+
+    def rows(self):
+        return {b.row.id: bool(b.checked) for b in self.ns.Welcome.boxes.values() if b.shown}
+
+    def next(self):
+        self.script(self.ns.Welcome.after, "OnClick")
+
+    def test_it_comes_once_and_only_the_first_time(self):
+        self.start(self.HERE)
+        self.assertFalse(self.ns.Welcome.frame.shown)
+        self.start(self.HERE, fresh=True)
+        w = self.ns.Welcome
+        self.assertTrue(w.frame.shown)
+        self.script(w.skip, "OnClick")
+        self.T.Fire("PLAYER_ENTERING_WORLD")
+        self.assertFalse(w.frame.shown)
+        self.assertIsNone(self.g.OpenMapDB.welcome.pending)
+        self.g.SlashCmdList.OPENMAP("welcome")
+        self.assertTrue(w.frame.shown)
+        self.script(w.close, "OnClick")
+        self.assertFalse(w.frame.shown)
+
+    def test_it_waits_for_a_fights_end(self):
+        self.start(self.HERE + "T.combat = true", fresh=True)
+        self.assertFalse(self.ns.Welcome.frame.shown)
+        self.do("T.combat = false")
+        self.T.Fire("PLAYER_REGEN_ENABLED")
+        self.assertTrue(self.ns.Welcome.frame.shown)
+
+    def test_its_steps_have_what_it_would_be_anyway_ticked(self):
+        self.start(self.HERE, fresh=True)
+        w = self.ns.Welcome
+        self.assertEqual(self.ns.Get("style"), "forever")
+        seen = {}
+        while w.frame.shown:
+            seen[self.step()] = self.rows()
+            self.next()
+        self.assertEqual(list(seen), ["Welcome to OpenMap", "The map", "Buttons on the map", "Places", "NPCs", "More"])     # (no GatherMate)
+        on = {title: {k for k, v in rows.items() if v} for title, rows in seen.items()}
+        self.assertEqual(on["The map"], {"hoverHighlight", "showLevels", "showCoords", "terrain", "caves"})
+        self.assertEqual(on["Buttons on the map"], {"railCorner.bottomright"})
+        self.assertEqual(on["Places"], {"dungeonMap", "boats", "zeppelins", "folk_portal", "flightMasters"})
+        self.assertEqual(on["NPCs"], {"folk_innkeeper", "folk_mailbox"})
+        self.assertEqual(on["More"], {"openAt.player", "minimapButton"})
+        self.assertEqual(self.errors(), [])
+
+    def test_whats_ticked_is_set(self):
+        self.start(self.HERE, fresh=True)
+        w = self.ns.Welcome
+        self.script(w.cards[2], "OnClick")
+        self.assertEqual((self.ns.Get("style"), self.ns.Look.IsDark()), ("dark", True))      # (the welcome's own look with it)
+        self.next()
+        box = next(b for b in w.boxes.values() if b.shown and b.row.id == "placeNames")
+        box.Click(box)
+        self.assertTrue(self.ns.Get("placeNames"))
+        self.next()
+        box = next(b for b in w.boxes.values() if b.shown and b.row.id == "railCorner.topleft")
+        box.Click(box)
+        self.assertEqual({k for k, v in self.rows().items() if v}, {"railCorner.topleft"})
+        self.assertTrue(w.little.shown)
+        self.assertEqual(w.little.icons[1].points[1][1], "TOPLEFT")
+        self.script(w.before, "OnClick")
+        self.assertEqual((self.step(), bool(w.little.shown)), ("The map", False))
+        self.assertTrue(self.rows()["placeNames"])
+
+
+class UpdateTest(wow.Game):
+    """word of a newer version, from other players'"""
+    NOW = "T.version = '0.4.0'; T.released = '0.4.0'; T.guild = true\n"
+
+    def hear(self, version, channel="GUILD", who="Someone"):
+        self.T.Fire("CHAT_MSG_ADDON", "OpenMap", "V:" + version, channel, who)
+
+    def said(self):
+        return [t for t in self.T.chat.values() if "is out" in t]
+
+    def test_its_said_once_and_the_settings_say_it_the_first_time(self):
+        self.start(self.NOW)
+        line, scroll = self.ns.Update.line, self.ns.Panel.scroll
+        self.tick(9)                                                # (nothing's said on the way in)
+        for version in ("0.3.9", "0.4.0", "x", "9999.1.1", "0.4.1|cff", "0.4.1"):
+            self.hear(version)
+            self.tick(1.2)
+            self.assertEqual(len(self.said()), version == "0.4.1", version)
+        self.hear("0.4.1", who="Another")
+        self.tick(10)
+        self.assertEqual(len(self.said()), 1)
+        self.assertIn("version 0.4.1 is out (you have 0.4.0)", self.said()[0])
+        tall = scroll.h
+        self.ns.Panel.SetOpen(True)
+        self.assertTrue(line.shown)
+        self.assertLess(scroll.h, tall)
+        self.assertEqual(line.text.GetText(line.text), "Version 0.4.1 is out, you have 0.4.0.")
+        self.script(line, "OnClick")
+        self.assertEqual(self.T.popups[1][1], "OPENMAP_UPDATE")
+        self.ns.Panel.SetOpen(False)
+        self.ns.Panel.SetOpen(True)
+        self.assertEqual((bool(line.shown), scroll.h), (False, tall))
+
+    def test_the_chats_link_opens_the_address(self):
+        self.start(self.NOW)
+        self.hear("0.4.1")
+        self.tick(9)
+        self.T.chatClick(None, "item:6948", "", "LeftButton")
+        self.assertEqual(len(self.T.popups), 0)
+        self.T.chatClick(None, re.search(r"\|H(.-?[^|]*)\|h", self.said()[0]).group(1), "", "LeftButton")
+        self.assertEqual(len(self.T.popups), 1)
+
+    def test_its_known_at_the_next_login_but_not_said_again_at_a_reload(self):
+        saved = "OpenMapDB = { update = { version = '0.4.1', heard = T.now + 100 - %d, told = '0.4.1', seen = '0.4.1', left = T.now + 100 - %d } }"
+        for ago, left, says in ((3600, 3600, 1), (3600, 10, 0), (40 * 86400, 3600, 0)):
+            self.start(self.NOW + saved % (ago, left))
+            self.tick(13)
+            self.assertEqual(len(self.said()), says, (ago, left))
+            self.ns.Panel.SetOpen(True)
+            self.assertEqual(bool(self.ns.Update.line.shown), bool(says))
+        self.start(self.NOW.replace("0.4.0", "0.4.1") + saved % (3600, 3600))        # (they've updated)
+        self.tick(13)
+        self.assertEqual(self.said(), [])
+
+    def test_they_tell_each_other(self):
+        self.start(self.NOW)
+        self.tick(13)
+        mine = "GUILD OpenMap V:0.4.0"
+        self.assertEqual(list(self.T.sent.values()), [mine])
+        self.hear("0.3.9")
+        self.tick(7)
+        self.assertEqual(len(self.T.sent), 1)                       # (it's only just said it)
+        self.tick(60)
+        self.hear("0.3.9")
+        self.hear("0.4.0", who="Another")                           # (somebody else has answered)
+        self.tick(7)
+        self.assertEqual(len(self.T.sent), 1)
+        self.tick(60)
+        self.hear("0.3.9")
+        self.tick(7)
+        self.assertEqual(list(self.T.sent.values()), [mine, mine])
+
+    def test_one_thats_being_tried_isnt_told_of(self):
+        self.start("T.version = '0.4.1'; T.guild = true")
+        self.tick(13)
+        self.hear("0.4.0")
+        self.tick(10)
+        self.assertEqual(list(self.T.sent.values()), ["GUILD OpenMap V:0.0.0"])      # (it asks, no more)
+        self.hear("0.4.2")
+        self.tick(1.2)
+        self.assertEqual(len(self.said()), 1)
+
+
 class PanelTest(wow.Game):
     """the menu, as upstream's Map/Panel.lua"""
     def begin(self, before=""):
@@ -684,12 +827,15 @@ class PanelTest(wow.Game):
 
     def test_its_tabs_have_upstreams_rows(self):
         self.begin()
-        self.assertEqual(set(self.rows("show")), {"playerArrow", "group", "questLog", "questie", "dungeonMap", "boats", "zeppelins", "flightMasters"})
+        self.do("T.addons = { { name = 'OpenMap_Places', title = 'Places', enabled = true } }")
+        places = ["dungeonMap", "boats", "zeppelins", "folk_portal", "flightMasters", "strongholds", "folk_spirit", "folk_rare"]
+        self.assertEqual(list(self.rows("show")), places + ["playerArrow", "group", "questLog", "questie"])
+        self.assertFalse(set(places) & set(self.rows("people")))
         self.assertLessEqual({"unexplored.dark", "unexplored.hide", "showLevels", "showCoords", "terrain", "placeNames",
                               "style.forever", "style.dark", "fadeMoving"}, set(self.rows("look")))
         self.assertEqual(self.sliders(), set())
         self.assertEqual(self.rows("sizes"), {})
-        self.assertEqual(self.sliders(), {"closest", "iconSize", "scale", "arrowSize", "questText", "menuSize"})
+        self.assertEqual(self.sliders(), {"closest", "iconSize", "scale", "arrowSize", "questText", "railSize", "menuSize"})
         self.assertLessEqual({"openAt.player", "openAt.last", "locked", "mapAddon.openmap", "mapAddon.other"}, set(self.rows("more")))
         self.assertEqual(self.sliders(), set())
 
@@ -698,7 +844,7 @@ class PanelTest(wow.Game):
         self.do('T.addons = { { name = "Questie-335", title = "Questie" } }')
         ids = {i.split(".")[0] for tab in ("show", "look", "sizes", "more") for i in self.rows(tab)} | {s.key for s in self.P.sliderRows.values()}
         settings = set(re.findall(r"^\t(\w+) = ", wow.read("Core", "Settings.lua").split("local DEFAULTS = {")[1].split("\n}")[0], re.M))
-        self.assertEqual(ids, settings | {"mapAddon"})
+        self.assertEqual(ids, settings | {"folk_spirit"})
 
     def test_a_box_changes_its_setting(self):
         self.begin()
@@ -736,6 +882,24 @@ class PanelTest(wow.Game):
         self.assertTrue(self.P.rail.arrow.shown and self.P.rail.main.shown)
         self.script(self.P.rail.arrow, "OnClick")
         self.assertEqual(len(self.buttons()), 3)
+
+    def test_the_maps_buttons_go_to_any_corner_at_any_size(self):
+        self.begin()
+        rail = self.P.rail
+        points = lambda b: list(b.points[1].values())
+        self.assertEqual(points(rail.hold)[0], "BOTTOMRIGHT")
+        for corner in ("topright", "topleft", "bottomleft", "bottomright"):
+            box = self.rows("look")["railCorner." + corner]
+            box.Click(box)
+            self.assertEqual((points(rail.hold)[0], len(rail.hold.points)), (corner.upper(), 1))
+            top = "top" in corner
+            self.assertEqual([p if isinstance(p, str) else None for p in points(rail.arrow)][:3:2], ["TOP", "BOTTOM"] if top else ["BOTTOM", "TOP"])
+            self.assertIn("Arrow-Up" if top else "Arrow-Down", rail.arrow.icon.file)
+        self.ns.Set("railSize", 1.5)
+        self.assertEqual(rail.hold.scale, 1.5)
+        self.assertEqual(points(rail.hold)[3] * 1.5, -6)
+        self.ns.Set("railCorner", "middle")
+        self.assertEqual(self.ns.Get("railCorner"), "bottomright")
 
     def test_the_maps_buttons_turn_their_setting_on_and_off(self):
         self.begin()
@@ -923,6 +1087,26 @@ class QuestList(wow.Game):
         self.script(quests.away, "OnClick")                         # (a click anywhere else)
         self.assertFalse(quests.menu.shown)
         self.assertTrue(quests.list.shown)
+
+    def test_its_the_quest_pointed_at_though_the_log_has_changed_since(self):
+        self.start(self.LOG + " T.quests[4].collapsed = nil")
+        self.open()
+        quests = self.ns.Quests
+        row = next(r for r in quests.rows.values() if r.shown and "Red Bandanas" in (r.text.text_ or ""))
+        self.script(row, "OnClick", "RightButton")
+        self.do("table.remove(T.quests, 2)")                        # (one before it is handed in, with the menu open)
+        menu = [r for r in quests.menu.rows.values() if r.shown]
+        self.script(menu[2], "OnClick")
+        self.assertEqual(self.T.popups[1][2], "Red Bandanas")
+        self.do("table.remove(T.quests, 1)")                        # (and now with its row not written again yet)
+        row = next(r for r in quests.rows.values() if r.shown and "Red Bandanas" in (r.text.text_ or ""))
+        self.script(row.box, "OnClick")
+        self.assertEqual(dict(self.T.watched), {153: 1})
+        row = next(r for r in quests.rows.values() if r.shown and "Red Bandanas" in (r.text.text_ or ""))
+        self.do("table.remove(T.quests, #T.quests)")                # (gone: nothing's done to another)
+        self.script(row, "OnClick", "RightButton")
+        self.script(row.box, "OnClick")
+        self.assertEqual((dict(self.T.watched), quests.menu.shown), ({153: 1}, False))
 
     def test_a_pages_bar_is_there_only_with_more_to_read(self):
         self.start(self.LOG)

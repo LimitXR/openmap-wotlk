@@ -19,27 +19,32 @@ local DEFAULTS = {
 	boats = true,
 	zeppelins = true,
 	flightMasters = true,
+	strongholds = false,      -- the towers and camps the sides fight over, out in the world
 	fadeMoving = false,       -- the map faint while the player moves
 	movingAlpha = 0.5,        -- ... and how much of it there is then
 	style = "forever",        -- the interface's: "forever", or "dark" as ElvUI's
-	dungeonMap = true,        -- inside a dungeon the map opens on the dungeon's own
+	dungeonMap = true,        -- inside one of Classic's or the Burning Crusade's dungeons the map opens on its own (this addon's)
 	questLog = true,          -- the quest log beside the map
 	locked = false,           -- the window stays where it is
 	scale = 1,                -- the window's
 	closest = 23,             -- how far in it zooms, in times the whole map
 	iconSize = 1,
+	gatherSize = 1,           -- GatherMate's icons
 	arrowSize = 1,
 	questText = 1,            -- the quest log's letters
+	railCorner = "bottomright",      -- where the map's buttons are
+	railSize = 1,
 	menuSize = 1,             -- the settings' window
 	minimapButton = true,     -- the button by the minimap that opens it
+	mapAddon = "openmap",     -- what the map key opens: "openmap", or "other", the game's map or another addon's
 }
-local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, arrowSize = { 0.5, 2 }, questText = { 0.8, 1.6 },
+local RANGES = { scale = { 0.7, 1.4 }, closest = { 10, 40 }, iconSize = { 0.5, 2 }, gatherSize = { 0.5, 2 }, railSize = { 0.6, 1.6 }, arrowSize = { 0.5, 2 }, questText = { 0.8, 1.6 },
 	movingAlpha = { 0.2, 0.9 }, menuSize = { 0.7, 1.3 } }
--- mapAddon: what the map key opens where another addon has a map too, "openmap" or "other"; nil: not asked yet
 local CHOICES = {
 	unexplored = { dark = true, hide = true, show = true },
 	openAt = { player = true, last = true },
 	style = { forever = true, dark = true },
+	railCorner = { bottomright = true, topright = true, bottomleft = true, topleft = true },
 	mapAddon = { openmap = true, other = true },
 }
 
@@ -97,7 +102,8 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, _, name)
 	if name ~= "OpenMap" then return end
 	self:UnregisterEvent("ADDON_LOADED")
-	if type(OpenMapDB) ~= "table" then OpenMapDB = {} end
+	-- (nothing saved: it's the first time. Welcome.lua)
+	if type(OpenMapDB) ~= "table" then OpenMapDB = { welcome = { pending = true } } end
 	if type(OpenMapCharDB) ~= "table" then OpenMapCharDB = {} end
 	db, ns.char = OpenMapDB, OpenMapCharDB
 	-- (until 0.3.4 icons were a third larger at the same setting)
@@ -106,6 +112,17 @@ frame:SetScript("OnEvent", function(self, _, name)
 			db.iconSize = math.max(RANGES.iconSize[1], math.min(RANGES.iconSize[2], db.iconSize / 0.75))
 		end
 		db.iconsFrom100 = true
+	end
+	-- (until 0.4.0 GatherMate's were the size of the rest, and a quarter larger at the same setting: one they'd picked stays as large)
+	if not db.gatherFrom80 then
+		local size = db.gatherSize or not db.gatherSizeApart and db.iconSize
+		if ns.IsNumber(size, 0, 9) and size ~= 1 then
+			size = math.floor(size / 0.8 * 20 + 0.5) / 20
+			db.gatherSize = math.max(RANGES.gatherSize[1], math.min(RANGES.gatherSize[2], size))
+		else
+			db.gatherSize = nil
+		end
+		db.gatherFrom80, db.gatherSizeApart = true, nil
 	end
 	local explored = Table(ns.char, "explored")
 	for zone, pieces in pairs(explored) do

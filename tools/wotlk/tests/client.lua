@@ -245,10 +245,15 @@ GameTooltip.shown = false
 UISpecialFrames, SlashCmdList, StaticPopupDialogs = {}, {}, {}
 RAID_CLASS_COLORS = { MAGE = { r = 0.41, g = 0.8, b = 0.94 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
 tinsert = table.insert
-DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) T.chat[#T.chat + 1] = text end }
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) T.chat[#T.chat + 1] = text end,
+	HookScript = function(_, name, fn) T.chatClick = name == "OnHyperlinkClick" and fn end }
 function GetCursorPosition() return T.cursor[1], T.cursor[2] end
 function IsMouseButtonDown() return T.down end
 function IsShiftKeyDown() return T.shift end
+function IsModifiedClick() return T.shift and 1 or nil end
+function HandleModifiedItemClick(link) T.linked = link end
+MAX_QUESTLOG_QUESTS = 25
+ERR_ZONE_EXPLORED, ERR_ZONE_EXPLORED_XP = "Discovered: %s", "Discovered %s: %d experience gained"
 OKAY = "Okay"
 function PlaySound(name) T.sound = name end
 WORLD_MAP, PLAYER, QUEST_LOG, COMPLETE = "World Map", "Player", "Quest Log", "Complete"
@@ -412,6 +417,15 @@ function GetCorpseMapPosition()
 	return 0, 0
 end
 CORPSE_RED = "|cffff2020Corpse|r"
+-- the marks on a zone's map: { its file, name, what's said of it, its mark, x, y }
+T.landmarks = {}
+local function Landmarks()
+	local out = {}
+	for _, m in ipairs(T.landmarks) do if m[1] == File(T.sel) then out[#out + 1] = m end end
+	return out
+end
+function GetNumMapLandmarks() return #Landmarks() end
+function GetMapLandmarkInfo(i) return unpack(Landmarks()[i], 2) end
 T.overlays = {}
 function GetNumMapOverlays() return #T.overlays end
 function GetMapOverlayInfo(i)
@@ -501,13 +515,17 @@ function LoadAddOn(which)
 	return 1
 end
 function GetAddOnMetadata(which, field)
-	if which == "OpenMap" then return field == "Version" and "test" or nil end
+	if which == "OpenMap" then return field == "Version" and (T.version or "test") or field == "X-Released" and T.released or nil end
 	local a = AddOn(which)
 	return a and (field == "Title" and a.title or field == "X-Category" and a.category) or nil
 end
 function UpdateAddOnMemoryUsage() end
 function GetAddOnMemoryUsage() return 2048 end
 function StaticPopup_Hide() end
+T.now, T.sent = 1e9, {}
+function time() return T.now + math.floor(T.time) end
+function IsInGuild() return T.guild end
+function SendAddonMessage(prefix, text, channel) T.sent[#T.sent + 1] = channel .. " " .. prefix .. " " .. text end
 function StaticPopup_Show(which, text) T.popups[#T.popups + 1] = { which, text } end
 
 --------------------------------------------------------------------------------

@@ -197,7 +197,8 @@ ns.Flights = {
 	{ "The Bulwark, Tirisfal", "Horde", 747.59, 228.13 },
 }
 
--- the ways into dungeons and raids: { x, y, Dungeons.lua's number, and where its portal is if that's deep in a cave }
+-- the ways into dungeons and raids: { x, y, Dungeons.lua's number, and where its portal is if that's deep in a cave;
+-- wing = which of its parts it's the door of, floor = the one of its map you come in on, back = it's a back door }
 ns.Entrances = {
 	{ 695.74, 272.02, 33 },
 	{ 711.96, 463.29, 34 },
@@ -221,7 +222,12 @@ ns.Entrances = {
 	{ 129.47, 408.01, 349 },
 	{ 293.54, 335.45, 389 },
 	{ 754.22, 435.23, 409 },
-	{ 169.55, 463.28, 429 },
+	{ 165.05, 474.60, 429, 173.93, 459.32, wing = 1, floor = 5 },
+	{ 165.05, 474.60, 429, 177.56, 464.92, wing = 1, floor = 5 },
+	{ 192.01, 465.96, 429, wing = 1, floor = 5, back = true },
+	{ 165.05, 474.60, 429, 166.86, 461.71, wing = 2, floor = 2 },
+	{ 165.05, 474.60, 429, 166.89, 459.57, wing = 2, floor = 2 },
+	{ 165.05, 474.60, 429, 170.92, 454.63, wing = 3, floor = 1 },
 	{ 758.30, 438.65, 469 },
 	{ 160.70, 557.21, 509 },
 	{ 160.69, 557.15, 531 },
@@ -581,4 +587,42 @@ ns.Graves = {
 	{ 503.41, 52.16 },
 	{ 473.32, 89.89 },
 	{ 620.38, 162.07 },
+}
+
+-- what the two sides fight over out in the world: { x, y, its mark's number while it's nobody's, name }
+ns.Holds = {
+	{ 814.46, 225.29, 6, "Crown Guard Tower" },
+	{ 838.53, 209.40, 6, "Eastwall Tower" },
+	{ 829.10, 195.77, 6, "Northpass Tower" },
+	{ 799.01, 200.31, 6, "Plaguewood Tower" },
+	{ 1437.63, 344.96, 6, "Broken Hill" },
+	{ 1362.18, 326.86, 6, "East Beacon" },
+	{ 1337.31, 369.80, 31, "Halaa" },
+	{ 1395.88, 403.63, 6, "Spirit Tower" },
+	{ 1408.01, 400.54, 6, "Spirit Tower" },
+	{ 1415.86, 405.59, 6, "Spirit Tower" },
+	{ 1413.72, 415.25, 6, "Spirit Tower" },
+	{ 1405.58, 419.88, 6, "Spirit Tower" },
+	{ 1437.65, 338.99, 6, "The Overlook" },
+	{ 1432.36, 341.05, 6, "The Stadium" },
+	{ 1350.97, 326.11, 6, "West Beacon" },
+	{ 1341.99, 371.65, 47, "Wyvern Camp" },
+	{ 1332.97, 368.43, 47, "Wyvern Camp" },
+	{ 1335.15, 375.26, 47, "Wyvern Camp" },
+	{ 1340.92, 365.62, 47, "Wyvern Camp" },
+	{ 448.59, 117.67, 65, "Broken Temple Vehicle Workshop" },
+	{ 467.88, 128.90, 65, "Eastspark Vehicle Workshop" },
+	{ 475.50, 127.06, 6, "Flamewatch Tower" },
+	{ 461.15, 109.66, 65, "Fortress Vehicle Workshop (E)" },
+	{ 456.16, 109.64, 65, "Fortress Vehicle Workshop (W)" },
+	{ 444.12, 125.23, 6, "Shadowsight Tower" },
+	{ 467.16, 118.02, 65, "Sunken Ring Vehicle Workshop" },
+	{ 450.01, 129.00, 65, "Westspark Vehicle Workshop" },
+	{ 459.09, 128.20, 6, "Winter's Edge Tower" },
+	{ 458.73, 109.57, 74, "Wintergrasp Fortress" },
+	{ 458.74, 113.91, 74, "Wintergrasp Fortress Gate" },
+	{ 462.65, 111.72, 6, "Wintergrasp Fortress Tower (NE)" },
+	{ 454.90, 111.71, 6, "Wintergrasp Fortress Tower (NW)" },
+	{ 460.48, 113.87, 6, "Wintergrasp Fortress Tower (SE)" },
+	{ 457.00, 113.93, 6, "Wintergrasp Fortress Tower (SW)" },
 }

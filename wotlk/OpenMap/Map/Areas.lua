@@ -168,11 +168,19 @@ local function Find()
 	return rows and Outlines(rows, t, math.min(step, row), row)
 end
 
+-- where a quest's place's quest is in the log now: the list of them is made anew a moment after the log changes. Nil if it isn't
+function Areas.Index(at)
+	local function Is(i) return select(9, GetQuestLogTitle(i)) == at.id end
+	if Is(at.index) then return at.index end
+	for i = 1, (GetNumQuestLogEntries()) do if Is(i) then return i end end
+end
+
 -- the area of a quest's place (Goals.lua's list), or nil; and whether it's worth asking again
 local function Shape(at)
 	if at.shape then return at.shape end         -- (the list is made anew when the log changes)
-	local done = {}
-	for j = 1, GetNumQuestLeaderBoards(at.index) do done[j] = select(3, GetQuestLogLeaderBoard(j, at.index)) and 1 or 0 end
+	local index, done = Areas.Index(at), {}
+	if not index then return nil, false end
+	for j = 1, GetNumQuestLeaderBoards(index) do done[j] = select(3, GetQuestLogLeaderBoard(j, index)) and 1 or 0 end
 	local key = at.id .. ":" .. at.map .. ":" .. table.concat(done)
 	if shapes[key] then
 		at.shape = shapes[key]

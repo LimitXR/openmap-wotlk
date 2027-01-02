@@ -20,13 +20,15 @@ def modules():
 
 
 class Game(unittest.TestCase):
-    """a character in Elwynn who logs in with the addon; `before` is Lua run first"""
+    """a character in Elwynn who logs in with the addon; `before` is Lua run first. It's not their first time with it, unless fresh"""
 
-    def start(self, before="", login=True, measure=None):
+    def start(self, before="", login=True, measure=None, fresh=False):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         with open(os.path.join(HERE, "client.lua"), encoding="utf-8") as f:
             self.lua.execute(f.read())
         self.lua.execute(before)
+        if not fresh:
+            self.lua.execute("if OpenMapDB == nil then OpenMapDB = {} end")
         self.g, self.ns = self.lua.globals(), self.lua.table()
         self.T = self.g.T
         self.T.measure = measure

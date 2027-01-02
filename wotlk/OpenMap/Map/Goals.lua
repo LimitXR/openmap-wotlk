@@ -92,9 +92,9 @@ end
 --------------------------------------------------------------------------------
 local function Lines(at)
 	if at.done then return { { L["Complete: hand it in here"], 0.3, 0.8, 0.3 } } end
-	local out = {}
-	for j = 1, GetNumQuestLeaderBoards(at.index) do
-		local goal, _, done = GetQuestLogLeaderBoard(j, at.index)
+	local out, index = {}, ns.Areas.Index(at)
+	for j = 1, index and GetNumQuestLeaderBoards(index) or 0 do
+		local goal, _, done = GetQuestLogLeaderBoard(j, index)
 		out[j] = done and { "- " .. (goal or ""), 0.5, 0.5, 0.5 } or "- " .. (goal or "")
 	end
 	return out

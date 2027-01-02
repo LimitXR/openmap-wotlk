@@ -25,7 +25,8 @@ local held, spare = {}, {}                   -- mark -> the pin that has it; and
 Points.sets, Points.pins = sets, pins
 
 -- a set: { key = its setting (always = it has none), from = times the whole map it shows from, size = px, marks = { { x =, y =, look = } },
--- Tip = fn(pin), Click = fn(pin), stack = true or how near, small = sized as Questie's }. A pin's marks: those drawn as one.
+-- Tip = fn(pin), Click = fn(pin), stack = true or how near, small = sized as Questie's,
+-- scale = the setting for its size, if it isn't iconSize }. A pin's marks: those drawn as one.
 -- low: under all there are yet. Marks = fn(view): those in view, in place of marks, already put together
 function Points.Add(set, low)
 	set.marks, set.low = set.marks or {}, low
@@ -126,7 +127,7 @@ local function Spots(view)
 	for _, set in ipairs(sets) do
 		local alpha = (set.always or ns.Get(set.key)) and math.min(1, (times - set.from) / FADE) or 0
 		if alpha > 0 then
-			local size, first = set.size * scale * (set.small and ns.Questie.Grown(times) or 1), n + 1
+			local size, first = set.size * (set.scale and ns.Get(set.scale) or scale) * (set.small and ns.Questie.Grown(times) or 1), n + 1
 			local near = set.stack and (size * (set.stack == true and STACKED or set.stack)) ^ 2
 			local l, t = view:ToWorld(-size, -size)
 			local r, b = view:ToWorld(view.w + size, view.h + size)
@@ -180,9 +181,9 @@ local function Draw()
 		if not pin then
 			pin = table.remove(spare) or Pin(#pins + 1)
 			held[mark] = pin
-			Paint(pin, mark.look)
 			pin:Show()
 		end
+		Paint(pin, mark.look)                    -- (a stronghold's changes with who holds it)
 		pin.set, pin.px, pin.py, pin.marks = set, spot.x, spot.y, spot.marks
 		pin:SetPoint("CENTER", layer, "TOPLEFT", spot.x, -spot.y)
 		if pin.size ~= spot.size then
@@ -234,7 +235,7 @@ Window.OnClosed(function() chooser:Hide() end)
 -- upstream's: Blizzard's cargo ship and the Horde's airship. This client hasn't got the ship: it's in Media
 local BOAT = { texture = "Interface\\AddOns\\OpenMap\\Media\\Marks\\Boat", coord = { 0.0078125, 0.7421875, 0.0078125, 0.7421875 } }
 local ZEPPELIN = { texture = "Interface\\Minimap\\Vehicle-Air-Horde" }
-Points.BOAT, Points.ZEPPELIN = BOAT, ZEPPELIN
+Points.BOAT, Points.ZEPPELIN, Points.GOES = BOAT, ZEPPELIN, GOES
 
 -- a dock's port and zone: "Ratchet, The Barrens"
 local function Port(dock)
@@ -307,24 +308,40 @@ Points.DUNGEON, Points.RAID = DUNGEON, RAID
 
 -- (those by one another are one icon until the map's close enough for each to have its own)
 local ways = { key = "dungeons", always = true, from = ZONE, size = 26, stack = true, moves = true, marks = {} }      -- (to their doors and back)
-function ways.Tip(pin)
-	local id, lines = pin.marks[1].id, {}
-	if #pin.marks == 1 then
-		lines = ns.DungeonMap.Parts(id)
-	else
-		for i, mark in ipairs(pin.marks) do lines[i] = ns.DungeonMap.Name(mark.id) end
+-- (a wing with more than one door is once in the list)
+local function Ways(pin)
+	local list, seen = {}, {}
+	for _, mark in ipairs(pin.marks) do
+		local key = mark.id * 100 + (mark.wing or 0)
+		if not seen[key] then
+			seen[key] = true
+			list[#list + 1] = mark
+		end
 	end
-	lines[#lines + 1] = { Look.Keys(#pin.marks > 1 and L["Click: pick one and open its map"] or L["Click: open its map"]), 0.6, 0.6, 0.6 }
-	Look.Tip(pin, "ANCHOR_RIGHT", #pin.marks > 1 and L["Dungeons and raids"] or ns.DungeonMap.Name(id), unpack(lines))
+	return list
+end
+function ways.Tip(pin)
+	local list, lines = Ways(pin), {}
+	local id = list[1].id
+	if #list == 1 then
+		lines = ns.DungeonMap.Parts(id, list[1].wing)
+		if list[1].back then lines[#lines + 1] = { L["Back way in"], 0.8, 0.8, 0.8 } end
+	else
+		for i, mark in ipairs(list) do lines[i] = ns.DungeonMap.WayName(mark.id, mark.wing) end
+	end
+	lines[#lines + 1] = { Look.Keys(#list > 1 and L["Click: pick one and open its map"] or L["Click: open its map"]), 0.6, 0.6, 0.6 }
+	Look.Tip(pin, "ANCHOR_RIGHT", #list > 1 and L["Dungeons and raids"] or ns.DungeonMap.Name(id), unpack(lines))
 end
 function ways.Click(pin)
-	if #pin.marks == 1 then return ns.DungeonMap.Open(pin.marks[1].id) end
-	local items = {}
-	for i, mark in ipairs(pin.marks) do items[i] = { ns.DungeonMap.Name(mark.id), nil, function() ns.DungeonMap.Open(mark.id) end } end
+	local list, items = Ways(pin), {}
+	if #list == 1 then return ns.DungeonMap.Open(list[1].id, list[1].floor) end
+	for i, mark in ipairs(list) do
+		items[i] = { ns.DungeonMap.WayName(mark.id, mark.wing), nil, function() ns.DungeonMap.Open(mark.id, mark.floor) end }
+	end
 	Points.Choose(pin, items)
 end
 for _, at in ipairs(ns.Entrances) do
-	ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], id = at[3], door = at[4] and { at[4], at[5] }, look = ns.Dungeons[at[3]].raid and RAID or DUNGEON }
+	ways.marks[#ways.marks + 1] = { x = at[1], y = at[2], id = at[3], door = at[4] and { at[4], at[5] }, wing = at.wing, floor = at.floor, back = at.back, look = ns.Dungeons[at[3]].raid and RAID or DUNGEON }
 end
 
 -- (their pictures are loaded with the addon, not as the map moves)

@@ -39,16 +39,20 @@ local function Coloured(lo, hi)
 	return ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, lo == hi and hi or lo .. "-" .. hi)
 end
 
--- a line for each of its parts, with their levels
-function DungeonMap.Parts(id)
+local function Part(part) return GetLFGDungeonInfo(part[1]) or part[2] end
+-- a way in's: with a wing of its own, that one's
+function DungeonMap.WayName(id, wing) return wing and Part(ns.Dungeons[id].parts[wing]) or DungeonMap.Name(id) end
+
+-- a line for each of its parts, or only for that one, with their levels
+function DungeonMap.Parts(id, only)
 	local d, lines = ns.Dungeons[id], {}
 	for i, part in ipairs(d.parts) do
 		local levels = Coloured(part[3], part[4])
 		if #d.parts == 1 then
-			lines[i] = (d.raid and L["Raid"] or L["Dungeon"]) .. "  " .. levels
-		else
-			local name = GetLFGDungeonInfo(part[1]) or part[2]
-			lines[i] = (name:match("^.- %- (.+)$") or name) .. "  " .. levels
+			lines[1] = (d.raid and L["Raid"] or L["Dungeon"]) .. "  " .. levels
+		elseif not only or only == i then
+			local name = Part(part)
+			lines[#lines + 1] = (name:match("^.- %- (.+)$") or name) .. "  " .. levels
 		end
 	end
 	return lines
@@ -244,8 +248,10 @@ function DungeonMap.Show(i, theirs)
 end
 
 local since, sinceAnew
-function DungeonMap.Open(id)
+-- i: the floor it opens on, if the player isn't in it
+function DungeonMap.Open(id, i)
 	if not Window.IsOpen() then Window.Open() end
+	Window.CloseDrop()                       -- (another's floors)
 	ns.Cosmic.Close()
 	Look.NoTip()
 	shown = id
@@ -255,13 +261,14 @@ function DungeonMap.Open(id)
 	Forget()
 	Fit()
 	sheet:Show()
-	DungeonMap.Show(1, DungeonMap.Here() == id)
+	DungeonMap.Show(i or 1, DungeonMap.Here() == id)
 	if follow then Read(true) end
 end
 
 function DungeonMap.Close()
 	if not shown then return end
 	shown, floor, held = nil, nil, nil
+	Window.CloseDrop()                       -- (its floors can't be picked any more)
 	Look.NoTip()
 	Forget()
 	sheet:Hide()
@@ -279,11 +286,11 @@ end
 
 Window.OnGoing(DungeonMap.Close)
 Window.OnClosed(DungeonMap.Close)
--- inside one the map opens on its own, or, as they've set it, on the world at its way in
+-- inside one the map opens on its own, or, as they've set it for those the client has none of, on the world at its way in
 local function Inside()
 	local id = DungeonMap.Here()
 	if not id then return end
-	if ns.Get("dungeonMap") then return DungeonMap.Open(id) end
+	if ns.Get("dungeonMap") or not ns.Dungeons[id].own then return DungeonMap.Open(id) end
 	DungeonMap.Close()
 	for _, at in ipairs(ns.Entrances) do
 		if at[3] == id then return Window.CenterOn(at[1], at[2], Window.view:Whole() * OUTSIDE) end

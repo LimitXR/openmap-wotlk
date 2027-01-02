@@ -1,5 +1,6 @@
 """Putting the 3.3.5a addon together and into a client's folder."""
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -89,8 +90,13 @@ class Package(unittest.TestCase):
         package.pack(out)
         with zipfile.ZipFile(out) as z:
             names = z.namelist()
+            toc = z.read("OpenMap/OpenMap.toc").decode("utf-8")
         self.assertTrue(all(n.startswith(("OpenMap/", "OpenMap_Places/")) for n in names))
         self.assertTrue({"OpenMap/OpenMap.toc", "OpenMap/LICENSE", "OpenMap/CREDITS.md", "OpenMap/Media/NOTICE.md", "OpenMap_Places/LICENSE"} <= set(names))
+        version = re.search(r"^## Version: (\S+)", toc, re.M).group(1)
+        self.assertIn("## X-Released: %s" % version, toc)
+        with open(os.path.join(package.WOTLK, "OpenMap", "OpenMap.toc"), encoding="utf-8") as f:
+            self.assertNotIn("X-Released", f.read())                # (installed from here it's only being tried)
         media = [f for d, _, files in os.walk(os.path.join(package.WOTLK, "OpenMap", "Media")) for f in files if f.endswith(".blp") and not d.endswith((".new", ".old"))]
         self.assertGreater(len(media), 1500)
         self.assertEqual(sum(n.endswith(".blp") for n in names), len(media))

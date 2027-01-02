@@ -20,7 +20,8 @@ PLACES = """T.addons = { { name = 'OpenMap_Places', asleep = true, Load = functi
 	innkeeper = { { 730, 470, 'A', 'Farley', 'Innkeeper', 30, 30, 0 }, { 731, 470, 'H', 'Boorand', 'Innkeeper', 30, 30, 0 } },
 	['class Mage'] = { { 730, 471, 'A', 'Zaldimar', 'Mage Trainer', 9, 9, 0 } }, ['class Priest'] = { { 730, 471, 'A', 'Josetta', 'Priest Trainer', 9, 9, 0 } },
 	repair = { { 730, 470, 'A', 'Smith', '', 9, 9, 0 }, { 730.01, 470, 'AH', 'Armourer', '', 9, 9, 0 } },
-	rare = { { 735, 470, '', 'Mother Fang', '', 10, 10, 4 } }, mailbox = { { 730, 469 } } } end } }"""
+	rare = { { 735, 470, '', 'Mother Fang', '', 10, 10, 4 } }, mailbox = { { 730, 469 } },
+	portal = { { 733, 470, 'A', 'Stormwind' }, { 733.5, 470, 'H', 'Ogrimmar' }, { 739, 470, 'AH', 'CavernsOfTime', 298, 558 }, { 733.01, 480, 'A', 'Ironforge' }, { 733.02, 480, 'AH', 'Sunwell', 800, 133 } } } end } }"""
 
 
 class Cursors(unittest.TestCase):
@@ -97,7 +98,7 @@ class Points(wow.Game):
         self.assertEqual(len([r for r in self.ns.Points.chooser.rows.values() if r.shown]), 3)
         self.look(725, 220, self.at(8))
         self.assertFalse(self.ns.Points.chooser.shown)
-        for key in ("zeppelins", "flightMasters", "boats"):
+        for key in ("zeppelins", "flightMasters", "boats", "strongholds"):
             self.ns.Set(key, False)
         self.tick()
         self.assertEqual({p.set.key for p in self.ns.Points.pins.values() if p.shown}, {"dungeons"})       # (always there)
@@ -180,6 +181,91 @@ class Points(wow.Game):
         self.ns.DungeonMap.Close()
         self.near((self.W.view.x, self.W.view.y), (x, y), 1)        # (the map as it was left)
 
+    def test_a_list_of_floors_goes_with_its_map(self):
+        self.start()
+        self.open()
+        for leave in (lambda: self.W.ShowWorld("azeroth"), lambda: self.ns.Cosmic.Open(), lambda: self.ns.DungeonMap.Open(33)):
+            self.ns.DungeonMap.Open(36)
+            self.tick(0.1)
+            self.script(self.ns.Info.change, "OnClick", "LeftButton")
+            self.assertTrue(self.W.drop.shown)
+            leave()
+            self.assertFalse(self.W.drop.shown)
+        self.assertEqual(self.errors(), [])
+
+    def test_a_list_is_over_the_map_however_high_the_window_is(self):
+        self.start()
+        self.open()
+        self.W.frame.SetFrameLevel(self.W.frame, 60)                 # (the client raises it as it's clicked)
+        for _ in range(2):
+            self.ns.DungeonMap.Open(36)
+            self.tick(0.1)
+            self.script(self.ns.Info.change, "OnClick", "LeftButton")
+            self.assertGreater(self.W.drop.level, self.ns.DungeonMap.sheet.level + 5)
+            self.assertLess(self.W.drop.level, self.W.border.level)
+            self.W.CloseDrop()
+            self.W.frame.SetFrameLevel(self.W.frame, 90)
+
+    def test_dire_maul_has_its_wings_at_the_gate_and_a_back_door(self):
+        self.start()
+        self.open()
+        doors = [e for e in self.ns.Entrances.values() if e[3] == 429]
+        self.assertEqual([e.wing for e in doors], [1, 1, 1, 2, 2, 3])
+        self.assertEqual({self.ns.Geometry.ZoneAt(e[1], e[2]) for e in doors}, {"Feralas"})
+        self.look(178, 470, self.at(18))
+        gate, back = sorted((p for p in self.pins("dungeons") if p.marks[1].id == 429), key=lambda p: p.px)
+        self.script(back, "OnEnter")
+        said = list(self.T.tooltip.values())
+        self.assertEqual(len([t for t in said if "-6" in t]), 1)
+        self.assertIn("East", said[1])
+        self.assertIn("Back way in", said)
+        back.Click(back)
+        self.assertEqual(self.ns.DungeonMap.Shown(), (429, 5))
+        for i, (name, floor) in enumerate((("East", 5), ("West", 2), ("North", 1))):
+            self.look(178, 470, self.at(18))
+            gate = min((p for p in self.pins("dungeons") if p.marks[1].id == 429), key=lambda p: p.px)
+            gate.Click(gate)
+            rows = [r for r in self.ns.Points.chooser.rows.values() if r.shown]
+            self.assertEqual(len(rows), 3)
+            self.assertIn(name, rows[i].text.text_)
+            self.script(rows[i], "OnClick", "LeftButton")
+            self.assertEqual(self.ns.DungeonMap.Shown(), (429, floor))
+        cave, = (c for c in self.ns.Caves.values() if "kl_diremaul" in c[1].split(", "))
+        for door in (e for e in doors if e[4]):                      # (its buildings up, each is at its own)
+            self.assertTrue(cave[3] < door[4] < cave[5] and cave[4] < door[5] < cave[6])
+            self.look(door[4], door[5], 60)
+            self.assertTrue(any(abs(p.px - self.W.view.w / 2) < 3 and abs(p.py - self.W.view.h / 2) < 3 and p.marks[1].wing == door.wing
+                                for p in self.pins("dungeons")), door.wing)
+        self.assertEqual(self.errors(), [])
+
+    HOLDS = "T.landmarks = { { 'Elwynn', 'Torre', 'Alliance Controlled', 11, 0.5, 0.5 }, { 'Elwynn', 'Goldshire', '', 5, 0.42, 0.65 } }"
+
+    def test_strongholds_are_marked_and_say_who_has_them_where_you_are(self):
+        self.start(self.HOLDS)
+        self.ns.Set("strongholds", True)
+        marks = self.ns.Strongholds.marks
+        zones = {self.ns.Geometry.ZoneAt(m.x, m.y) for m in marks.values()}
+        self.assertEqual(zones, {"EasternPlaguelands", "Hellfire", "Zangarmarsh", "Nagrand", "TerokkarForest", "LakeWintergrasp"})
+        self.assertFalse([m.name for m in marks.values() if "Graveyard" in m.name])
+        tower = marks[1]
+        tower.x, tower.y = self.zone("Elwynn")                      # (one where the player is)
+        selects = self.T.selects
+        self.open()
+        self.look(tower.x, tower.y, self.at(8))
+        pin, = self.pins("strongholds")
+        grey, blue = ((i % 14 * 18 + 1) / 256 for i in (6, 11))
+        self.assertAlmostEqual(pin.icon.coord[1], blue)
+        self.script(pin, "OnEnter")
+        self.assertEqual(list(self.T.tooltip.values()), ["Torre", "Alliance Controlled"])
+        self.T.landmarks[1][4] = 10                                 # (it's taken)
+        self.tick(6)
+        self.assertAlmostEqual(pin.icon.coord[1], (10 * 18 + 1) / 256)
+        self.assertEqual(marks[2].look.coord[1], grey)
+        self.ns.Set("strongholds", False)
+        self.tick()
+        self.assertEqual(self.pins("strongholds"), [])
+        self.assertLess(self.T.selects - selects, 60)
+
     def test_every_dungeon_opens_on_every_floor(self):
         self.start()
         self.open()
@@ -255,6 +341,16 @@ class Points(wow.Game):
         self.ns.Set("dungeonMap", True)
         self.assertEqual(self.ns.DungeonMap.Shown()[0], 36)
 
+    def test_the_option_isnt_about_the_clients_own_maps(self):
+        self.start()
+        theirs = [i for i, d in self.ns.Dungeons.items() if not d.own]
+        self.assertTrue(theirs)
+        here = theirs[0]
+        self.ns.DungeonMap.Here = lambda *a: here
+        self.ns.Set("dungeonMap", False)
+        self.open()
+        self.assertEqual(self.ns.DungeonMap.Shown()[0], here)
+
     def test_inside_without_the_clients_map_theres_ours_without_you(self):
         self.start("T.instance, T.inside = 'party', 'Deadmines'; T.where = { file = nil, c = -1, z = 0 }")
         self.T.Press("M")
@@ -276,7 +372,7 @@ class Points(wow.Game):
         return [m.info.name for m in kind.set.marks.values()]
 
     def test_townsfolk_wait_for_their_option(self):
-        self.start(PLACES)
+        self.start(PLACES + "OpenMapDB = { folk_innkeeper = false, folk_mailbox = false, folk_portal = false }")
         self.open()
         self.assertEqual(self.ns.Townsfolk.State(), "none")
         self.assertTrue(self.ns.Townsfolk.IsHere())
@@ -299,6 +395,52 @@ class Points(wow.Game):
         self.script(pin, "OnEnter")
         self.assertEqual(set(self.T.tooltip.values()), {"Repair", "Armourer", "Smith"})
 
+    def test_portals_say_where_to_and_a_click_goes_there(self):
+        self.start(PLACES)
+        self.ns.Set("folk_portal", True)
+        self.open()
+        self.assertEqual(self.folk("portal"), ["Stormwind", "Caverns of Time", "Ironforge", "Sunwell"])
+        self.look(733, 470, self.at(10))
+        pin = self.pins("folk_portal")[0]
+        self.assertTrue(pin.icon.file.endswith("Marks\\PortalStormwind"))
+        self.assertEqual(pin.size, self.ns.Questie.SIZE)
+        self.script(pin, "OnEnter")
+        self.assertEqual(list(self.T.tooltip.values())[0], "Portal to Stormwind")
+        self.assertIn("go to the other end", self.T.tooltip[2])
+
+        def gone():
+            self.tick(3)
+            return self.W.view.ToWorld(self.W.view, self.W.view.w / 2, self.W.view.h / 2)
+        self.script(pin, "OnClick", "LeftButton")
+        self.near(gone(), self.zone("Stormwind"), 0.5)
+        self.look(739, 470, self.at(10))
+        pin = next(p for p in self.pins("folk_portal") if p.marks[1].to == "CavernsOfTime")
+        self.assertTrue(pin.icon.file.endswith("Marks\\PortalTheramore"))      # (it has none of its own)
+        self.script(pin, "OnClick", "LeftButton")
+        self.near(gone(), (298, 558), 0.5)
+        self.look(733, 480, self.at(8))                              # (two together are a list)
+        pin = next(p for p in self.pins("folk_portal") if len(p.marks) == 2)
+        self.script(pin, "OnEnter")
+        self.assertEqual(list(self.T.tooltip.values())[:3], ["Portals", "Ironforge", "Sunwell"])
+        self.script(pin, "OnClick", "LeftButton")
+        rows = [r for r in self.ns.Points.chooser.rows.values() if r.shown]
+        self.assertEqual([r.text.text_ for r in rows], ["Ironforge", "Sunwell"])
+        self.script(rows[1], "OnClick", "LeftButton")
+        self.near(gone(), (800, 133), 0.5)
+
+    def test_a_portal_in_a_cave_is_at_the_way_down_until_the_cave_shows(self):
+        self.start("""T.addons = { { name = 'OpenMap_Places', asleep = true, Load = function() OpenMap_Places = {
+            portal = { { 188.64, 397.10, 'A', 'BlastedLands', 802.93, 533.84, 190.56, 399.8 } } } end } }""")
+        self.ns.Set("folk_portal", True)
+        self.open()
+
+        def at(scale):
+            self.look(189, 398, scale)
+            pin, = self.pins("folk_portal")
+            return self.W.view.ToWorld(self.W.view, pin.px, pin.py)
+        self.near(at(self.at(10)), (190.56, 399.8), 0.05)
+        self.near(at(400), (188.64, 397.10), 0.05)
+
     def test_the_real_places(self):
         with open(os.path.join(wow.REPO, "wotlk", "OpenMap_Places", "Places.lua"), encoding="utf-8") as f:
             made = f.read()
@@ -315,6 +457,24 @@ class Points(wow.Game):
         at = {p[4]: self.ns.Geometry.ZoneAt(p[1], p[2]) for p in found.innkeeper.values()}
         self.assertEqual((at["Innkeeper Farley"], at["Innkeeper Gryshka"]), ("Elwynn", "Ogrimmar"))
         self.assertEqual((at["Innkeeper Grilka"], at["Sid Limbardi"]), ("TerokkarForest", "Hellfire"))
+
+        gates = {}
+        for p in found.portal.values():
+            gates.setdefault((self.ns.Geometry.ZoneAt(p[1], p[2]), p[3]), set()).add(p[4])
+        cities = {"A": {"Stormwind", "Ironforge", "Darnassis", "TheExodar"}, "H": {"Ogrimmar", "Undercity", "ThunderBluff", "SilvermoonCity"}}
+        for side, own in cities.items():
+            self.assertEqual(gates["ShattrathCity", side], own)
+            self.assertEqual(gates["Dalaran", side], own | {"ShattrathCity", "LakeWintergrasp"})
+            for city in own:
+                x0, y0, x1, y1 = self.ns.Geometry.Rect(city)          # (Ironforge's is under the mountain's edge)
+                self.assertTrue(any(x0 < p[1] < x1 and y0 < p[2] < y1 and (p[3], p[4]) == (side, "BlastedLands") for p in found.portal.values()), city)
+        for p in found.portal.values():                              # (out at a city, or at a spot where it goes)
+            self.assertTrue(p[5] or self.ns.Zones[p[4]].city or p[4] == "LakeWintergrasp", p[4])
+            if p[5] and p[4] in ("BlastedLands", "Hellfire", "Sunwell"):
+                self.assertEqual(self.ns.Geometry.ZoneAt(p[5], p[6]), p[4])
+        self.assertEqual((gates["ShattrathCity", "AH"], gates["BlastedLands", "AH"], gates["Hellfire", "AH"]), ({"Sunwell"}, {"Hellfire"}, {"BlastedLands"}))
+        zones = set(self.ns.Zones)
+        self.assertTrue({p[4] for p in found.portal.values()} <= zones | {"CavernsOfTime"})
 
     def test_spirit_healers_need_no_questie(self):
         self.start()

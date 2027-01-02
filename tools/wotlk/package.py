@@ -7,6 +7,7 @@ Into AddOns it writes only the OpenMap and OpenMap_Places folders, and stops if 
 another client, say). Restart the game afterwards: it finds new files at start-up.
 """
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -53,6 +54,14 @@ def install(addons):
     return addons, sum(put(name, os.path.join(addons, name)) for name in NAMES)
 
 
+def released(toc):
+    """the toc of one that's published: it tells other players' older ones there's a newer (Map/Update.lua), which one that's
+    only being tried doesn't"""
+    out = re.sub(r"^## Version: (\S+)(\r?\n)", r"## Version: \1\2## X-Released: \1\2", toc, flags=re.M)
+    assert out != toc, "no version in the toc"
+    return out
+
+
 def put(addon, out):
     """one of the folders; how many files it has"""
     # (the toc first: a copy cut short is still known as this port's)
@@ -76,7 +85,11 @@ def pack(out):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for addon in NAMES:
             for name, path in files(addon):
-                z.write(path, addon + "/" + name)
+                if name == "OpenMap.toc":
+                    with open(path, encoding="utf-8", newline="") as f:
+                        z.writestr(addon + "/" + name, released(f.read()))
+                else:
+                    z.write(path, addon + "/" + name)
                 n += 1
     return out, n
 
